@@ -62,7 +62,7 @@ class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
               children: [
                 Expanded(
                   child: Text(
-                    '导出主题档案',
+                    '导出帖子',
                     style: Theme.of(context).textTheme.wenyouOverlayTitle,
                   ),
                 ),

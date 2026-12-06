@@ -295,7 +295,7 @@ class _ThreadManagementPageState extends ConsumerState<ThreadManagementPage> {
                 if (thread.published)
                   ThreadManagementActionRow(
                     key: const Key('thread-management-export'),
-                    title: '导出档案',
+                    title: '导出帖子',
                     icon: WenyouIconIds.actionDownload,
                     onTap: locked ? null : _exportArchive,
                   ),

@@ -53,7 +53,7 @@ void main() {
     expect(repository.options?.includeMedia, isFalse);
     expect(saver.fileName, '星海.zip');
     expect(saver.mimeType, 'application/zip');
-    expect(find.text('导出主题档案'), findsNothing);
+    expect(find.text('导出帖子'), findsNothing);
   });
 
   testWidgets('两倍字号下导出设置可滚动且无布局溢出', (tester) async {
@@ -76,6 +76,38 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(submit, findsOneWidget);
+  });
+
+  testWidgets('取消保存及保存失败均保留所选格式，手动重试成功后关闭', (tester) async {
+    final repository = _ExportRepository();
+    final saver = _DocumentSaver()..saved = false;
+    await _pumpSheet(tester, repository, saver);
+    await tester.tap(find.text('导出'));
+    await tester.pumpAndSettle();
+    final format = find.byKey(const ValueKey('thread-export-format-markdown'));
+    final submit = find.byKey(const Key('thread-export-submit'));
+    await tester.tap(format);
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.byKey(const Key('thread-export-failure')), findsNothing);
+    expect(tester.widget<ChoiceChip>(format).selected, isTrue);
+
+    saver.failure = const DocumentSaveException('文件保存失败，请重试。');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('文件保存失败，请重试。'), findsOneWidget);
+    expect(tester.widget<ChoiceChip>(format).selected, isTrue);
+
+    saver
+      ..failure = null
+      ..saved = true;
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(repository.options?.format, ThreadArchiveFormat.markdown);
+    expect(find.byType(BottomSheet), findsNothing);
   });
 }
 
@@ -142,6 +174,8 @@ class _ExportRepository implements ThreadManagementRepository {
 }
 
 class _DocumentSaver implements DocumentSaver {
+  bool saved = true;
+  DocumentSaveException? failure;
   String? fileName;
   String? mimeType;
 
@@ -156,6 +190,7 @@ class _DocumentSaver implements DocumentSaver {
   }) async {
     this.fileName = fileName;
     this.mimeType = mimeType;
-    return true;
+    if (failure case final error?) throw error;
+    return saved;
   }
 }
