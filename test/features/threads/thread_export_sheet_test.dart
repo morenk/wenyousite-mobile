@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -14,7 +15,7 @@ import '../../support/deterministic_test_fonts.dart';
 void main() {
   setUpAll(loadDeterministicTestFonts);
 
-  testWidgets('完整导出设置生成 ZIP 并交给系统保存器', (tester) async {
+  testWidgets('选择 TXT 并以默认包含内容保存 ZIP', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 800);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -25,46 +26,40 @@ void main() {
 
     await tester.tap(find.text('导出'));
     await tester.pumpAndSettle();
-    expect(find.text('生成 ZIP 后，由你选择保存位置。'), findsNothing);
-    expect(find.text('包含内容'), findsOneWidget);
-    expect(find.text('无法取得的图片会列在档案说明中。'), findsOneWidget);
+    expect(find.byType(FilterChip), findsNothing);
+    expect(find.text('两种都要'), findsNothing);
+    expect(find.text('TXT'), findsOneWidget);
+    expect(find.text('Markdown'), findsOneWidget);
     await expectLater(
       find.byType(BottomSheet),
       matchesGoldenFile('goldens/thread_export_sheet_360.png'),
     );
-    await tester.tap(
-      find.byKey(const ValueKey('thread-export-format-markdown')),
-    );
-    await tester.tap(find.byKey(const ValueKey('thread-export-source-links')));
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('thread-export-media')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('thread-export-media')));
+    await tester.tap(find.byKey(const ValueKey('thread-export-format-text')));
     await tester.tap(find.byKey(const Key('thread-export-submit')));
     await tester.pumpAndSettle();
 
-    expect(repository.options?.format, ThreadArchiveFormat.markdown);
+    expect(repository.options?.format, ThreadArchiveFormat.text);
     expect(repository.options?.includeAuthors, isTrue);
     expect(repository.options?.includeTimestamps, isTrue);
     expect(repository.options?.includeFloorNumbers, isTrue);
     expect(repository.options?.includeReplyTargets, isTrue);
-    expect(repository.options?.includeSourceLinks, isTrue);
-    expect(repository.options?.includeMedia, isFalse);
+    expect(repository.options?.includeSourceLinks, isFalse);
+    expect(repository.options?.includeMedia, isTrue);
     expect(saver.fileName, '星海.zip');
     expect(saver.mimeType, 'application/zip');
-    expect(find.text('导出主题档案'), findsNothing);
+    expect(find.text('导出帖子'), findsNothing);
   });
 
-  testWidgets('两倍字号下导出设置可滚动且无布局溢出', (tester) async {
+  testWidgets('深色窄屏两倍字号下可选格式并保存', (tester) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(360, 640);
+    tester.view.physicalSize = const Size(320, 640);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     await _pumpSheet(
       tester,
       _ExportRepository(),
       _DocumentSaver(),
+      dark: true,
       textScaler: const TextScaler.linear(2),
     );
 
@@ -76,6 +71,91 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(submit, findsOneWidget);
+    await expectLater(
+      find.byType(BottomSheet),
+      matchesGoldenFile('goldens/thread_export_sheet_320_dark_2x.png'),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('thread-export-format-markdown')),
+    );
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+  });
+
+  testWidgets('导出请求失败后保留格式，只在手动重试时打开保存器', (tester) async {
+    final repository = _ExportRepository()..failure = StateError('offline');
+    final saver = _DocumentSaver();
+    await _pumpSheet(tester, repository, saver);
+    await tester.tap(find.text('导出'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('thread-export-format-markdown')),
+    );
+    final submit = find.byKey(const Key('thread-export-submit'));
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(repository.requests, 1);
+    expect(saver.fileName, isNull);
+    expect(find.byKey(const Key('thread-export-failure')), findsOneWidget);
+
+    repository.failure = null;
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(repository.requests, 2);
+    expect(repository.options?.format, ThreadArchiveFormat.markdown);
+    expect(saver.fileName, '星海.zip');
+    expect(find.byType(BottomSheet), findsNothing);
+  });
+
+  testWidgets('导出期间离开面板后，迟到的 ZIP 不打开文件保存器', (tester) async {
+    final repository = _ExportRepository()..pending = Completer<void>();
+    final saver = _DocumentSaver();
+    await _pumpSheet(tester, repository, saver);
+    await tester.tap(find.text('导出'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('thread-export-submit')));
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    repository.pending!.complete();
+    await tester.pumpAndSettle();
+    expect(repository.requests, 1);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(saver.fileName, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('取消保存及保存失败均保留所选格式，手动重试成功后关闭', (tester) async {
+    final repository = _ExportRepository();
+    final saver = _DocumentSaver()..saved = false;
+    await _pumpSheet(tester, repository, saver);
+    await tester.tap(find.text('导出'));
+    await tester.pumpAndSettle();
+    final format = find.byKey(const ValueKey('thread-export-format-markdown'));
+    final submit = find.byKey(const Key('thread-export-submit'));
+    await tester.tap(format);
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.byKey(const Key('thread-export-failure')), findsNothing);
+    expect(tester.widget<ChoiceChip>(format).selected, isTrue);
+
+    saver.failure = const DocumentSaveException('文件保存失败，请重试。');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('文件保存失败，请重试。'), findsOneWidget);
+    expect(tester.widget<ChoiceChip>(format).selected, isTrue);
+
+    saver
+      ..failure = null
+      ..saved = true;
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(repository.options?.format, ThreadArchiveFormat.markdown);
+    expect(find.byType(BottomSheet), findsNothing);
   });
 }
 
@@ -83,6 +163,7 @@ Future<void> _pumpSheet(
   WidgetTester tester,
   ThreadManagementRepository repository,
   DocumentSaver saver, {
+  bool dark = false,
   TextScaler textScaler = TextScaler.noScaling,
 }) async {
   await tester.pumpWidget(
@@ -92,7 +173,7 @@ Future<void> _pumpSheet(
         documentSaverProvider.overrideWithValue(saver),
       ],
       child: MaterialApp(
-        theme: AppTheme.light,
+        theme: dark ? AppTheme.dark : AppTheme.light,
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: textScaler),
           child: child!,
@@ -114,6 +195,9 @@ Future<void> _pumpSheet(
 
 class _ExportRepository implements ThreadManagementRepository {
   ThreadArchiveOptions? options;
+  int requests = 0;
+  Object? failure;
+  Completer<void>? pending;
 
   @override
   Future<ThreadArchive> exportArchive(
@@ -121,6 +205,9 @@ class _ExportRepository implements ThreadManagementRepository {
     ThreadArchiveOptions options,
   ) async {
     this.options = options;
+    requests++;
+    if (failure case final error?) throw error;
+    await pending?.future;
     return (
       bytes: Uint8List.fromList([0x50, 0x4b, 0x03, 0x04, 1]),
       fileName: '星海.zip',
@@ -142,6 +229,8 @@ class _ExportRepository implements ThreadManagementRepository {
 }
 
 class _DocumentSaver implements DocumentSaver {
+  bool saved = true;
+  DocumentSaveException? failure;
   String? fileName;
   String? mimeType;
 
@@ -156,6 +245,7 @@ class _DocumentSaver implements DocumentSaver {
   }) async {
     this.fileName = fileName;
     this.mimeType = mimeType;
-    return true;
+    if (failure case final error?) throw error;
+    return saved;
   }
 }

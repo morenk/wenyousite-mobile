@@ -31,13 +31,7 @@ class ThreadExportSheet extends ConsumerStatefulWidget {
 }
 
 class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
-  ThreadArchiveFormat _format = ThreadArchiveFormat.both;
-  bool _includeAuthors = true;
-  bool _includeTimestamps = true;
-  bool _includeFloorNumbers = true;
-  bool _includeReplyTargets = true;
-  bool _includeSourceLinks = false;
-  bool _includeMedia = true;
+  ThreadArchiveFormat _format = ThreadArchiveFormat.text;
   bool _isExporting = false;
   ApiFailure? _failure;
 
@@ -62,7 +56,7 @@ class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
               children: [
                 Expanded(
                   child: Text(
-                    '导出主题档案',
+                    '导出帖子',
                     style: Theme.of(context).textTheme.wenyouOverlayTitle,
                   ),
                 ),
@@ -81,68 +75,10 @@ class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
               spacing: tokens.space8,
               runSpacing: tokens.space8,
               children: [
-                _formatChoice(ThreadArchiveFormat.text, '纯文本'),
+                _formatChoice(ThreadArchiveFormat.text, 'TXT'),
                 _formatChoice(ThreadArchiveFormat.markdown, 'Markdown'),
-                _formatChoice(ThreadArchiveFormat.both, '两种都要'),
               ],
             ),
-            SizedBox(height: tokens.space16),
-            Text('包含内容', style: Theme.of(context).textTheme.wenyouCompactTitle),
-            SizedBox(height: tokens.space8),
-            Wrap(
-              spacing: tokens.space8,
-              runSpacing: tokens.space8,
-              children: [
-                _option(
-                  key: 'authors',
-                  label: '作者',
-                  value: _includeAuthors,
-                  onChanged: (value) => _includeAuthors = value,
-                ),
-                _option(
-                  key: 'timestamps',
-                  label: '发布时间',
-                  value: _includeTimestamps,
-                  onChanged: (value) => _includeTimestamps = value,
-                ),
-                _option(
-                  key: 'floor-numbers',
-                  label: '楼层号',
-                  value: _includeFloorNumbers,
-                  onChanged: (value) => _includeFloorNumbers = value,
-                ),
-                _option(
-                  key: 'reply-targets',
-                  label: '回复对象',
-                  value: _includeReplyTargets,
-                  onChanged: (value) => _includeReplyTargets = value,
-                ),
-                _option(
-                  key: 'source-links',
-                  label: '来源链接',
-                  value: _includeSourceLinks,
-                  onChanged: (value) => _includeSourceLinks = value,
-                ),
-                _option(
-                  key: 'media',
-                  label: '正文图片',
-                  value: _includeMedia,
-                  onChanged: (value) => _includeMedia = value,
-                ),
-              ],
-            ),
-            if (_includeSourceLinks || _includeMedia) ...[
-              SizedBox(height: tokens.space8),
-              Text(
-                [
-                  if (_includeSourceLinks) '来源链接不包含私密邀请。',
-                  if (_includeMedia) '无法取得的图片会列在档案说明中。',
-                ].join('\n'),
-                style: Theme.of(
-                  context,
-                ).textTheme.wenyouCaption.copyWith(color: tokens.mutedText),
-              ),
-            ],
             if (!supported) ...[
               SizedBox(height: tokens.space12),
               const WenyouStatusBanner(
@@ -183,24 +119,12 @@ class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
       onSelected: _isExporting
           ? null
           : (selected) {
-              if (selected) setState(() => _format = value);
+              if (!selected || value == _format) return;
+              setState(() {
+                _format = value;
+                _failure = null;
+              });
             },
-    );
-  }
-
-  Widget _option({
-    required String key,
-    required String label,
-    required bool value,
-    required ValueChanged<bool> onChanged,
-  }) {
-    return FilterChip(
-      key: ValueKey('thread-export-$key'),
-      label: Text(label),
-      selected: value,
-      onSelected: _isExporting
-          ? null
-          : (next) => setState(() => onChanged(next)),
     );
   }
 
@@ -215,16 +139,9 @@ class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
           .read(threadManagementRepositoryProvider)
           .exportArchive(
             widget.threadId,
-            ThreadArchiveOptions(
-              format: _format,
-              includeAuthors: _includeAuthors,
-              includeTimestamps: _includeTimestamps,
-              includeFloorNumbers: _includeFloorNumbers,
-              includeReplyTargets: _includeReplyTargets,
-              includeSourceLinks: _includeSourceLinks,
-              includeMedia: _includeMedia,
-            ),
+            ThreadArchiveOptions(format: _format),
           );
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       final saved = await ref
           .read(documentSaverProvider)
           .save(
