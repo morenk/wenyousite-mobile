@@ -408,6 +408,30 @@ abstract final class MarkdownInlineBoundary {
         _codeSpanEnd(source, nextIndex) != null;
   }
 
+  /// 旧提及两侧直接续写汉字会使 ** 等分隔符退化为字面文字。
+  /// 只在紧邻真实格式的文字边界用等价字符引用，不加空格。
+  static String protectMentionEdges(
+    String source, {
+    required bool first,
+    required bool last,
+  }) {
+    if (source.isEmpty) return source;
+    if (first) {
+      final rune = _runeAt(source, 0);
+      if (_needsProtection(rune)) {
+        source = source.replaceRange(0, _runeLength(rune), _entity(rune));
+      }
+    }
+    if (last) {
+      final start = _previousRuneStart(source, source.length)!;
+      final rune = _runeAt(source, start);
+      if (_needsProtection(rune)) {
+        source = source.replaceRange(start, source.length, _entity(rune));
+      }
+    }
+    return source;
+  }
+
   static bool _needsProtection(int? rune) =>
       rune != null && !_isWhitespace(rune) && !_isPunctuationOrSymbol(rune);
 

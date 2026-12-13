@@ -3,6 +3,7 @@ import 'package:wenyousite_mobile/core/markdown/markdown_content.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_delta_codec.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_delta_line_metadata.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_dice_contract.dart';
+import 'package:wenyousite_mobile/core/markdown/markdown_link_identity.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/reader_markdown_list_text.dart';
 
 /// Decodes reader Markdown while keeping protocol atoms independent from the
@@ -177,7 +178,9 @@ void _insertStyledText(
   final hasInlineStyle = effective.keys.any(
     const {'bold', 'italic', 'strike', 'link', 'code'}.contains,
   );
-  if (!hasInlineStyle || effective['code'] == true) {
+  if (!hasInlineStyle ||
+      effective['code'] == true ||
+      isSourceUserLink(effective['link'], effective[markdownLinkIdentityKey])) {
     output.insert(text, effective.isEmpty ? null : effective);
     return;
   }

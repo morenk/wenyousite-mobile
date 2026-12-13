@@ -17,6 +17,7 @@ import 'package:wenyousite_mobile/core/markdown/markdown_dice_contract.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_editor_document.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_editor_projection.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_inline_source.dart';
+import 'package:wenyousite_mobile/core/markdown/markdown_mention_decoration.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_mention_target.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_paragraph_boundaries.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_quote_paragraphs.dart';
@@ -239,12 +240,20 @@ class MarkdownDeltaCodec {
       if (operation.attributes?.isNotEmpty ?? false) {
         throw const MarkdownCodecException('扩展节点不能携带富文本属性');
       }
-      inline.flush();
+      final mention = data[mentionEmbed];
+      final decoration = mention is Map
+          ? mention[MarkdownMentionDecoration.key]
+          : null;
+      inline.flush(
+        beforeDecoratedMention: decoration is MarkdownMentionDecoration
+            ? decoration.open[0]
+            : null,
+      );
       _encodeEmbed(Map<String, dynamic>.from(data), line);
     }
     inline.flush();
     encodingBuffer.finishLists();
-    if (line.isNotEmpty) encodingBuffer.output.write(line);
+    if (line.isNotEmpty) encodingBuffer.output.write(inline.finishLine());
     final encoded = sanitizeUnsupported
         ? MarkdownContent.literalizeUnsupported(
             encodingBuffer.output.toString(),
@@ -321,6 +330,7 @@ class MarkdownDeltaCodec {
     }
 
     final inlineSource = MarkdownInlineSource.analyze(line);
+    final decoratedMentions = MarkdownMentionDecoration.find(line);
     final protectedRanges = [...inlineSource.code, ...inlineSource.metadata]
       ..sort((a, b) => a.start.compareTo(b.start));
     var protectedIndex = 0;
@@ -341,6 +351,16 @@ class MarkdownDeltaCodec {
         final end = index + 2 <= line.length ? index + 2 : line.length;
         text.write(line.substring(index, end));
         index = end;
+        continue;
+      }
+
+      if (decoratedMentions[index] case final wrapped?) {
+        flushText();
+        const strike = {'strike': true, literalTextAttribute: true};
+        if (wrapped.before.isNotEmpty) delta.insert(wrapped.before, strike);
+        delta.insert({mentionEmbed: wrapped.payload});
+        if (wrapped.after.isNotEmpty) delta.insert(wrapped.after, strike);
+        index = wrapped.end;
         continue;
       }
 
@@ -566,7 +586,7 @@ class MarkdownDeltaCodec {
             attributes?[literalLineAttribute] == true,
       );
       final encodedLine = MarkdownDeltaBlockEncoder.encode(
-        line.toString(),
+        inline.finishLine(),
         attributes,
         containsLiteralText: lineHasLiteralText,
       );
@@ -611,7 +631,13 @@ class MarkdownDeltaCodec {
         if (target == null || !target.acceptsLabel(label)) {
           throw const MarkdownCodecException('提及无法保存，请重新选择。');
         }
-        output.write('[$label](${target.sourceHref})');
+        final decoration = payload[MarkdownMentionDecoration.key];
+        final node = '[$label](${target.sourceHref})';
+        output.write(
+          decoration is MarkdownMentionDecoration
+              ? '${decoration.open}$node${decoration.close}'
+              : node,
+        );
       case diceEmbed:
         final nodeId = _requiredString(payload, 'nodeId', type).toLowerCase();
         if (!MarkdownDiceContract.uuidV4.hasMatch(nodeId)) {

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:wenyousite_mobile/core/markdown/markdown_content.dart';
+import 'package:wenyousite_mobile/core/markdown/markdown_link_identity.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_text_color.dart';
 
 class MarkdownInlineRun {
@@ -46,7 +47,9 @@ abstract final class MarkdownInlineRuns {
     final result = <MarkdownInlineRun>[];
     for (var index = 0; index < runs.length; index++) {
       final run = runs[index];
-      if (run.marks['code'] == true || run.marks.isEmpty) {
+      if (run.marks['code'] == true ||
+          run.marks.isEmpty ||
+          isSourceUserLink(run.marks['link'], run.linkIdentity)) {
         result.add(run);
         continue;
       }
@@ -184,11 +187,15 @@ abstract final class MarkdownInlineRuns {
     }
 
     for (final run in runs.where((run) => run.text.isNotEmpty)) {
+      final userLink = isSourceUserLink(run.marks['link'], run.linkIdentity);
       final next = [
         if (MarkdownTextColor.openingFor(run.marks) case final String opening
             when opening.isNotEmpty)
           MapEntry('style', opening),
-        for (final key in ['bold', 'italic', 'link', 'strike'])
+        for (final key
+            in userLink
+                ? const ['link', 'bold', 'italic', 'strike']
+                : const ['bold', 'italic', 'link', 'strike'])
           if (run.marks[key] != null) MapEntry(key, run.marks[key]),
       ];
       var prefix = 0;
