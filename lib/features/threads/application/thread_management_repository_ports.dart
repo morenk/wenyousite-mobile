@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wenyousite_mobile/features/threads/domain/thread_management_models.dart';
 
-enum ThreadArchiveFormat { text, markdown, both }
+enum ThreadArchiveFormat { html, text, markdown, both }
 
 class ThreadArchiveOptions {
   const ThreadArchiveOptions({

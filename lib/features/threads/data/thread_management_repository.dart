@@ -202,6 +202,7 @@ class ApiThreadManagementRepository implements ThreadManagementRepository {
         threadExportDto: ThreadExportDto(
           (builder) => builder
             ..format = switch (options.format) {
+              ThreadArchiveFormat.html => ThreadExportDtoFormatEnum.HTML,
               ThreadArchiveFormat.text => ThreadExportDtoFormatEnum.TXT,
               ThreadArchiveFormat.markdown =>
                 ThreadExportDtoFormatEnum.MARKDOWN,

@@ -31,7 +31,8 @@ class ThreadExportSheet extends ConsumerStatefulWidget {
 }
 
 class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
-  ThreadArchiveFormat _format = ThreadArchiveFormat.text;
+  ThreadArchiveFormat _format = ThreadArchiveFormat.html;
+  bool _includeMedia = true;
   bool _isExporting = false;
   ApiFailure? _failure;
 
@@ -39,6 +40,9 @@ class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
     final supported = ref.watch(documentSaverProvider).isSupported;
+    final imageLimit =
+        _failure?.httpStatus == 413 && _failure?.businessCode == 41301;
+    final offerWithoutMedia = imageLimit && _includeMedia;
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
@@ -75,6 +79,7 @@ class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
               spacing: tokens.space8,
               runSpacing: tokens.space8,
               children: [
+                _formatChoice(ThreadArchiveFormat.html, 'HTML'),
                 _formatChoice(ThreadArchiveFormat.text, 'TXT'),
                 _formatChoice(ThreadArchiveFormat.markdown, 'Markdown'),
               ],
@@ -91,18 +96,31 @@ class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
               WenyouStatusBanner(
                 key: const Key('thread-export-failure'),
                 tone: WenyouStatusTone.error,
-                message: failure.userMessage,
+                message: switch (failure.httpStatus) {
+                  413 when imageLimit => '帖子图片超过导出上限。',
+                  413 => '帖子内容超过导出上限。',
+                  429 => '导出请求过于频繁，请稍后重试。',
+                  _ => failure.userMessage,
+                },
                 detail: wenyouFailureDetail(failure),
               ),
             ],
             SizedBox(height: tokens.space16),
             WenyouAsyncButton(
               key: const Key('thread-export-submit'),
-              label: '导出并保存',
-              loadingLabel: '正在生成档案',
+              label: offerWithoutMedia
+                  ? '不含图片重试'
+                  : _failure == null
+                  ? '导出并保存'
+                  : '重试',
+              loadingLabel: '正在导出',
               icon: WenyouIconIds.actionDownload,
               isLoading: _isExporting,
-              onPressed: supported ? _export : null,
+              onPressed: supported
+                  ? () => _export(
+                      includeMedia: _includeMedia && !offerWithoutMedia,
+                    )
+                  : null,
               expand: true,
             ),
           ],
@@ -122,16 +140,18 @@ class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
               if (!selected || value == _format) return;
               setState(() {
                 _format = value;
+                _includeMedia = true;
                 _failure = null;
               });
             },
     );
   }
 
-  Future<void> _export() async {
+  Future<void> _export({required bool includeMedia}) async {
     if (_isExporting) return;
     setState(() {
       _isExporting = true;
+      _includeMedia = includeMedia;
       _failure = null;
     });
     try {
@@ -139,7 +159,7 @@ class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
           .read(threadManagementRepositoryProvider)
           .exportArchive(
             widget.threadId,
-            ThreadArchiveOptions(format: _format),
+            ThreadArchiveOptions(format: _format, includeMedia: includeMedia),
           );
       if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       final saved = await ref
@@ -149,7 +169,12 @@ class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
             fileName: archive.fileName,
             mimeType: 'application/zip',
           );
-      if (saved && mounted) Navigator.pop(context, true);
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (saved) {
+        Navigator.pop(context, true);
+      } else {
+        _includeMedia = true;
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
