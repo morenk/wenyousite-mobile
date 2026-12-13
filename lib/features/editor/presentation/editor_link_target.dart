@@ -49,7 +49,8 @@ final class EditorLinkTarget {
       null,
       true,
     );
-    if (RegExp('[\r\n\uFFFC]').hasMatch(raw) ||
+    if ((!selected.isCollapsed && raw.trim().isEmpty) ||
+        RegExp('[\r\n\uFFFC]').hasMatch(raw) ||
         document
                 .collectStyle(selected.start, 0)
                 .attributes[Attribute.codeBlock.key]

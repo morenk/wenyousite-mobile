@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:markdown/markdown.dart' as md;
@@ -36,6 +37,54 @@ void main() {
     await pumpLinkEditor(tester, session);
     await openToolbarLink(tester);
     return session;
+  }
+
+  for (final (kind, newline) in [('LF', '\n'), ('CRLF', '\r\n')]) {
+    for (final multiple in [false, true]) {
+      testWidgets('粘贴换行地址 $kind 多网址=$multiple', (tester) async {
+        final session = await open(tester, '前后', 1);
+        final paste = multiple
+            ? [url, 'https://example.com/b'].join(newline)
+            : ['分享', url, '查看'].join(newline);
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async =>
+              call.method == 'Clipboard.getData' ? {'text': paste} : null,
+        );
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+        final field = tester.state<EditableTextState>(
+          find.descendant(of: address, matching: find.byType(EditableText)),
+        );
+        await field.pasteText(SelectionChangedCause.toolbar);
+        await tester.pumpAndSettle();
+        final actual = tester.widget<TextField>(address).controller!.text;
+        expect(actual, paste.replaceAll(newline, ' '));
+        if (multiple) {
+          await tester.tap(confirm);
+          await tester.pumpAndSettle();
+          expect(
+            session.controller.document.toPlainText(),
+            '前后\n',
+            reason: actual,
+          );
+          expect(find.text('请只填写一个完整的链接地址'), findsOneWidget);
+          expect(session.controller.document.history.hasUndo, isFalse);
+        } else {
+          expect(find.text('将使用链接：$url'), findsOneWidget, reason: actual);
+          await tester.testTextInput.receiveAction(TextInputAction.next);
+          await tester.pumpAndSettle();
+          tester.testTextInput.enterText('分享内容');
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+          expect(await session.flush(), isTrue);
+          expect(session.localMarkdown, '前[分享内容]($url)后');
+        }
+      });
+    }
   }
 
   for (final (input, expected) in [
@@ -239,13 +288,14 @@ void main() {
   }
 
   for (final (source, start, end) in [
+    ('前  后', 1, 3),
     ('[甲乙]($url)丙', 1, 2),
     ('[甲乙]($url)丙', 0, 3),
     ('前[@小明](/users/user-1)后', 0, 3),
     ('`代码`', 0, 2),
     ('`代码`', 1, 1),
   ]) {
-    testWidgets('部分链接、混合选区及代码保持原文 $source $start-$end', (tester) async {
+    testWidgets('纯空白、部分链接、混合选区及代码保持原文 $source $start-$end', (tester) async {
       final session = await open(tester, source, start, end);
       expect(find.text('请选择整条链接或一段普通文字'), findsOneWidget);
       expect(address, findsNothing);

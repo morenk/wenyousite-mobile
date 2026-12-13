@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/navigation/internal_reference.dart';
@@ -27,6 +28,11 @@ class EditorLinkInputTray extends StatefulWidget {
 }
 
 class _EditorLinkInputTrayState extends State<EditorLinkInputTray> {
+  static final _lineBreaks = FilteringTextInputFormatter.deny(
+    RegExp(r'\r\n?|\n'),
+    replacementString: ' ',
+  );
+
   late final _address = TextEditingController(text: widget.target.url);
   late final _display = TextEditingController(text: widget.target.text);
   String? _error;
@@ -69,6 +75,10 @@ class _EditorLinkInputTrayState extends State<EditorLinkInputTray> {
       controller: _address,
       autofocus: true,
       keyboardType: TextInputType.url,
+      // Flutter 单行框先删除 LF 再调用自定义格式化器，会把两个网址拼成一个。
+      minLines: 1,
+      maxLines: 2,
+      inputFormatters: [_lineBreaks],
       autocorrect: false,
       textInputAction: TextInputAction.next,
       decoration: InputDecoration(
