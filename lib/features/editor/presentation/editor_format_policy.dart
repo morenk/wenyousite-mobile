@@ -4,43 +4,85 @@ import 'package:flutter_quill/quill_delta.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_alignment.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_delta_alignment.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_delta_codec.dart';
+import 'package:wenyousite_mobile/core/markdown/markdown_delta_line_metadata.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/literal_text_quill_controller.dart';
 
 typedef _TextRun = ({int start, int end, Style style});
+typedef _FormatLine = ({Line line, int start, Style style});
 
-Iterable<({Line line, int start})> _selectedLines(
-  QuillController controller,
-) sync* {
+Iterable<_FormatLine> _selectedLines(QuillController controller) sync* {
   final selection = controller.selection;
+  // 范围右端不属于选区，折叠光标则命中当前位置（包括空行和末行）。
+  final last = selection.isCollapsed ? selection.start : selection.end - 1;
   final first = controller.document.queryChild(selection.start);
   var line = first.node as Line?;
   var start = selection.start - first.offset;
-  while (line != null && start <= selection.end) {
-    yield (line: line, start: start);
+  while (line != null && start <= last) {
+    final leaf = line.first;
+    final divider =
+        leaf is Embed &&
+        leaf.value.type == MarkdownDeltaCodec.horizontalRuleEmbed;
+    // 混选时跳过 Markdown 的结构留白。真正的 <br /> 及用户主动落下的光标仍可排版。
+    const separatorKey = MarkdownDeltaLineMetadata.sourceSeparatorAttribute;
+    final separator =
+        !selection.isCollapsed &&
+        line.isEmpty &&
+        line.style.attributes[separatorKey]?.value == true;
+    if (!divider && !separator) {
+      final parent = line.parent;
+      final style = parent is Block
+          ? parent.style.mergeAll(line.style)
+          : line.style;
+      yield (line: line, start: start, style: style);
+    }
     start += line.length;
     line = line.nextLine;
   }
 }
 
-/// 行内开关和高亮共用文字叶子。Quill 的换行属于行节点，Embed 不属于文字。
+/// 工具栏高亮和操作使用相同的目标行，行内格式再按可编辑的文字叶子取交集。
 final class EditorFormatSelection {
   EditorFormatSelection(QuillController controller)
-    : _style = controller.getSelectionStyle(),
-      _runs = controller.selection.isCollapsed
-          ? null
-          : _textRuns(controller).toList();
+    : _selection = controller.selection,
+      _lines = _selectedLines(controller).toList(growable: false),
+      _typingStyle = controller.selection.isCollapsed
+          ? controller.getSelectionStyle()
+          : const Style();
 
-  final Style _style;
-  final List<_TextRun>? _runs;
+  final TextSelection _selection;
+  final List<_FormatLine> _lines;
+  final Style _typingStyle;
+  late final List<_TextRun>? _runs = _selection.isCollapsed
+      ? null
+      : _textRuns().toList(growable: false);
 
-  bool get hasHeading => _style.containsKey(Attribute.header.key);
-  bool get hasQuote => _style.containsKey(Attribute.blockQuote.key);
+  bool get canFormatBlocks => _lines.isNotEmpty;
+  // 混排时不预选「正文」，否则分段控件会吞掉用户统一切回正文的点击。
+  late final int? headingLevel = switch (_blockValue(
+    Attribute.header,
+    fallback: 0,
+  )) {
+    0 => 0,
+    2 => 2,
+    3 => 3,
+    _ => null,
+  };
+  bool get hasHeading => headingLevel != null && headingLevel != 0;
+  bool get hasQuote => _blockValue(Attribute.blockQuote) == true;
   bool get canFormatText => _runs?.isNotEmpty ?? true;
+
+  Object? _blockValue(Attribute attribute, {Object? fallback}) {
+    if (_lines.isEmpty) return null;
+    Object? value(_FormatLine item) =>
+        item.style.attributes[attribute.key]?.value ?? fallback;
+    final first = value(_lines.first);
+    return _lines.every((item) => value(item) == first) ? first : null;
+  }
 
   bool inlineActive(Attribute attribute) {
     final runs = _runs;
     return runs == null
-        ? WenyouEditorFormatPolicy.isActive(_style, attribute)
+        ? WenyouEditorFormatPolicy.isActive(_typingStyle, attribute)
         : runs.isNotEmpty &&
               runs.every(
                 (run) =>
@@ -48,9 +90,9 @@ final class EditorFormatSelection {
               );
   }
 
-  static Iterable<_TextRun> _textRuns(QuillController controller) sync* {
-    final selection = controller.selection;
-    for (final selected in _selectedLines(controller)) {
+  Iterable<_TextRun> _textRuns() sync* {
+    final selection = _selection;
+    for (final selected in _lines) {
       var offset = selected.start;
       for (final leaf in selected.line.children) {
         if (offset >= selection.end) return;
@@ -115,7 +157,7 @@ abstract final class WenyouEditorFormatPolicy {
 
   static void applyHeading(QuillController controller, int level) {
     if (!_canEdit(controller)) return;
-    _applyBlocks(controller, {
+    _applyBlocks(controller, EditorFormatSelection(controller), {
       Attribute.header.key: level == 2 || level == 3 ? level : null,
       Attribute.list.key: null,
       Attribute.blockQuote.key: null,
@@ -179,17 +221,17 @@ abstract final class WenyouEditorFormatPolicy {
   }
 
   static void _toggleBlock(QuillController controller, Attribute attribute) {
-    final style = controller.getSelectionStyle();
+    final selection = EditorFormatSelection(controller);
     final list = attribute.key == Attribute.list.key;
-    if (isActive(style, attribute)) {
-      _applyBlocks(controller, {
+    if (selection._blockValue(attribute) == attribute.value) {
+      _applyBlocks(controller, selection, {
         attribute.key: null,
         if (list) Attribute.indent.key: null,
       });
       return;
     }
-    final indent = style.attributes[Attribute.indent.key]?.value;
-    _applyBlocks(controller, {
+    final indent = selection._blockValue(Attribute.indent);
+    _applyBlocks(controller, selection, {
       Attribute.header.key: null,
       Attribute.list.key: list ? attribute.value : null,
       Attribute.blockQuote.key: list ? null : attribute.value,
@@ -204,15 +246,12 @@ abstract final class WenyouEditorFormatPolicy {
   // Quill 会为清除不存在的属性打开合并窗口。互斥块属性只写一次有效行尾变更。
   static void _applyBlocks(
     QuillController controller,
+    EditorFormatSelection selection,
     Map<String, Object?> updates,
   ) {
     final patch = Delta();
     var offset = 0;
-    for (final (:line, :start) in _selectedLines(controller)) {
-      final parent = line.parent;
-      final style = parent is Block
-          ? parent.style.mergeAll(line.style)
-          : line.style;
+    for (final (:line, :start, :style) in selection._lines) {
       final changed = {
         for (final entry in updates.entries)
           if (style.attributes[entry.key]?.value != entry.value)

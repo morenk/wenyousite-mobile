@@ -398,8 +398,10 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
         ),
       ),
     };
+    final blockTool = tool == EditorTool.heading || tool == EditorTool.quote;
     final enabled =
         widget.enabled &&
+        (!blockTool || style.canFormatBlocks) &&
         (inline == null || style.canFormatText) &&
         (alignment?.canApply ?? true);
     final key = Key(
@@ -428,7 +430,7 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
   Widget _trayContent(BuildContext context, EditorFormatSelection style) {
     final content = switch (_tray) {
       _EditorTray.none => const SizedBox.shrink(),
-      _EditorTray.heading => _buildHeadingTray(context),
+      _EditorTray.heading => _buildHeadingTray(context, style),
       _EditorTray.more => _buildMoreTray(context, style),
       _EditorTray.link => _buildLinkTray(context),
       _EditorTray.dice => _buildDiceTray(context),
@@ -436,10 +438,11 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
     return content;
   }
 
-  Widget _buildHeadingTray(BuildContext context) {
+  Widget _buildHeadingTray(BuildContext context, EditorFormatSelection style) {
     final tray = WenyouEditorHeadingTray(
       controller: widget.controller,
-      enabled: widget.enabled,
+      enabled: widget.enabled && style.canFormatBlocks,
+      headingLevel: style.headingLevel,
       onHeading: _applyHeading,
       onComplete: _closeTray,
       onPickerChanged: (open) {
