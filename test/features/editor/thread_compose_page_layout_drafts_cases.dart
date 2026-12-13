@@ -63,6 +63,32 @@ void registerThreadComposePageLayoutDraftsCases() {
     expect(find.byKey(const Key('compose-tags')), findsOneWidget);
   });
 
+  testWidgets('320dp 双倍字号云端草稿两项均可点击且返回后留在编辑页', (tester) async {
+    tester.view.physicalSize = const Size(320, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = await threadComposePageTestReadyController(
+      ThreadComposePageTestMemorySnapshotStore(),
+    );
+    await threadComposePageTestPumpPage(tester, controller, textScale: 2);
+    await tester.tap(find.byKey(const Key('compose-remote-drafts')));
+    await tester.pumpAndSettle();
+    final save = find.byKey(const Key('compose-save-draft'));
+    final open = find.byKey(const Key('compose-open-remote-drafts'));
+    expect(save.hitTestable(), findsOneWidget);
+    expect(open.hitTestable(), findsOneWidget);
+    expect(
+      tester.getRect(save).right,
+      lessThanOrEqualTo(tester.getRect(open).left),
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(save, findsNothing);
+    expect(open, findsNothing);
+    expect(find.byKey(const Key('compose-body')), findsOneWidget);
+  });
+
   testWidgets('360dp 创作首屏保持标题与正文优先的视觉基线', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
