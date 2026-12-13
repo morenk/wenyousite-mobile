@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -73,6 +75,48 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('320dp 两倍字号仍可区分恢复、覆盖和空位保存，按钮保留触控面积', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = await _readyController([
+      _draft(slot: 1, content: '窗前的小竹篮里，放着一张折好的地图。'),
+    ]);
+    await _pumpSheet(tester, controller, currentContent: '待保存正文', textScale: 2);
+
+    for (final key in [
+      'content-draft-restore-1',
+      'content-draft-overwrite-1',
+    ]) {
+      final action = find.byKey(Key(key));
+      expect(action.hitTestable(), findsOneWidget);
+      expect(tester.getSize(action).shortestSide, greaterThanOrEqualTo(48));
+    }
+    expect(find.bySemanticsLabel('恢复草稿位 1'), findsOneWidget);
+    expect(find.bySemanticsLabel('覆盖草稿位 1'), findsOneWidget);
+    expect(find.bySemanticsLabel('删除草稿位 1'), findsOneWidget);
+    final delete = find.byKey(const Key('content-draft-delete-1'));
+    expect(tester.takeException(), isNull);
+    expect(delete.hitTestable(), findsOneWidget);
+    expect(tester.getSize(delete).shortestSide, greaterThanOrEqualTo(48));
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(controller.state.draftAt(1), isNotNull);
+
+    final save = find.byKey(const Key('content-draft-save-2'));
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('保存当前正文到草稿位 2'), findsOneWidget);
+    expect(tester.getSize(save).shortestSide, greaterThanOrEqualTo(48));
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(controller.state.draftAt(2)?.content, '待保存正文');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('云草稿恢复先传授权展示映射，正文仍保留原 URL', (tester) async {
     const source = 'https://cdn.example/original.gif';
     const display = MediaDisplay(
@@ -117,10 +161,10 @@ void main() {
 
     await _pumpSheet(tester, controller, currentContent: '当前正文');
 
-    expect(find.text('已用 2/5'), findsOneWidget);
+    expect(find.text('2/5'), findsOneWidget);
     expect(find.byKey(const Key('content-draft-slot-1')), findsOneWidget);
     expect(find.byKey(const Key('content-draft-slot-2')), findsOneWidget);
-    expect(find.text('草稿位 1'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^草稿位 1(?:\n|$)')), findsOneWidget);
     await expectLater(
       find.byKey(const Key('content-drafts-auto-save')),
       matchesGoldenFile('goldens/content_drafts_auto_save_off_360.png'),
@@ -216,9 +260,9 @@ void main() {
     await tester.tap(restore);
     await tester.pumpAndSettle();
 
-    expect(find.text('恢复草稿位 1？'), findsOneWidget);
+    expect(find.text('恢复草稿 1？'), findsOneWidget);
     expect(restored, isNull);
-    await tester.tap(find.text('替换并恢复'));
+    await tester.tap(find.text('覆盖并恢复'));
     await tester.pumpAndSettle();
 
     expect(restored, '云端最新版');
@@ -235,15 +279,14 @@ void main() {
       currentContent: '本机正文',
       onRestore: (_) => restored = true,
     );
-    final more = find.byKey(const Key('content-draft-more-1'));
-    await tester.ensureVisible(more);
-
-    await tester.tap(more);
+    final delete = find.byKey(const Key('content-draft-delete-1'));
+    await tester.ensureVisible(delete);
+    await tester.tap(delete);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('content-draft-delete-1')));
-    await tester.pumpAndSettle();
-    expect(find.text('删除草稿位 1 的内容？'), findsOneWidget);
-    await tester.tap(find.text('删除').last);
+    expect(find.text('删除草稿 1？'), findsOneWidget);
+    expect(find.text('删除后无法恢复。当前正文不变。'), findsOneWidget);
+    expect(repository.removedIds, isEmpty);
+    await tester.tap(find.text('删除'));
     await tester.pumpAndSettle();
 
     expect(repository.removedIds, ['draft-1']);
@@ -253,6 +296,83 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     expect(find.text('草稿位 1 的正文已删除。'), findsNothing);
+  });
+
+  testWidgets('点击删除只打开确认，取消保留自动保存，在途禁止重复删除其他草稿', (tester) async {
+    final deletion = Completer<void>();
+    final repository = _FakeRepository([
+      _draft(slot: 1),
+      _draft(slot: 2),
+    ], deletion: deletion);
+    final controller = ContentDraftsController(repository, autoStart: false);
+    await controller.load();
+    controller.enableAutoSave('当前正文');
+    await _pumpSheet(tester, controller, currentContent: '当前正文');
+    final first = find.byKey(const Key('content-draft-delete-1'));
+    final second = find.byKey(const Key('content-draft-delete-2'));
+
+    await tester.tap(first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('并将关闭自动保存'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(controller.state.autoSaveEnabled, isTrue);
+    expect(controller.state.usage.usedSlots, 2);
+    expect(repository.removedIds, isEmpty);
+
+    await tester.tap(first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final otherDelete = find.descendant(
+      of: second,
+      matching: find.byType(IconButton),
+    );
+    expect(tester.widget<IconButton>(otherDelete).onPressed, isNull);
+    expect(repository.removedIds, ['draft-1']);
+    expect(repository.removeVersions, [3]);
+    deletion.complete();
+    await tester.pumpAndSettle();
+    expect(controller.state.autoSaveEnabled, isFalse);
+    expect(controller.state.draftAt(1), isNull);
+    expect(controller.state.draftAt(2), isNotNull);
+    expect(controller.state.usage.usedSlots, 1);
+  });
+
+  testWidgets('满额时仍可覆盖，自动保存与手动覆盖的同一次冲突只提示一次', (tester) async {
+    final repository = _FakeRepository([
+      for (var slot = 1; slot <= 5; slot++) _draft(slot: slot),
+    ], conflictOnce: true);
+    final controller = ContentDraftsController(repository, autoStart: false);
+    await controller.load();
+    controller.enableAutoSave('本机待保存正文');
+    await _pumpSheet(tester, controller, currentContent: '本机待保存正文');
+    expect(find.text('草稿位已满'), findsOneWidget);
+    final quickSave = find.byKey(const Key('content-drafts-quick-save'));
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.descendant(
+              of: quickSave,
+              matching: find.byType(OutlinedButton),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+
+    await tester.tap(find.byKey(const Key('content-draft-overwrite-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确认覆盖'));
+    await tester.pumpAndSettle();
+    expect(controller.state.autoSaveEnabled, isFalse);
+    expect(find.text('内容已在其他位置修改'), findsOneWidget);
+    expect(
+      find.byKey(const Key('content-drafts-retry-conflict')),
+      findsOneWidget,
+    );
+    expect(controller.state.conflict?.pendingContent, '本机待保存正文');
   });
 
   testWidgets('版本冲突保留当前正文并要求基于最新版二次确认', (tester) async {
@@ -265,7 +385,7 @@ void main() {
 
     await tester.tap(overwrite);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('确认保存'));
+    await tester.tap(find.text('确认覆盖'));
     await tester.pumpAndSettle();
 
     expect(repository.updateVersions, [3]);
@@ -340,6 +460,7 @@ class _FakeRepository implements ContentDraftRepository {
     this.freshContent = '云端最新版',
     this.freshDisplays = const {},
     this.createFailure,
+    this.deletion,
   }) : _drafts = [...drafts];
 
   final List<ContentDraft> _drafts;
@@ -347,6 +468,7 @@ class _FakeRepository implements ContentDraftRepository {
   final String freshContent;
   final Map<String, MediaDisplay> freshDisplays;
   final ApiFailure? createFailure;
+  final Completer<void>? deletion;
   final List<int?> createdSlots = [];
   final List<String> removedIds = [];
   final List<int> removeVersions = [];
@@ -402,6 +524,7 @@ class _FakeRepository implements ContentDraftRepository {
   Future<void> remove(String id, {required int version}) async {
     removedIds.add(id);
     removeVersions.add(version);
+    await deletion?.future;
     _drafts.removeWhere((draft) => draft.id == id);
   }
 

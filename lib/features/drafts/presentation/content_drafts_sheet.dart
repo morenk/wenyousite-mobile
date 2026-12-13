@@ -6,7 +6,6 @@ import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_content.dart';
 import 'package:wenyousite_mobile/core/media/media_audio.dart';
 import 'package:wenyousite_mobile/core/media/media_display.dart';
-import 'package:wenyousite_mobile/core/widgets/wenyou_anchored_popover.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_confirmation_dialog.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_sheet.dart';
@@ -84,16 +83,18 @@ class _ContentDraftsSheetState extends ConsumerState<ContentDraftsSheet> {
     return WenyouSheetBody(
       title: '正文草稿',
       scrollKey: const Key('content-drafts-list'),
-      slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.only(bottom: context.wenyouTokens.space12),
-            child: Text(
-              '已用 ${state.usage.usedSlots}/${state.usage.maxSlots}',
-              style: Theme.of(context).textTheme.wenyouCaption,
+      actions: [
+        if (state.phase == ContentDraftsPhase.ready)
+          Text(
+            '${state.usage.usedSlots}/${state.usage.maxSlots}',
+            semanticsLabel:
+                '已用 ${state.usage.usedSlots} 个草稿位，共 ${state.usage.maxSlots} 个',
+            style: Theme.of(context).textTheme.wenyouCaption.copyWith(
+              color: context.wenyouTokens.mutedText,
             ),
           ),
-        ),
+      ],
+      slivers: [
         switch (state.phase) {
           ContentDraftsPhase.loading => const SliverToBoxAdapter(
             child: WenyouListSkeleton(label: '正在加载正文草稿', showAvatar: false),
@@ -141,45 +142,66 @@ class _ReadyDrafts extends ConsumerWidget {
     final canSave =
         MarkdownContent.hasVisibleContent(currentContent) &&
         currentContent.runes.length <= 10000;
+    final description = _autoSaveDescription(state);
     return SliverList.list(
       children: [
-        WenyouPanel(
-          key: const Key('content-drafts-auto-save'),
-          padding: EdgeInsets.all(tokens.space12),
-          color: tokens.softPanel,
-          child: Row(
-            children: [
-              const WenyouIcon(WenyouIconIds.actionSync),
-              SizedBox(width: tokens.space12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '自动保存到草稿位 1',
-                      style: Theme.of(context).textTheme.wenyouCompactTitle,
-                    ),
-                    SizedBox(height: tokens.space4),
-                    Text(
-                      _autoSaveDescription(state),
-                      style: Theme.of(context).textTheme.wenyouCaption.copyWith(
-                        color: tokens.mutedText,
-                      ),
-                    ),
-                  ],
+        OverflowBar(
+          alignment: MainAxisAlignment.spaceBetween,
+          overflowAlignment: OverflowBarAlignment.start,
+          spacing: tokens.space4,
+          children: [
+            Row(
+              key: const Key('content-drafts-auto-save'),
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _AutoSaveSwitch(
+                  value: state.autoSaveEnabled,
+                  enabled:
+                      !state.isBusy && state.phase == ContentDraftsPhase.ready,
+                  onChanged: (enabled) =>
+                      _toggleAutoSave(context, controller, enabled: enabled),
                 ),
-              ),
-              _AutoSaveSwitch(
-                value: state.autoSaveEnabled,
-                enabled:
-                    !state.isBusy && state.phase == ContentDraftsPhase.ready,
-                onChanged: (enabled) =>
-                    _toggleAutoSave(context, controller, enabled: enabled),
-              ),
-            ],
-          ),
+                SizedBox(width: tokens.space4),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExcludeSemantics(
+                        child: Text(
+                          '自动保存到草稿 1',
+                          style: Theme.of(context)
+                              .textTheme
+                              .wenyouCaptionEmphasis
+                              .copyWith(color: tokens.text),
+                        ),
+                      ),
+                      if (description != null)
+                        Text(
+                          description,
+                          style: Theme.of(context).textTheme.wenyouCaption
+                              .copyWith(color: tokens.mutedText),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            WenyouAsyncButton(
+              key: const Key('content-drafts-quick-save'),
+              label: state.usage.isFull ? '草稿位已满' : '保存到空闲位',
+              variant: WenyouAsyncButtonVariant.outlined,
+              dense: true,
+              isLoading: state.pendingSlot == 0,
+              onPressed: !canSave || state.isBusy || state.usage.isFull
+                  ? null
+                  : () => controller.saveToNextSlot(currentContent),
+              icon: state.usage.isFull ? null : WenyouIconIds.actionSave,
+            ),
+          ],
         ),
-        if (state.autoSaveFailure != null) ...[
+        // 同一笔覆盖失败也可能停用自动保存，保留带重试入口的那条提示。
+        if (state.autoSaveFailure != null &&
+            !identical(state.autoSaveFailure, state.actionFailure)) ...[
           SizedBox(height: tokens.space12),
           WenyouFailureBanner(
             key: const Key('content-drafts-auto-save-failure'),
@@ -199,38 +221,11 @@ class _ReadyDrafts extends ConsumerWidget {
                         ? null
                         : () => _confirmConflictRetry(context, controller),
                     icon: const WenyouIcon(WenyouIconIds.actionSync),
-                    label: const Text('用当前正文覆盖最新版'),
+                    label: const Text('覆盖最新版'),
                   ),
           ),
           SizedBox(height: tokens.space12),
         ],
-        WenyouPanel(
-          padding: EdgeInsets.all(tokens.space12),
-          color: tokens.softPanel,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (state.usage.isFull) ...[
-                Text(
-                  '五个草稿位都已有内容。你仍可选择任一位置保存并确认覆盖。',
-                  style: Theme.of(context).textTheme.wenyouCaption,
-                ),
-                SizedBox(height: tokens.space8),
-              ],
-              WenyouAsyncButton(
-                key: const Key('content-drafts-quick-save'),
-                label: '保存到空闲位',
-                expand: true,
-                isLoading: state.pendingSlot == 0,
-                onPressed: !canSave || state.isBusy || state.usage.isFull
-                    ? null
-                    : () => controller.saveToNextSlot(currentContent),
-                icon: WenyouIconIds.actionSave,
-              ),
-            ],
-          ),
-        ),
-        SizedBox(height: tokens.space12),
         for (var slot = 1; slot <= state.usage.maxSlots; slot++) ...[
           _DraftSlotCard(
             draftSessionKey: draftSessionKey,
@@ -265,7 +260,7 @@ class _ReadyDrafts extends ConsumerWidget {
         context: context,
         useRootNavigator: false,
         title: '开启自动保存？',
-        message: '开启后，当前编辑器正文会持续保存到草稿位 1，并覆盖该位置的已有内容。',
+        message: '修改正文时将自动覆盖草稿 1。',
         confirmLabel: '开启',
       );
       if (!confirmed || !context.mounted) return;
@@ -283,7 +278,7 @@ class _ReadyDrafts extends ConsumerWidget {
       context: context,
       useRootNavigator: false,
       title: '覆盖草稿位 ${conflict.latest.slot} 的最新版？',
-      message: '这份草稿已在其他设备更新。继续会用当前正文覆盖刚读取的最新版。',
+      message: '将用当前正文覆盖其他设备的修改。',
       cancelLabel: '保留云端',
       confirmLabel: '仍然覆盖',
     );
@@ -341,150 +336,163 @@ class _DraftSlotCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.wenyouTokens;
+    final text = Theme.of(context).textTheme;
     final item = draft;
-    final pending = state.pendingSlot == slot;
+
     return WenyouPanel(
       key: Key('content-draft-slot-$slot'),
-      padding: EdgeInsets.all(tokens.space12),
-      child: item == null
-          ? Row(
-              children: [
-                _SlotNumber(slot: slot, occupied: false),
-                SizedBox(width: tokens.space12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '草稿位 $slot',
-                        style: Theme.of(context).textTheme.wenyouCompactTitle,
-                      ),
-                      SizedBox(height: tokens.space4),
-                      Text(
-                        slot == 1 ? '空闲 · 自动保存位置' : '空闲',
-                        style: Theme.of(context).textTheme.wenyouCaption
-                            .copyWith(color: tokens.mutedText),
-                      ),
-                    ],
-                  ),
-                ),
-                WenyouAsyncButton(
-                  key: Key('content-draft-save-$slot'),
-                  label: '保存到这里',
-                  isLoading: pending,
-                  onPressed: !canSave || state.isBusy
-                      ? null
-                      : () => ref
-                            .read(
-                              contentDraftsControllerProvider(
-                                draftSessionKey,
-                              ).notifier,
-                            )
-                            .createAtSlot(currentContent, slot),
-                  variant: WenyouAsyncButtonVariant.text,
-                ),
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _SlotNumber(slot: slot, occupied: true),
-                    SizedBox(width: tokens.space12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '草稿位 $slot',
-                            style: Theme.of(
-                              context,
-                            ).textTheme.wenyouCompactTitle,
-                          ),
-                          SizedBox(height: tokens.space4),
-                          Text(
-                            MarkdownContent.toPlainTextPreview(
-                              item.content,
-                              maxLength: 100,
-                            ).ifEmpty('暂无文字预览'),
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          SizedBox(height: tokens.space8),
-                          WenyouTimeText(
-                            value: item.updatedAt,
-                            prefix: '更新于 ',
-                            semanticsPrefix: '更新于 ',
-
-                            style: Theme.of(context).textTheme.wenyouCaption
-                                .copyWith(color: tokens.mutedText),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (pending)
-                      const Padding(
-                        padding: EdgeInsets.all(8),
-                        child: SizedBox.square(
-                          dimension: 18,
-                          child: WenyouCircularProgressIndicator(
-                            strokeWidth: 2,
-                          ),
-                        ),
-                      )
-                    else
-                      WenyouAnchoredActionBubble<String>(
-                        placement: WenyouPopoverPlacement.below,
-                        alignment: WenyouPopoverAlignment.end,
-                        semanticLabel: '草稿操作',
-                        onSelected: (_) => _delete(context, ref, item),
-                        actions: [
-                          WenyouPopoverAction(
-                            key: Key('content-draft-delete-$slot'),
-                            value: 'delete',
-                            icon: WenyouIconIds.actionDelete,
-                            label: '删除',
-                            semanticsLabel: '删除草稿',
-                            tone: WenyouPopoverActionTone.destructive,
-                          ),
-                        ],
-                        anchorBuilder: (context, handle) => IconButton(
-                          key: Key('content-draft-more-$slot'),
-                          tooltip: '草稿位 $slot 更多操作',
-                          onPressed: state.isBusy ? null : handle.toggle,
-                          icon: const WenyouIcon(WenyouIconIds.actionMore),
-                        ),
-                      ),
-                  ],
-                ),
-                SizedBox(height: tokens.space8),
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: tokens.space4,
-                  runSpacing: tokens.space4,
-                  children: [
-                    TextButton.icon(
-                      key: Key('content-draft-restore-$slot'),
-                      onPressed: state.isBusy
-                          ? null
-                          : () => _restore(context, ref, item),
-                      icon: const WenyouIcon(WenyouIconIds.actionRestore),
-                      label: const Text('恢复'),
-                    ),
-                    TextButton.icon(
-                      key: Key('content-draft-overwrite-$slot'),
-                      onPressed: !canSave || state.isBusy
-                          ? null
-                          : () => _overwrite(context, ref, item),
-                      icon: const WenyouIcon(WenyouIconIds.actionSaveAll),
-                      label: const Text('保存到这里'),
-                    ),
-                  ],
-                ),
-              ],
+      padding: EdgeInsets.zero,
+      child: Row(
+        crossAxisAlignment: item == null
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: tokens.space8,
+              vertical: item == null ? 0 : tokens.space12,
             ),
+            child: Text(
+              slot.toString().padLeft(2, '0'),
+              semanticsLabel: '草稿位 $slot',
+              style: text.wenyouRowTitle.copyWith(
+                color: item == null ? tokens.mutedText : tokens.brandForeground,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: tokens.space8,
+                vertical: tokens.space4,
+              ),
+              decoration: BoxDecoration(
+                border: Border(left: BorderSide(color: tokens.border)),
+              ),
+              child: item == null
+                  ? _emptySlot(context, ref)
+                  : _savedSlot(context, ref, item),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _emptySlot(BuildContext context, WidgetRef ref) {
+    final tokens = context.wenyouTokens;
+    return OverflowBar(
+      alignment: MainAxisAlignment.spaceBetween,
+      overflowAlignment: OverflowBarAlignment.start,
+      spacing: tokens.space4,
+      children: [
+        Text(
+          '空闲',
+          style: Theme.of(
+            context,
+          ).textTheme.wenyouCaption.copyWith(color: tokens.mutedText),
+        ),
+        WenyouAsyncButton(
+          key: Key('content-draft-save-$slot'),
+          label: '保存正文',
+          semanticLabel: '保存当前正文到草稿位 $slot',
+          dense: true,
+          isLoading: state.pendingSlot == slot,
+          onPressed: !canSave || state.isBusy
+              ? null
+              : () => ref
+                    .read(
+                      contentDraftsControllerProvider(draftSessionKey).notifier,
+                    )
+                    .createAtSlot(currentContent, slot),
+          variant: WenyouAsyncButtonVariant.text,
+        ),
+      ],
+    );
+  }
+
+  Widget _savedSlot(BuildContext context, WidgetRef ref, ContentDraft item) {
+    final tokens = context.wenyouTokens;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(height: tokens.space4),
+        Align(
+          alignment: Alignment.centerRight,
+          child: WenyouTimeText(
+            value: item.updatedAt,
+            semanticsPrefix: '更新于 ',
+            style: Theme.of(
+              context,
+            ).textTheme.wenyouCaption.copyWith(color: tokens.mutedText),
+          ),
+        ),
+        SizedBox(height: tokens.space4),
+        Text(
+          MarkdownContent.toPlainTextPreview(
+            item.content,
+            maxLength: 100,
+          ).ifEmpty('暂无文字预览'),
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+        ),
+        SizedBox(height: tokens.space4),
+        _actions(context, ref, item),
+      ],
+    );
+  }
+
+  Widget _actions(BuildContext context, WidgetRef ref, ContentDraft item) {
+    final tokens = context.wenyouTokens;
+    return Row(
+      children: [
+        Expanded(
+          child: Wrap(
+            spacing: tokens.space4,
+            children: [
+              WenyouAsyncButton(
+                key: Key('content-draft-restore-$slot'),
+                label: '恢复',
+                semanticLabel: '恢复草稿位 $slot',
+                variant: WenyouAsyncButtonVariant.outlined,
+                dense: true,
+                onPressed: state.isBusy
+                    ? null
+                    : () => _restore(context, ref, item),
+              ),
+              WenyouAsyncButton(
+                key: Key('content-draft-overwrite-$slot'),
+                label: '覆盖',
+                semanticLabel: '覆盖草稿位 $slot',
+                variant: WenyouAsyncButtonVariant.text,
+                dense: true,
+                onPressed: !canSave || state.isBusy
+                    ? null
+                    : () => _overwrite(context, ref, item),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(width: tokens.space8),
+        if (state.pendingSlot == slot)
+          SizedBox.square(
+            dimension: tokens.minimumTouchTarget,
+            child: const Center(
+              child: SizedBox.square(
+                dimension: 18,
+                child: WenyouCircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
+          )
+        else
+          WenyouAsyncIconButton(
+            key: Key('content-draft-delete-$slot'),
+            label: '删除草稿位 $slot',
+            icon: WenyouIconIds.actionDelete,
+            tone: WenyouAsyncButtonTone.destructive,
+            onPressed: state.isBusy ? null : () => _delete(context, ref, item),
+          ),
+      ],
     );
   }
 
@@ -504,9 +512,9 @@ class _DraftSlotCard extends ConsumerWidget {
       final confirmed = await showWenyouConfirmationDialog(
         context: context,
         useRootNavigator: false,
-        title: '恢复草稿位 ${fresh.slot}？',
-        message: '恢复会替换当前编辑器正文；标题、分类和标签不会改变。',
-        confirmLabel: '替换并恢复',
+        title: '恢复草稿 ${fresh.slot}？',
+        message: '仅替换正文。',
+        confirmLabel: '覆盖并恢复',
       );
       if (!confirmed || !context.mounted) return;
     }
@@ -524,9 +532,9 @@ class _DraftSlotCard extends ConsumerWidget {
     final confirmed = await showWenyouConfirmationDialog(
       context: context,
       useRootNavigator: false,
-      title: '保存到草稿位 ${item.slot}？',
-      message: '该位置已有草稿。继续会用当前编辑器正文替换已有内容。',
-      confirmLabel: '确认保存',
+      title: '覆盖草稿 ${item.slot}？',
+      message: '将用当前正文替换此草稿。',
+      confirmLabel: '确认覆盖',
     );
     if (confirmed) {
       await ref
@@ -543,10 +551,10 @@ class _DraftSlotCard extends ConsumerWidget {
     final confirmed = await showWenyouConfirmationDialog(
       context: context,
       useRootNavigator: false,
-      title: '删除草稿位 ${item.slot} 的内容？',
+      title: '删除草稿 ${item.slot}？',
       message: item.slot == 1 && state.autoSaveEnabled
-          ? '删除后无法恢复，并会同时关闭当前编辑器的自动保存。当前编辑器正文不会受影响。'
-          : '删除后无法恢复。当前编辑器正文不会受影响。',
+          ? '删除后无法恢复，并将关闭自动保存。当前正文不变。'
+          : '删除后无法恢复。当前正文不变。',
       confirmLabel: '删除',
       tone: WenyouConfirmationTone.destructive,
     );
@@ -555,32 +563,6 @@ class _DraftSlotCard extends ConsumerWidget {
           .read(contentDraftsControllerProvider(draftSessionKey).notifier)
           .remove(item);
     }
-  }
-}
-
-class _SlotNumber extends StatelessWidget {
-  const _SlotNumber({required this.slot, required this.occupied});
-
-  final int slot;
-  final bool occupied;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.wenyouTokens;
-    return Container(
-      width: tokens.minimumTouchTarget,
-      height: tokens.minimumTouchTarget,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: occupied ? tokens.accentedBackground : tokens.softPanel,
-        borderRadius: BorderRadius.circular(tokens.radiusCompact),
-        border: Border.all(color: tokens.border),
-      ),
-      child: Text(
-        slot.toString(),
-        style: Theme.of(context).textTheme.wenyouRowTitle,
-      ),
-    );
   }
 }
 
@@ -607,13 +589,13 @@ class _LoadFailure extends StatelessWidget {
   }
 }
 
-String _autoSaveDescription(ContentDraftsState state) {
+String? _autoSaveDescription(ContentDraftsState state) {
   return switch (state.autoSaveStatus) {
-    ContentDraftAutoSaveStatus.idle => '自动保存当前正文',
+    ContentDraftAutoSaveStatus.idle => null,
     ContentDraftAutoSaveStatus.waiting => '等待保存修改',
-    ContentDraftAutoSaveStatus.saving => '正在保存到云端…',
-    ContentDraftAutoSaveStatus.saved => '当前正文已自动保存',
-    ContentDraftAutoSaveStatus.error => '自动保存失败并已关闭，请重新开启',
+    ContentDraftAutoSaveStatus.saving => '正在保存…',
+    ContentDraftAutoSaveStatus.saved => '已自动保存',
+    ContentDraftAutoSaveStatus.error => '已暂停，请重新开启',
   };
 }
 
