@@ -12,6 +12,25 @@ import 'package:wenyousite_mobile/features/editor/presentation/editor_divider_st
 import 'package:wenyousite_mobile/features/editor/presentation/editor_document_alignment.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_selection_history.dart';
 
+/// 只包裹用户明确执行的同步命令。普通输入和 IME 继续沿用 Quill 的时间合并。
+extension EditorCommandHistory on QuillController {
+  void runExplicitEdit(void Function() edit) {
+    if (readOnly) return;
+    final history = document.history;
+    history.lastRecorded = 0;
+    try {
+      final controller = this;
+      if (controller is LiteralTextQuillController) {
+        controller.runEditCommand(edit);
+      } else {
+        edit();
+      }
+    } finally {
+      history.lastRecorded = 0;
+    }
+  }
+}
+
 typedef EditorTypingStyleSnapshot = ({
   Document document,
   Style style,

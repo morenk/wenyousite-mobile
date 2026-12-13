@@ -213,7 +213,7 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
-    final style = widget.controller.getSelectionStyle();
+    final style = EditorFormatSelection(widget.controller);
     final media = MediaQuery.of(context);
     final bottomSafeInset =
         widget.surface == WenyouComposerSurface.expandableSheet &&
@@ -277,7 +277,11 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
         audioCallback: widget.onInsertAudio != null,
       );
 
-  Widget _buildToolbarRow(BuildContext context, Style style, double width) {
+  Widget _buildToolbarRow(
+    BuildContext context,
+    EditorFormatSelection style,
+    double width,
+  ) {
     final resolved = _resolveLayout(width);
     final tokens = context.wenyouTokens;
     final row = SizedBox(
@@ -327,32 +331,31 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
 
   Widget _buildToolButton(
     EditorTool tool,
-    Style style, {
+    EditorFormatSelection style, {
     bool expanded = false,
   }) {
-    final alignment = WenyouEditorFormatPolicy.alignmentSelection(
-      widget.controller,
-      imageAlignment: widget.capabilities.imageAlignment,
-    );
+    final alignment =
+        tool == EditorTool.alignCenter || tool == EditorTool.alignRight
+        ? WenyouEditorFormatPolicy.alignmentSelection(
+            widget.controller,
+            imageAlignment: widget.capabilities.imageAlignment,
+          )
+        : null;
+    final inline = switch (tool) {
+      EditorTool.bold => Attribute.bold,
+      EditorTool.italic => Attribute.italic,
+      EditorTool.inlineCode => Attribute.inlineCode,
+      EditorTool.strike => Attribute.strikeThrough,
+      _ => null,
+    };
     final selected = switch (tool) {
-      EditorTool.heading =>
-        style.attributes.containsKey(Attribute.header.key) ||
-            _tray == _EditorTray.heading,
-      EditorTool.bold => style.attributes.containsKey(Attribute.bold.key),
-      EditorTool.italic => style.attributes.containsKey(Attribute.italic.key),
-      EditorTool.quote => style.attributes.containsKey(
-        Attribute.blockQuote.key,
-      ),
-      EditorTool.inlineCode => style.attributes.containsKey(
-        Attribute.inlineCode.key,
-      ),
-      EditorTool.strike => style.attributes.containsKey(
-        Attribute.strikeThrough.key,
-      ),
+      EditorTool.heading => style.hasHeading || _tray == _EditorTray.heading,
+      EditorTool.quote => style.hasQuote,
       EditorTool.alignCenter =>
-        alignment.alignment == WenyouTextAlignment.center,
-      EditorTool.alignRight => alignment.alignment == WenyouTextAlignment.right,
-      _ => false,
+        alignment?.alignment == WenyouTextAlignment.center,
+      EditorTool.alignRight =>
+        alignment?.alignment == WenyouTextAlignment.right,
+      _ => inline != null && style.inlineActive(inline),
     };
     final FutureOr<void> Function() action = switch (tool) {
       EditorTool.heading => () => _toggleTray(_EditorTray.heading),
@@ -397,8 +400,8 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
     };
     final enabled =
         widget.enabled &&
-        (!(tool == EditorTool.alignCenter || tool == EditorTool.alignRight) ||
-            alignment.canApply);
+        (inline == null || style.canFormatText) &&
+        (alignment?.canApply ?? true);
     final key = Key(
       'editor-${tool == EditorTool.drafts ? 'content-drafts' : tool.id}',
     );
@@ -422,7 +425,7 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
           );
   }
 
-  Widget _trayContent(BuildContext context, Style style) {
+  Widget _trayContent(BuildContext context, EditorFormatSelection style) {
     final content = switch (_tray) {
       _EditorTray.none => const SizedBox.shrink(),
       _EditorTray.heading => _buildHeadingTray(context),
@@ -487,7 +490,7 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
     );
   }
 
-  Widget _buildMoreTray(BuildContext context, Style style) {
+  Widget _buildMoreTray(BuildContext context, EditorFormatSelection style) {
     return LayoutBuilder(
       builder: (context, constraints) => WenyouEditorMoreTray(
         entries: [
@@ -881,12 +884,7 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
       );
     }
 
-    final controller = widget.controller;
-    if (controller is LiteralTextQuillController) {
-      controller.runEditCommand(insert);
-    } else {
-      insert();
-    }
+    widget.controller.runExplicitEdit(insert);
   }
 }
 

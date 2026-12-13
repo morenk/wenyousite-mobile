@@ -26,6 +26,7 @@ import 'package:wenyousite_mobile/features/editor/presentation/editor_divider_st
 import 'package:wenyousite_mobile/features/editor/presentation/editor_document_alignment.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_opening_diagnostics.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_site_clipboard.dart';
+import 'package:wenyousite_mobile/features/editor/presentation/literal_text_quill_controller.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/rich_editor_operation_failure.dart';
 
 export 'package:wenyousite_mobile/features/editor/presentation/rich_editor_operation_failure.dart';
@@ -324,11 +325,13 @@ class RichEditorSession extends ChangeNotifier {
         );
         return false;
       }
-      controller.replaceText(
-        start,
-        length,
-        '',
-        TextSelection.collapsed(offset: start),
+      controller.runExplicitEdit(
+        () => controller.replaceText(
+          start,
+          length,
+          '',
+          TextSelection.collapsed(offset: start),
+        ),
       );
     }
     await flush();
@@ -506,7 +509,7 @@ class RichEditorSession extends ChangeNotifier {
         (needsLeadingNewline ? 1 : 0) +
         1 +
         (needsTrailingNewline || end < plainText.length - 1 ? 1 : 0);
-    controller.runEditCommand(() {
+    controller.runExplicitEdit(() {
       controller.compose(change, controller.selection, ChangeSource.local);
       controller.updateSelection(
         TextSelection.collapsed(offset: cursor),
@@ -724,12 +727,14 @@ class RichEditorSession extends ChangeNotifier {
       return false;
     }
 
-    controller.replaceText(
-      start,
-      replacementEnd - start,
-      delta,
-      TextSelection.collapsed(
-        offset: start + MarkdownDeltaLineMetadata.documentLength(delta),
+    controller.runExplicitEdit(
+      () => controller.replaceText(
+        start,
+        replacementEnd - start,
+        delta,
+        TextSelection.collapsed(
+          offset: start + MarkdownDeltaLineMetadata.documentLength(delta),
+        ),
       ),
     );
     _operationFailure = null;
@@ -775,11 +780,13 @@ class RichEditorSession extends ChangeNotifier {
     final documentEnd = controller.document.length - 1;
     final start = selection.start.clamp(0, documentEnd).toInt();
     final end = selection.end.clamp(start, documentEnd).toInt();
-    controller.replaceText(
-      start,
-      end - start,
-      embed,
-      TextSelection.collapsed(offset: start + 1),
+    controller.runExplicitEdit(
+      () => controller.replaceText(
+        start,
+        end - start,
+        embed,
+        TextSelection.collapsed(offset: start + 1),
+      ),
     );
   }
 
