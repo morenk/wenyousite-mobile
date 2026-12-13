@@ -14,6 +14,7 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/social/application/own_relation_lists_controller.dart';
 import 'package:wenyousite_mobile/features/social/domain/user_relation_list_models.dart';
 import 'package:wenyousite_mobile/features/social/presentation/own_relation_actions_sheet.dart';
+import 'package:wenyousite_mobile/features/social/presentation/social_list_rows.dart';
 
 class OwnRelationListsPage extends ConsumerStatefulWidget {
   const OwnRelationListsPage({required this.initialKind, super.key});
@@ -203,6 +204,19 @@ class _OwnRelationListViewState extends State<_OwnRelationListView>
   @override
   bool get wantKeepAlive => true;
 
+  bool _rowsMoved = false;
+
+  @override
+  void didUpdateWidget(_OwnRelationListView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final before = oldWidget.state.list(oldWidget.kind);
+    final after = widget.state.list(widget.kind);
+    _rowsMoved =
+        before.items.isNotEmpty &&
+        (!identical(before.items, after.items) ||
+            (before.failure == null) != (after.failure == null));
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -250,18 +264,24 @@ class _OwnRelationListViewState extends State<_OwnRelationListView>
         ),
       );
     }
+    // 仅在已有行需要重定位时才生成索引，首次绘制无需遍历目录。
+    late final positions = {
+      for (var index = 0; index < list.items.length; index++)
+        ValueKey('own-relation-${list.items[index].userId}'): index,
+    };
     return WenyouRefreshIndicator(
       onRefresh: widget.onRefresh,
-      child: ListView(
+      child: buildSocialList(
         key: PageStorageKey('own-relations-${widget.kind.name}'),
-        physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(
           tokens.space12,
           tokens.space4,
           tokens.space12,
           tokens.space32,
         ),
-        children: [
+        items: list.items,
+        findRowIndex: _rowsMoved ? (key) => positions[key] : null,
+        leading: [
           if (list.failure != null)
             WenyouStatusBanner(
               message: '$title列表加载失败，请稍后重试。',
@@ -279,34 +299,33 @@ class _OwnRelationListViewState extends State<_OwnRelationListView>
                   ? '还没有关注任何人'
                   : '还没有粉丝',
             ),
-          for (final item in list.items)
-            Padding(
-              key: ValueKey('own-relation-${item.userId}'),
-              padding: EdgeInsets.symmetric(vertical: tokens.space4),
-              child: WenyouConstrainedWidth(
-                child: Column(
-                  children: [
-                    _OwnRelationRow(
-                      item: item,
-                      state: widget.state,
-                      kind: widget.kind,
-                      onOpen: () => widget.onOpen(item),
-                      onAct: (action) => widget.onAct(item, action),
-                      onRefresh: widget.onRefresh,
-                      onMenu: () => widget.onMenu(item),
-                    ),
-                    Padding(
-                      padding: EdgeInsets.only(
-                        left: tokens.minimumTouchTarget + tokens.space8,
-                        top: tokens.space8,
-                      ),
-                      child: const Divider(height: 1),
-                    ),
-                  ],
-                ),
-              ),
-            ),
         ],
+        buildRow: (item) => Padding(
+          key: ValueKey('own-relation-${item.userId}'),
+          padding: EdgeInsets.symmetric(vertical: tokens.space4),
+          child: WenyouConstrainedWidth(
+            child: Column(
+              children: [
+                _OwnRelationRow(
+                  item: item,
+                  state: widget.state,
+                  kind: widget.kind,
+                  onOpen: () => widget.onOpen(item),
+                  onAct: (action) => widget.onAct(item, action),
+                  onRefresh: widget.onRefresh,
+                  onMenu: () => widget.onMenu(item),
+                ),
+                Padding(
+                  padding: EdgeInsets.only(
+                    left: tokens.minimumTouchTarget + tokens.space8,
+                    top: tokens.space8,
+                  ),
+                  child: const Divider(height: 1),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

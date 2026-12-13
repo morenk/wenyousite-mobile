@@ -20,6 +20,7 @@ import 'package:wenyousite_mobile/features/social/presentation/own_relation_acti
 import 'package:wenyousite_mobile/features/social/presentation/user_relation_list_page.dart';
 
 import '../../support/deterministic_test_fonts.dart';
+import 'recording_list.dart';
 
 void main() {
   setUpAll(loadDeterministicTestFonts);
@@ -190,6 +191,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('status-u')), findsNothing);
     expect(repository.publicOwner, 'someone');
+  });
+
+  testWidgets('长列表按需读取本人粉丝，末行操作菜单指向对应用户', (tester) async {
+    tester.view.physicalSize = const Size(360, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = _RecordingFollowers();
+    await tester.pumpWidget(_app(repository));
+    await tester.pumpAndSettle();
+    final rows = repository.rows;
+    expect(rows.indices, contains(0));
+    expect(rows.indices, isNot(contains(rows.length - 1)));
+    await tester.tap(find.text('关注 50'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('粉丝 50'));
+    await tester.pumpAndSettle();
+    expect(rows.indices, isNot(contains(rows.length - 1)));
+    final last = find.byKey(const Key('more-u49'));
+    await tester.dragUntilVisible(
+      last,
+      find.byType(ListView).first,
+      const Offset(0, -400),
+    );
+    await tester.pumpAndSettle();
+    expect(last.hitTestable(), findsOneWidget);
+    expect(rows.indices, contains(rows.length - 1));
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('removeFollower-u49')), findsOneWidget);
+    expect(repository.writes, isEmpty);
   });
 
   testWidgets('切换页签保留各自滚动位置', (tester) async {
@@ -572,6 +604,16 @@ Widget _routerApp({String? owner, double scale = 1, bool dark = false}) =>
         ],
       ),
     );
+
+class _RecordingFollowers extends _Repository {
+  _RecordingFollowers() : super(count: 50);
+
+  late final rows = RecordingList(items);
+
+  @override
+  Future<List<UserRelationListItem>> fetchFollowers({String? userId}) async =>
+      rows;
+}
 
 class _Repository
     implements
