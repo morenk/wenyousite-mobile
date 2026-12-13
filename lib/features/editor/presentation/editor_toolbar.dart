@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_quill/quill_delta.dart';
-import 'package:uuid/uuid.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/application/editor_toolbar_layout.dart';
@@ -17,6 +16,7 @@ import 'package:wenyousite_mobile/core/widgets/editor_tool_icon.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_capabilities.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_clipboard_paste.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_dice_input_tray.dart';
+import 'package:wenyousite_mobile/features/editor/presentation/editor_dice_target.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_format_policy.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_heading_tray.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_link_input.dart';
@@ -149,6 +149,8 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
   String? _linkLabelError;
   String? _linkUrlError;
   EditorDiceInputErrors _diceErrors = noEditorDiceInputErrors;
+  EditorDiceTarget? _diceTarget;
+  Document? _diceSessionDocument;
 
   @override
   void initState() {
@@ -178,7 +180,10 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
       oldWidget.controller.removeListener(_onControllerChanged);
       widget.controller.addListener(_onControllerChanged);
       _lastSuccessfulDiceInput = _defaultEditorDiceInput;
-      _applyDiceInput(_lastSuccessfulDiceInput);
+      _diceSessionDocument = null;
+    }
+    if (oldWidget.controller != widget.controller || !_diceEnabled) {
+      _diceTarget = null;
     }
     if (oldWidget.toolbarController != widget.toolbarController) {
       oldWidget.toolbarController?._detach(_closeTray);
@@ -199,7 +204,14 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
   }
 
   void _onControllerChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    if (_diceSessionDocument != null &&
+        !identical(_diceSessionDocument, widget.controller.document)) {
+      _diceSessionDocument = null;
+      _lastSuccessfulDiceInput = _defaultEditorDiceInput;
+    }
+    _diceTarget = _diceTarget?.afterChange(widget.controller);
+    setState(() {});
   }
 
   void _syncTypingColorCapability() {
@@ -528,11 +540,9 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
       currentCount: MarkdownDiceContract.countDeltaNodes(
         widget.controller.document.toDelta(),
       ),
+      editable: _diceEnabled,
       insertEnabled:
-          MarkdownDiceContract.countDeltaNodes(
-            widget.controller.document.toDelta(),
-          ) <
-          MarkdownDiceContract.maximumNodesPerPost,
+          _diceEnabled && (_diceTarget?.canInsert(widget.controller) ?? false),
       onBack: () => _setTray(_EditorTray.more),
       onConfirm: _insertDice,
       onInputChanged: _clearDiceErrors,
@@ -549,6 +559,7 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
   }
 
   void _setTray(_EditorTray tray) {
+    if (tray != _EditorTray.dice) _diceTarget = null;
     if (tray != _EditorTray.heading) {
       if (_colorSelection != null &&
           _colorDocument ==
@@ -773,24 +784,29 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
     _setTray(_EditorTray.none);
   }
 
+  bool get _diceEnabled =>
+      widget.enabled &&
+      widget.capabilities.dice &&
+      !widget.isSubmitting &&
+      !widget.controller.readOnly;
+
   void _openDiceTray() {
-    _preservedSelection = widget.controller.selection;
+    if (!_diceEnabled) return;
+    if (!identical(_diceSessionDocument, widget.controller.document)) {
+      _lastSuccessfulDiceInput = _defaultEditorDiceInput;
+      _diceSessionDocument = widget.controller.document;
+    }
+    _diceTarget = EditorDiceTarget.capture(widget.controller);
     _applyDiceInput(_lastSuccessfulDiceInput);
     _setTray(_EditorTray.dice);
   }
 
-  void _insertDice() {
-    if (MarkdownDiceContract.countDeltaNodes(
-          widget.controller.document.toDelta(),
-        ) >=
-        MarkdownDiceContract.maximumNodesPerPost) {
+  void _insertDice(EditorDiceInputErrors errors) {
+    if (_tray != _EditorTray.dice) return;
+    if (!_diceEnabled || _diceTarget == null) {
+      setState(() => _diceTarget = null);
       return;
     }
-    final errors = validateEditorDiceInputs(
-      quantity: _diceQuantityController.text,
-      sides: _diceSidesController.text,
-      modifier: _diceModifierController.text,
-    );
     if (hasEditorDiceInputErrors(errors)) {
       setState(() => _diceErrors = errors);
       return;
@@ -801,22 +817,15 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
       modifier: _diceModifierController.text,
     );
     if (normalized == null) return;
+    if (!_diceTarget!.insert(widget.controller, normalized)) {
+      setState(() {});
+      return;
+    }
     _lastSuccessfulDiceInput = (
       quantity: '${int.parse(_diceQuantityController.text.trim())}',
       sides: '${int.parse(_diceSidesController.text.trim())}',
       modifier:
           '${int.tryParse(_diceModifierController.text.trim()) ?? WenyouElementContract.diceDefaultModifier}',
-    );
-    final selection = _preservedSelection ?? widget.controller.selection;
-    widget.controller.replaceText(
-      selection.start,
-      selection.end - selection.start,
-      Embeddable(MarkdownDeltaCodec.diceEmbed, {
-        'version': 1,
-        'nodeId': const Uuid().v4(),
-        'notation': normalized,
-      }),
-      TextSelection.collapsed(offset: selection.start + 1),
     );
     _setTray(_EditorTray.none);
   }
@@ -843,7 +852,13 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
 
   void _clearDiceErrors() {
     if (!hasEditorDiceInputErrors(_diceErrors)) return;
-    setState(() => _diceErrors = noEditorDiceInputErrors);
+    // 只清除已改正的字段，继续提示下一处错误。
+    final errors = validateEditorDiceInputs(
+      quantity: _diceQuantityController.text,
+      sides: _diceSidesController.text,
+      modifier: _diceModifierController.text,
+    );
+    if (_diceErrors != errors) setState(() => _diceErrors = errors);
   }
 
   void _insertBlockEmbed(Embeddable embed) {
