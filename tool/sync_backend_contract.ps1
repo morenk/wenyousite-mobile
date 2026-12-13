@@ -170,6 +170,8 @@ $threadCategorySource = Resolve-UniqueBackendContract `
   'thread category'
 
 $contractFiles = @(
+  @{ Source = 'contracts/thread-export-v1-fixtures.json'; Destination = 'thread-export-v1-fixtures.json' },
+  @{ Source = 'docs/thread-export.md'; Destination = 'thread-export.md' },
   @{ Source = 'contracts/admin-font-management-v1-fixtures.json'; Destination = 'admin-font-management-v1-fixtures.json' },
   @{ Source = 'docs/admin-font-management.md'; Destination = 'admin-font-management.md' },
   @{ Source = 'docs/dynamic-text-fonts.md'; Destination = 'dynamic-text-fonts.md' },

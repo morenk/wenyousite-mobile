@@ -6,6 +6,8 @@ part of 'thread_export_dto.dart';
 // BuiltValueGenerator
 // **************************************************************************
 
+const ThreadExportDtoFormatEnum _$threadExportDtoFormatEnum_HTML =
+    const ThreadExportDtoFormatEnum._('HTML');
 const ThreadExportDtoFormatEnum _$threadExportDtoFormatEnum_TXT =
     const ThreadExportDtoFormatEnum._('TXT');
 const ThreadExportDtoFormatEnum _$threadExportDtoFormatEnum_MARKDOWN =
@@ -18,6 +20,8 @@ _$threadExportDtoFormatEnum_unknownDefaultOpenApi =
 
 ThreadExportDtoFormatEnum _$threadExportDtoFormatEnumValueOf(String name) {
   switch (name) {
+    case 'HTML':
+      return _$threadExportDtoFormatEnum_HTML;
     case 'TXT':
       return _$threadExportDtoFormatEnum_TXT;
     case 'MARKDOWN':
@@ -33,6 +37,7 @@ ThreadExportDtoFormatEnum _$threadExportDtoFormatEnumValueOf(String name) {
 
 final BuiltSet<ThreadExportDtoFormatEnum> _$threadExportDtoFormatEnumValues =
     BuiltSet<ThreadExportDtoFormatEnum>(const <ThreadExportDtoFormatEnum>[
+      _$threadExportDtoFormatEnum_HTML,
       _$threadExportDtoFormatEnum_TXT,
       _$threadExportDtoFormatEnum_MARKDOWN,
       _$threadExportDtoFormatEnum_BOTH,
@@ -45,12 +50,14 @@ Serializer<ThreadExportDtoFormatEnum> _$threadExportDtoFormatEnumSerializer =
 class _$ThreadExportDtoFormatEnumSerializer
     implements PrimitiveSerializer<ThreadExportDtoFormatEnum> {
   static const Map<String, Object> _toWire = const <String, Object>{
+    'HTML': 'HTML',
     'TXT': 'TXT',
     'MARKDOWN': 'MARKDOWN',
     'BOTH': 'BOTH',
     'unknownDefaultOpenApi': 'unknown_default_open_api',
   };
   static const Map<Object, String> _fromWire = const <Object, String>{
+    'HTML': 'HTML',
     'TXT': 'TXT',
     'MARKDOWN': 'MARKDOWN',
     'BOTH': 'BOTH',
