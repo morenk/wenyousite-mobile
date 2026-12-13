@@ -4,8 +4,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_quill/quill_delta.dart';
 import 'package:wenyousite_mobile/core/editor/quill_document_range.dart';
+import 'package:wenyousite_mobile/core/markdown/markdown_content.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_delta_codec.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_link_identity.dart';
+import 'package:wenyousite_mobile/core/navigation/internal_reference.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_clipboard_paste.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/literal_text_quill_controller.dart';
 
@@ -84,6 +86,13 @@ final class EditorLinkTarget {
       if (selected.end <= start || selected.start >= offset) continue;
       if (code) return blocked();
       if (url is! String) continue;
+      // 旧正文里的站内用户链接和传送门也可能是文本标记。只有外链允许改址或移除。
+      final uri = Uri.tryParse(url);
+      if (uri == null ||
+          !MarkdownContent.isSafeLink(uri) ||
+          parseInternalReference(url) != null) {
+        return blocked();
+      }
       if (!selected.isCollapsed &&
           (selected.start != start || selected.end != offset)) {
         return blocked();

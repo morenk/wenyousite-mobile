@@ -231,7 +231,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('链接'));
       await tester.pumpAndSettle();
-      expect(find.text('请选择整条链接或一段普通文字'), findsOneWidget);
+      expect(find.text('请选择普通文字或整条外链'), findsOneWidget);
       expect(find.widgetWithText(TextField, '链接地址'), findsNothing);
       expect(controller.document.toDelta().toJson(), before);
       expect(controller.selection, selection);

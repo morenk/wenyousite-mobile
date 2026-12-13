@@ -198,7 +198,7 @@ class _EditorLinkInputTrayState extends State<EditorLinkInputTray> {
             )
           : TextButton(onPressed: remove, child: const Text('移除链接')),
       child: widget.target.blocked
-          ? Semantics(liveRegion: true, child: const Text('请选择整条链接或一段普通文字'))
+          ? Semantics(liveRegion: true, child: const Text('请选择普通文字或整条外链'))
           : stacked
           ? Column(
               children: [

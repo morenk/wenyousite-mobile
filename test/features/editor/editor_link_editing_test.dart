@@ -287,6 +287,42 @@ void main() {
     });
   }
 
+  for (final (href, base, extent) in [
+    ('/users/user-peer', 2, 2),
+    ('/users/user-peer?identityMode=ACCOUNT', 3, 1),
+    ('/users/user-peer?rpIdentityId=c00000000000000000000000b', 2, 2),
+    ('https://wenyou.site$portal', 1, 3),
+  ]) {
+    testWidgets('链接面板不改写站内目标 $href', (tester) async {
+      final session = RichEditorSession(
+        initialMarkdown: '',
+        onMarkdownChanged: (_) {},
+      );
+      addTearDown(session.dispose);
+      final controller = session.controller;
+      // 普通站内链接可由旧正文解码为文本标记，并非提及或传送门原子。
+      controller.document = Document.fromJson([
+        {'insert': '前'},
+        {
+          'insert': '同名',
+          'attributes': {'link': href},
+        },
+        {'insert': '后\n'},
+      ]);
+      final selection = TextSelection(baseOffset: base, extentOffset: extent);
+      controller.updateSelection(selection, ChangeSource.local);
+      final original = controller.document.toDelta().toJson();
+      await pumpLinkEditor(tester, session);
+      await openToolbarLink(tester);
+      expect(address, findsNothing);
+      expect(find.text('移除链接'), findsNothing);
+      expect(find.text('请选择普通文字或整条外链'), findsOneWidget);
+      expect(controller.document.toDelta().toJson(), original);
+      expect(controller.selection, selection);
+      expect(controller.document.history.hasUndo, isFalse);
+    });
+  }
+
   for (final (source, start, end) in [
     ('前  后', 1, 3),
     ('[甲乙]($url)丙', 1, 2),
@@ -297,7 +333,7 @@ void main() {
   ]) {
     testWidgets('纯空白、部分链接、混合选区及代码保持原文 $source $start-$end', (tester) async {
       final session = await open(tester, source, start, end);
-      expect(find.text('请选择整条链接或一段普通文字'), findsOneWidget);
+      expect(find.text('请选择普通文字或整条外链'), findsOneWidget);
       expect(address, findsNothing);
       expect(session.controller.document.history.hasUndo, isFalse);
     });
