@@ -36,9 +36,7 @@ class ThreadFloorFilters extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: tokens.border)),
       ),
-      child: WenyouContentFrame(
-        top: tokens.space4,
-        bottom: tokens.space4,
+      child: _FloorControlsFrame(
         child: WenyouDiscussionListControls<ThreadFloorOrder>(
           countLabel: '$floorCount 层',
           countKey: const Key('thread-floors-count'),
@@ -74,6 +72,25 @@ class ThreadFloorFilters extends StatelessWidget {
           onAuthorChanged: onAuthorChanged,
         ),
       ),
+    );
+  }
+}
+
+class _FloorControlsFrame extends StatelessWidget {
+  const _FloorControlsFrame({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.wenyouTokens;
+    // 两端按钮自带内边距，收回重复的缩进，让窄屏也能优先排在同一行。
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: wenyouHorizontalPagePadding(context) - tokens.space8,
+        vertical: tokens.space4,
+      ),
+      child: WenyouConstrainedWidth(child: child),
     );
   }
 }

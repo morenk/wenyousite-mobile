@@ -74,8 +74,7 @@ class ThreadSubthreadNavigator extends StatelessWidget {
                     vertical: tokens.space4,
                   ),
                   decoration: BoxDecoration(
-                    color: tokens.panel,
-                    border: Border.all(color: tokens.border),
+                    color: tokens.softPanel,
                     borderRadius: BorderRadius.circular(tokens.radiusControl),
                   ),
                   child: Row(
@@ -88,7 +87,10 @@ class ThreadSubthreadNavigator extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.wenyouCaption
-                              .copyWith(fontWeight: FontWeight.w500),
+                              .copyWith(
+                                color: tokens.text,
+                                fontWeight: FontWeight.w500,
+                              ),
                         ),
                       ),
                       SizedBox(width: tokens.space8),

@@ -20,6 +20,29 @@ class ThreadDetailOverview extends StatelessWidget {
   final ThreadDetailModel detail;
   final ValueChanged<ThreadTagModel> onTagPressed;
 
+  // 两行标题尽量均衡。遇到长词或放大字号时，先确保收窄后没有额外截断。
+  double _titleWidth(BuildContext context, TextStyle style, double available) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final painter = TextPainter(
+      text: TextSpan(text: detail.title, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: scaler,
+      locale: Localizations.maybeLocaleOf(context),
+      maxLines: 2,
+    )..layout(maxWidth: available);
+    try {
+      final full = painter.maxIntrinsicWidth;
+      if (full <= available || painter.didExceedMaxLines) return available;
+      final balanced = (full / 2 + scaler.scale(style.fontSize!))
+          .ceilToDouble();
+      if (balanced >= available) return available;
+      painter.layout(maxWidth: balanced);
+      return painter.didExceedMaxLines ? available : balanced;
+    } finally {
+      painter.dispose();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
@@ -30,17 +53,27 @@ class ThreadDetailOverview extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: tokens.space4),
           child: Semantics(
             header: true,
-            child: Text(
-              detail.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.wenyouDetailTitle,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final style = Theme.of(context).textTheme.wenyouDetailTitle
+                    .copyWith(fontWeight: FontWeight.w600);
+                return ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: _titleWidth(context, style, constraints.maxWidth),
+                  ),
+                  child: Text(
+                    detail.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: style,
+                  ),
+                );
+              },
             ),
           ),
         ),
         if (detail.tags.isNotEmpty) ...[
-          SizedBox(height: tokens.space4),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: tokens.space4),
             child: Semantics(

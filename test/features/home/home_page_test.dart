@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
@@ -488,6 +489,45 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('320dp 长短标签并排时保留完整名称和点击区', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 800);
+    addTearDown(tester.view.reset);
+
+    final thread = ThreadFeedCardModel(
+      id: 'mixed-tags',
+      title: '星海旅团',
+      status: ThreadFeedStatus.recruiting,
+      ownerName: '楼主',
+      ownerLevel: 3,
+      memberCount: 5,
+      playerCount: 2,
+      postCount: 128,
+      tipTotal: '8',
+      lastActivityAt: DateTime.now(),
+      tags: const [
+        ThreadFeedTag(id: 'long', name: '太空歌剧'),
+        ThreadFeedTag(id: 'short', name: '日常'),
+        ThreadFeedTag(id: 'third', name: '接力'),
+        ThreadFeedTag(id: 'fourth', name: '角色招募'),
+      ],
+    );
+    await tester.pumpWidget(_homeApp(_FakeHomeRepository(items: [thread])));
+    await tester.pumpAndSettle();
+
+    for (final id in ['long', 'short']) {
+      final tag = find.byKey(Key('home-thread-tag-mixed-tags-$id'));
+      final label = find.descendant(of: tag, matching: find.byType(RichText));
+      expect(
+        tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+        isFalse,
+      );
+      expect(tester.getSize(tag).width, greaterThanOrEqualTo(48));
+      expect(tester.getSize(tag).height, greaterThanOrEqualTo(48));
+    }
+    expect(find.text('+2'), findsOneWidget);
+  });
 
   testWidgets('360dp 首页保持标题与摘要优先的视觉基线', (tester) async {
     tester.view.devicePixelRatio = 1;
