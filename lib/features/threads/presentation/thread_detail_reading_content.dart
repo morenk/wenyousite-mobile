@@ -10,8 +10,6 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_content_item_divider.dart'
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/media/reading_gallery.dart';
 import 'package:wenyousite_mobile/features/posts/application/post_controllers.dart';
-import 'package:wenyousite_mobile/features/posts/application/post_discussion_author_directory_ports.dart';
-import 'package:wenyousite_mobile/features/posts/domain/post_discussion_author.dart';
 import 'package:wenyousite_mobile/features/posts/domain/post_models.dart';
 import 'package:wenyousite_mobile/features/thread_identity/identity_widgets.dart';
 import 'package:wenyousite_mobile/features/threads/application/thread_detail_controller.dart';
@@ -46,7 +44,6 @@ List<Widget> buildThreadDetailReadingSlivers(
   onDiscussion,
   required VoidCallback onRequireLogin,
   required PostActionState actions,
-  required AsyncValue<List<PostDiscussionAuthor>> discussionAuthors,
   required bool authenticated,
   required String? viewerId,
 }) {
@@ -149,11 +146,9 @@ List<Widget> buildThreadDetailReadingSlivers(
         child: ThreadFloorFilters(
           key: countKey,
           onLocate: onLocate,
-          state: state,
+          detailProvider: provider,
+          subthreadId: selected.id,
           floorCount: selected.postCount,
-          authors: discussionAuthors,
-          onRetryAuthors: () =>
-              ref.invalidate(postFloorDiscussionAuthorsProvider(selected.id)),
           onOrderChanged: (order) {
             onFilterChanged?.call();
             quickScroll.close();

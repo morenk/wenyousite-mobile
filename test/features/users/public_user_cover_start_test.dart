@@ -128,7 +128,7 @@ Future<void> _cachePoster(WidgetTester tester) async {
     const provider = CachedNetworkImageProvider(_posterUrl);
     for (final image in <ImageProvider>[
       provider,
-      ResizeImage.resizeIfNeeded(540, null, provider),
+      ResizeImage.resizeIfNeeded(352, null, provider),
     ]) {
       final key = await image.obtainKey(ImageConfiguration.empty);
       PaintingBinding.instance.imageCache.putIfAbsent(
