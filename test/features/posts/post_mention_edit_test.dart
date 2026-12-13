@@ -202,6 +202,116 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  for (final (viewport, inset) in [
+    (const Size(360, 850), 0.0),
+    (const Size(360, 850), 280.0),
+    (const Size(412, 820), 310.0),
+    (const Size(320, 640), 280.0),
+  ]) {
+    testWidgets('长文滚动到不同段落后候选让开光标 $viewport 键盘 $inset', (tester) async {
+      await _pump(tester, viewport: viewport);
+      final c = await _open(tester);
+      tester.view.viewInsets = FakeViewPadding(bottom: inset);
+      addTearDown(tester.view.resetViewInsets);
+      await postRepliesPageTestPumpUi(tester);
+      for (final n in [0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 36, 68]) {
+        final text = '${'第几行正文\n' * n}接着输入，@同';
+        await postRepliesPageTestReplaceComposerText(tester, text);
+        await postRepliesPageTestPumpUi(tester, 9);
+        _expectClearCaret(tester, c, reason: '前面已有 $n 行');
+      }
+      await tester.tap(find.byKey(const Key('mention-user-RP:$_roleA')));
+      await postRepliesPageTestPumpUi(tester);
+      expect(c.document.toPlainText(), endsWith('接着输入，\uFFFC \n'));
+      expect(find.byKey(const Key('mention-floating-panel')), findsNothing);
+    });
+  }
+
+  testWidgets('提及查询保持不变时手动滚动和光标换行不用旧悬浮位置', (tester) async {
+    await _pump(tester);
+    final c = await _open(tester);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    addTearDown(tester.view.resetViewInsets);
+    await postRepliesPageTestPumpUi(tester);
+    final first = '${'已有上一段\n' * 15}第一处，@同';
+    final text = '$first${'\n中间文字' * 14}\n第二处，@同';
+    await postRepliesPageTestReplaceComposerText(tester, text);
+    await postRepliesPageTestPumpUi(tester, 9);
+    _expectClearCaret(tester, c, reason: '文末');
+    c.updateSelection(
+      TextSelection.collapsed(offset: first.length),
+      ChangeSource.local,
+    );
+    await postRepliesPageTestPumpUi(tester, 9);
+    _expectClearCaret(tester, c, reason: '光标回到相同的关键词');
+    final raw = tester.state<QuillRawEditorState>(find.byType(QuillRawEditor));
+    final render = raw.renderEditor;
+    final local = render.getLocalRectForCaret(c.selection.extent);
+    final canvas = tester.getRect(find.byKey(const Key('post-composer-body')));
+    for (final y in [
+      canvas.bottom - 40,
+      canvas.top + 24,
+      canvas.bottom - 80,
+      canvas.center.dy,
+      canvas.bottom - 44,
+    ]) {
+      final current = render.localToGlobal(local.topLeft).dy;
+      raw.scrollController.jumpTo(raw.scrollController.offset + current - y);
+      await tester.pump();
+      expect(render.localToGlobal(local.topLeft).dy, closeTo(y, 1));
+      _expectClearCaret(tester, c, reason: '同一查询滚动到 $y');
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await postRepliesPageTestPumpUi(tester);
+    expect(c.document.toPlainText(), contains('第一处，\uFFFC \n'));
+    expect(c.document.toPlainText(), endsWith('第二处，@同\n'));
+  });
+
+  testWidgets('双倍字号的半屏长文还能选择候选并让开光标', (tester) async {
+    await _pump(tester);
+    final c = await _open(tester);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    addTearDown(tester.view.resetViewInsets);
+    await postRepliesPageTestPumpUi(tester);
+    await postRepliesPageTestReplaceComposerText(
+      tester,
+      '${'第几行正文\n' * 18}接着输入，@同',
+    );
+    await postRepliesPageTestPumpUi(tester, 9);
+    _expectClearCaret(tester, c, reason: '双倍字号');
+    await tester.tap(find.byKey(const Key('mention-user-RP:$_roleA')));
+    await postRepliesPageTestPumpUi(tester);
+    expect(c.document.toPlainText(), endsWith('接着输入，\uFFFC \n'));
+  });
+}
+
+void _expectClearCaret(
+  WidgetTester tester,
+  QuillController c, {
+  required String reason,
+}) {
+  final render = tester
+      .state<QuillRawEditorState>(find.byType(QuillRawEditor))
+      .renderEditor;
+  final local = render.getLocalRectForCaret(c.selection.extent);
+  final caret = local.shift(render.localToGlobal(Offset.zero));
+  final menu = tester.getRect(find.byKey(const Key('mention-floating-panel')));
+  final dock = tester.getRect(find.byKey(const Key('editor-toolbar-dock')));
+  expect(menu.overlaps(caret), isFalse, reason: '$reason，光标 $caret，候选 $menu');
+  expect(menu.bottom, lessThanOrEqualTo(dock.top));
+  expect(menu.top, greaterThanOrEqualTo(0));
+  expect(
+    find.byKey(const Key('mention-dismiss')).hitTestable(),
+    findsOneWidget,
+  );
+  expect(
+    find.byKey(const Key('mention-user-RP:$_roleA')).hitTestable(),
+    findsOneWidget,
+  );
+  expect(tester.takeException(), isNull);
 }
 
 const _roleA = 'c00000000000000000000000a';

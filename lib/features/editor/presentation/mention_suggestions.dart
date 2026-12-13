@@ -52,6 +52,8 @@ class MentionSuggestionsState extends ConsumerState<MentionSuggestions> {
   ActiveMentionQuery? _dismissed;
   bool _debouncing = false;
   bool _inserting = false;
+  bool _measurementPending = false;
+  Rect? _localCaret;
   String get _thread => widget.threadId?.trim() ?? '';
 
   @override
@@ -92,6 +94,9 @@ class MentionSuggestionsState extends ConsumerState<MentionSuggestions> {
     super.dispose();
   }
 
+  QuillRawEditorState? get _rawEditor =>
+      widget.focusNode.context?.findAncestorStateOfType<QuillRawEditorState>();
+
   bool get _editorFocused =>
       widget.focusNode.context == null || widget.focusNode.hasFocus;
 
@@ -117,6 +122,7 @@ class MentionSuggestionsState extends ConsumerState<MentionSuggestions> {
     _timer?.cancel();
     final thread = _thread;
     setState(() {
+      if (force || _active?.start != next?.start) _localCaret = null;
       _active = next;
       _debouncing = next != null && thread.isNotEmpty;
     });
@@ -171,9 +177,7 @@ class MentionSuggestionsState extends ConsumerState<MentionSuggestions> {
         keyboard.isShiftPressed) {
       return null;
     }
-    final raw = widget.focusNode.context
-        ?.findAncestorStateOfType<QuillRawEditorState>();
-    final composing = raw?.currentTextEditingValue?.composing;
+    final composing = _rawEditor?.currentTextEditingValue?.composing;
     if (composing != null && composing.isValid && !composing.isCollapsed) {
       return null;
     }
@@ -304,13 +308,66 @@ class MentionSuggestionsState extends ConsumerState<MentionSuggestions> {
     final state = widget.enabled && _thread.isNotEmpty
         ? ref.watch(mentionCandidatesControllerProvider(_thread))
         : null;
-    return OverlayPortal.overlayChildLayoutBuilder(
-      controller: _overlayController,
-      overlayLocation: OverlayChildLocation.rootOverlay,
-      overlayChildBuilder: (context, info) =>
-          _buildOverlay(context, info, state),
-      child: const SizedBox.shrink(),
+    // 同一查询在正文中折行或随画布滚动时，只需刷新位置。
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        if (_active != null) ...[
+          widget.controller,
+          _rawEditor?.scrollController,
+        ],
+      ]),
+      builder: (context, _) => OverlayPortal.overlayChildLayoutBuilder(
+        controller: _overlayController,
+        overlayLocation: OverlayChildLocation.rootOverlay,
+        overlayChildBuilder: (context, info) =>
+            _buildOverlay(context, info, state),
+        child: const SizedBox.shrink(),
+      ),
     );
+  }
+
+  // Quill 在文字重新排版时尚不能读取光标。帧末只缓存文档内坐标，
+  // 滚动中使用当帧的变换映射到根浮层，避免候选落后正文一帧。
+  void _measureAfterLayout() {
+    if (_measurementPending) return;
+    _measurementPending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measurementPending = false;
+      if (!mounted || _active == null) return;
+      final next = _measureCaret();
+      if (next != _localCaret) setState(() => _localCaret = next);
+    });
+  }
+
+  Rect? _measureCaret() {
+    final raw = _rawEditor;
+    final selection = widget.controller.selection;
+    if (raw == null ||
+        !raw.mounted ||
+        !selection.isValid ||
+        !selection.isCollapsed ||
+        selection.extentOffset >= widget.controller.document.length) {
+      return null;
+    }
+    final editor = raw.renderEditor;
+    if (!editor.attached || !editor.hasSize) return null;
+    return editor.getLocalRectForCaret(selection.extent);
+  }
+
+  Rect? _caretInOverlay(QuillRawEditorState raw) {
+    final local = _localCaret;
+    if (local == null || !raw.mounted) return null;
+    final editor = raw.renderEditor;
+    if (!editor.attached) return null;
+    final overlay = Overlay.of(
+      context,
+      rootOverlay: true,
+    ).context.findRenderObject();
+    final caret = MatrixUtils.transformRect(
+      editor.getTransformTo(overlay),
+      local,
+    );
+    return caret.isFinite ? caret : null;
   }
 
   Widget _buildOverlay(
@@ -322,7 +379,7 @@ class MentionSuggestionsState extends ConsumerState<MentionSuggestions> {
     if (active == null) return const SizedBox.shrink();
     final tokens = context.wenyouTokens;
     final media = MediaQuery.of(context);
-    // 以正文可见区为锚点，避开不同高度的工具栏，在短画布上为输入行留出空间。
+    // 在正文布局后读取实际光标。空间不足时先收紧列表，再改到光标上方。
     final canvas = MatrixUtils.transformRect(
       info.childPaintTransform,
       Offset.zero & info.childSize,
@@ -333,20 +390,31 @@ class MentionSuggestionsState extends ConsumerState<MentionSuggestions> {
         : tokens.space8;
     final keyboard =
         math.max(media.viewInsets.bottom, media.padding.bottom) + keyboardGap;
-    final bottom = math.max(
-      keyboard,
-      canvas.bottom > 0 ? height - canvas.bottom + tokens.space8 : 0.0,
+    final lower = math.min(
+      height - keyboard,
+      canvas.bottom > 0 ? canvas.bottom - tokens.space8 : height,
     );
-    final availableHeight = height - bottom - media.padding.top - tokens.space8;
-    if (availableHeight < tokens.minimumTouchTarget * 2) {
-      return const SizedBox.shrink();
+    final safeTop = media.padding.top + tokens.space8;
+    final top = math.max(safeTop, canvas.top);
+    final target = tokens.minimumTouchTarget;
+    final raw = canvas.isEmpty ? null : _rawEditor;
+    Rect? caret;
+    if (raw != null) {
+      _measureAfterLayout();
+      caret = _caretInOverlay(raw);
+      if (caret == null) return const SizedBox.shrink();
     }
-    final belowFirstLine =
-        height - bottom - canvas.top - tokens.minimumTouchTarget;
-    final maxPanelHeight = math.min(
-      availableHeight,
-      belowFirstLine.clamp(tokens.minimumTouchTarget * 2, 200.0),
-    );
+    final below =
+        lower - math.max(top + target, (caret?.bottom ?? top) + tokens.space4);
+    final upper = math.min(lower, (caret?.top ?? top) - tokens.space4);
+    final above = upper - top;
+    final placeAbove = below < target * 2 && (above > below || below < target);
+    final bottom = height - (placeAbove ? upper : lower);
+    final space = placeAbove
+        ? (above >= target ? above : upper - safeTop)
+        : below;
+    if (space < target) return const SizedBox.shrink();
+    final maxPanelHeight = math.min(space, 200.0);
     final panel = state == null
         ? _MentionPanel(
             key: const Key('mention-context-required'),
