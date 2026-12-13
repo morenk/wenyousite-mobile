@@ -16,6 +16,7 @@ class AudioProjectedQuillController extends LiteralTextQuillController {
     required super.selection,
     required super.config,
     required this.audios,
+    super.readComposingRange,
   });
   final Map<String, MediaAudio> Function() audios;
   bool _projecting = false;

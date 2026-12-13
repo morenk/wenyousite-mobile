@@ -79,6 +79,12 @@ class RichEditorSession extends ChangeNotifier {
     );
     controller = AudioProjectedQuillController(
       audios: () => _mediaAudios,
+      readComposingRange: () =>
+          focusNode.context
+              ?.findAncestorStateOfType<QuillRawEditorState>()
+              ?.composingRange
+              .value ??
+          TextRange.empty,
       document: document,
       selection: _selectionFor(document, initialSelection, null),
       config: QuillControllerConfig(

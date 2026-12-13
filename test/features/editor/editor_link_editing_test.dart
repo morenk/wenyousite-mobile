@@ -219,6 +219,55 @@ void main() {
     checkMarks(null);
   });
 
+  for (final (name, source, start, end, expected) in [
+    ('整个链接', '前[甲乙丙丁]($url)后', 1, 5, '前[加]($url)后'),
+    ('链接后半段', '前[甲乙丙丁]($url)后', 3, 5, '前[甲乙加]($url)后'),
+    ('链接末尾之外', '前[甲乙丙丁]($url)后', 5, 5, '前[甲乙丙丁]($url)加后'),
+    ('相邻链接交界处', '前[甲乙]($url)[丙丁]($url)后', 3, 3, '前[甲乙]($url)加[丙丁]($url)后'),
+    ('跨相邻链接', '前[甲乙]($url)[丙丁]($url)后', 2, 4, '前[甲]($url)加[丁]($url)后'),
+  ]) {
+    testWidgets('连续组词替换$name，选词与撤销均保留链接范围', (tester) async {
+      final session = RichEditorSession(
+        initialMarkdown: source,
+        onMarkdownChanged: (_) {},
+      );
+      addTearDown(session.dispose);
+      await pumpLinkEditor(tester, session);
+      final controller = session.controller;
+      session.focusNode.requestFocus();
+      await tester.pumpAndSettle();
+      controller.updateSelection(
+        TextSelection(baseOffset: end, extentOffset: start),
+        ChangeSource.local,
+      );
+      await tester.pump();
+      final before = controller.document.toPlainText();
+      for (final text in ['j', 'ji', 'jia', '加']) {
+        final cursor = start + text.length;
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: before.replaceRange(start, end, text),
+            selection: TextSelection.collapsed(offset: cursor),
+            composing: text == '加'
+                ? TextRange.empty
+                : TextRange(start: start, end: cursor),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 48));
+      }
+      expect(await session.flush(), isTrue, reason: session.codecFailure);
+      expect(session.localMarkdown, expected);
+      controller.undo();
+      await tester.pump();
+      expect(await session.flush(), isTrue);
+      expect(session.localMarkdown, source);
+      controller.redo();
+      await tester.pump();
+      expect(await session.flush(), isTrue);
+      expect(session.localMarkdown, expected);
+    });
+  }
+
   testWidgets('相邻同址外链分开编辑，交界处新增，不误改两侧', (tester) async {
     final session = await open(tester, '[甲乙]($url)[丙丁]($url)', 1);
     expect(tester.widget<TextField>(display).controller!.text, '甲乙');
