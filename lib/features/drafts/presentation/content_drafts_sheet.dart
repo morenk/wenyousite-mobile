@@ -260,7 +260,9 @@ class _ReadyDrafts extends ConsumerWidget {
         context: context,
         useRootNavigator: false,
         title: '开启自动保存？',
-        message: '修改正文时将自动覆盖草稿 1。',
+        message: controller.willRetryAutoSave(currentContent)
+            ? '将用当前正文覆盖草稿 1。'
+            : '修改正文时将自动覆盖草稿 1。',
         confirmLabel: '开启',
       );
       if (!confirmed || !context.mounted) return;
@@ -501,9 +503,10 @@ class _DraftSlotCard extends ConsumerWidget {
     WidgetRef ref,
     ContentDraft item,
   ) async {
-    final fresh = await ref
-        .read(contentDraftsControllerProvider(draftSessionKey).notifier)
-        .fetchFreshForRestore(item.id);
+    final controller = ref.read(
+      contentDraftsControllerProvider(draftSessionKey).notifier,
+    );
+    final fresh = await controller.fetchFreshForRestore(item.id);
     if (fresh == null || !context.mounted) return;
     final needsConfirmation =
         MarkdownContent.hasVisibleContent(currentContent) &&
@@ -521,6 +524,7 @@ class _DraftSlotCard extends ConsumerWidget {
     onRestoreDisplays?.call(fresh.mediaDisplays);
     onRestoreAudios?.call(fresh.mediaAudios);
     onRestore(fresh.content);
+    controller.acceptRestoredDraft(fresh);
     Navigator.pop(context);
   }
 

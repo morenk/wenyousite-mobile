@@ -229,6 +229,7 @@ void main() {
     await tester.tap(find.byKey(const Key('content-drafts-auto-save-switch')));
     await tester.pumpAndSettle();
     expect(find.text('开启自动保存？'), findsOneWidget);
+    expect(find.text('修改正文时将自动覆盖草稿 1。'), findsOneWidget);
     await tester.tap(find.text('开启'));
     await tester.pumpAndSettle();
 
@@ -244,6 +245,90 @@ void main() {
     );
     expect(find.text('等待保存修改'), findsOneWidget);
   });
+
+  for (final content in [
+    '新的本地正文',
+    '云端旧正文',
+    '   ',
+    '![图](https://local.invalid/wenyou-pending/id)',
+  ]) {
+    testWidgets('失败后重新开启按正文是否会覆盖草稿 1 提示，取消不写 <$content>', (tester) async {
+      final repository = _FakeRepository([_draft(slot: 1)], conflictOnce: true);
+      final controller = ContentDraftsController(
+        repository,
+        autoStart: false,
+        autoSaveDebounce: Duration.zero,
+      );
+      await controller.load();
+      controller.enableAutoSave('本机正文');
+      controller.updateAutoSaveContent('发生冲突的修改');
+      await tester.pump(const Duration(milliseconds: 5));
+      expect(controller.state.autoSaveStatus, ContentDraftAutoSaveStatus.error);
+      expect(repository.updateVersions, [3]);
+
+      await _pumpSheet(tester, controller, currentContent: content);
+      final toggle = find.byKey(const Key('content-drafts-auto-save-switch'));
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      final willSave = content == '新的本地正文';
+      expect(
+        find.text(willSave ? '将用当前正文覆盖草稿 1。' : '修改正文时将自动覆盖草稿 1。'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(repository.updateVersions, [3]);
+      expect(controller.state.autoSaveEnabled, isFalse);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('开启'));
+      await tester.pumpAndSettle();
+      expect(controller.state.autoSaveEnabled, isTrue);
+      expect(repository.updateVersions, [3, if (willSave) 3]);
+      expect(controller.draftAt(1)?.content, willSave ? content : '云端旧正文');
+    });
+  }
+
+  for (final slot in [1, 2]) {
+    testWidgets('确认恢复草稿 $slot 后按实际位置更新自动保存基线', (tester) async {
+      final repo = _FakeRepository([_draft(slot: 1), _draft(slot: 2)]);
+      final controller = ContentDraftsController(
+        repo,
+        autoStart: false,
+        autoSaveDebounce: Duration.zero,
+      );
+      await controller.load();
+      controller.enableAutoSave('本地原文');
+      await _pumpSheet(
+        tester,
+        controller,
+        currentContent: '本地原文',
+        onRestore: controller.updateAutoSaveContent,
+      );
+      // 编辑器在面板关闭后仍然监听本次编辑会话。
+      final subscription =
+          ProviderScope.containerOf(
+            tester.element(find.byType(ContentDraftsSheet)),
+            listen: false,
+          ).listen(
+            contentDraftsControllerProvider(_testDraftSessionKey),
+            (_, _) {},
+          );
+      addTearDown(subscription.close);
+      final restore = find.byKey(Key('content-draft-restore-$slot'));
+      await tester.ensureVisible(restore);
+      await tester.tap(restore);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('覆盖并恢复'));
+      await tester.pumpAndSettle();
+      expect(repo.updateVersions, [if (slot == 2) 3]);
+      expect(controller.draftAt(1)?.content, '云端最新版');
+      controller.updateAutoSaveContent('本地原文');
+      await tester.pump(const Duration(milliseconds: 5));
+      expect(repo.updateVersions, [if (slot == 2) 3, 4]);
+      expect(controller.draftAt(1)?.content, '本地原文');
+    });
+  }
 
   testWidgets('恢复最新版前明确确认，且回调只返回正文', (tester) async {
     final controller = await _readyController([_draft(slot: 1)]);
