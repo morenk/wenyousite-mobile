@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/features/editor/presentation/editor_tool_area.dart';
 
 class EditorTaskTray extends StatelessWidget {
   const EditorTaskTray({
@@ -11,6 +12,9 @@ class EditorTaskTray extends StatelessWidget {
     required this.child,
     this.headerSupport,
     this.headerAction,
+    this.scrollController,
+    this.compactHeader = false,
+    this.largeFields = false,
     this.confirmLabel = '插入',
     this.insertEnabled = true,
     this.insertKey,
@@ -25,6 +29,9 @@ class EditorTaskTray extends StatelessWidget {
   final Key? insertKey;
   final Widget? headerSupport;
   final Widget? headerAction;
+  final ScrollController? scrollController;
+  final bool compactHeader;
+  final bool largeFields;
   final String confirmLabel;
   final bool showInsertIcon;
   final Widget child;
@@ -33,10 +40,17 @@ class EditorTaskTray extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
     final scheme = Theme.of(context).colorScheme;
-    final maximumHeight = (MediaQuery.sizeOf(context).height * .32).clamp(
+    final height = (MediaQuery.sizeOf(context).height * .32).clamp(
       168.0,
       224.0,
     );
+    // 放大字号时为两行输入和错误提示留出空间，仍受键盘上方可用高度约束。
+    final maximumHeight = largeFields
+        ? (height + 2 * tokens.minimumTouchTarget).clamp(
+            0.0,
+            EditorToolArea.heightOf(context) ?? double.infinity,
+          )
+        : height;
     return Container(
       constraints: BoxConstraints(maxHeight: maximumHeight),
       decoration: BoxDecoration(
@@ -77,7 +91,7 @@ class EditorTaskTray extends StatelessWidget {
                   ),
                 ),
                 ?headerAction,
-                if (showInsertIcon)
+                if (showInsertIcon && !compactHeader)
                   FilledButton.icon(
                     key: insertKey,
                     style: _insertStyle(
@@ -102,7 +116,11 @@ class EditorTaskTray extends StatelessWidget {
                           minimumWidth: 64,
                         ).copyWith(
                           padding: WidgetStatePropertyAll(
-                            EdgeInsets.symmetric(horizontal: tokens.space16),
+                            EdgeInsets.symmetric(
+                              horizontal: compactHeader
+                                  ? tokens.space8
+                                  : tokens.space16,
+                            ),
                           ),
                         ),
                     onPressed: insertEnabled ? onInsert : null,
@@ -114,9 +132,10 @@ class EditorTaskTray extends StatelessWidget {
           Flexible(
             child: SingleChildScrollView(
               key: const Key('editor-task-tray-scroll'),
+              controller: scrollController,
               padding: EdgeInsets.fromLTRB(
                 tokens.space8,
-                tokens.space4,
+                largeFields ? tokens.space12 : tokens.space4,
                 tokens.space8,
                 tokens.space8,
               ),
