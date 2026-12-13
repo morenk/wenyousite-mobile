@@ -37,7 +37,7 @@ void main() {
     }
 
     final controller = await openEditor();
-    await postRepliesPageTestReplaceComposerText(tester, '希尔薇');
+    await postRepliesPageTestReplaceComposerText(tester, '旧称呼');
     controller.updateSelection(
       const TextSelection(baseOffset: 0, extentOffset: 3),
       ChangeSource.local,
@@ -91,7 +91,7 @@ void main() {
     }
 
     await openEditor();
-    await postRepliesPageTestReplaceComposerText(tester, '你好');
+    await postRepliesPageTestReplaceComposerText(tester, '旧名');
     final controller = tester
         .widget<QuillEditor>(find.byKey(const Key('post-composer-body')))
         .controller;

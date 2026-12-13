@@ -10,6 +10,8 @@ class EditorTaskTray extends StatelessWidget {
     required this.onInsert,
     required this.child,
     this.headerSupport,
+    this.headerAction,
+    this.confirmLabel = '插入',
     this.insertEnabled = true,
     this.insertKey,
     this.showInsertIcon = true,
@@ -22,6 +24,8 @@ class EditorTaskTray extends StatelessWidget {
   final bool insertEnabled;
   final Key? insertKey;
   final Widget? headerSupport;
+  final Widget? headerAction;
+  final String confirmLabel;
   final bool showInsertIcon;
   final Widget child;
 
@@ -72,6 +76,7 @@ class EditorTaskTray extends StatelessWidget {
                     ],
                   ),
                 ),
+                ?headerAction,
                 if (showInsertIcon)
                   FilledButton.icon(
                     key: insertKey,
@@ -85,7 +90,7 @@ class EditorTaskTray extends StatelessWidget {
                       WenyouIconIds.actionConfirm,
                       size: 18,
                     ),
-                    label: const Text('插入'),
+                    label: Text(confirmLabel),
                   )
                 else
                   FilledButton(
@@ -101,7 +106,7 @@ class EditorTaskTray extends StatelessWidget {
                           ),
                         ),
                     onPressed: insertEnabled ? onInsert : null,
-                    child: const Text('插入'),
+                    child: Text(confirmLabel),
                   ),
               ],
             ),
