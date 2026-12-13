@@ -96,7 +96,7 @@ void main() {
       final session = await open(tester, '前后', 1);
       expect(find.text('插入链接'), findsOneWidget);
       expect(tester.widget<TextField>(address).keyboardType, TextInputType.url);
-      expect(tester.widget<TextField>(address).autofocus, isTrue);
+      expect(tester.widget<TextField>(address).focusNode!.hasFocus, isTrue);
       expect(
         tester.widget<TextField>(display).decoration!.hintText,
         '留空使用链接地址',

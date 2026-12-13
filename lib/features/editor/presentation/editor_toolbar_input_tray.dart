@@ -30,17 +30,29 @@ class EditorLinkInputTray extends StatefulWidget {
 
 class _EditorLinkInputTrayState extends State<EditorLinkInputTray> {
   static final _lineBreaks = FilteringTextInputFormatter.deny(
-    RegExp(r'\r\n?|\n'),
+    RegExp(r'[\r\n]+'),
     replacementString: ' ',
   );
 
   late final _address = TextEditingController(text: widget.target.url);
   late final _display = TextEditingController(text: widget.target.text);
+  late final _inputs = Listenable.merge([_address, _display]);
   final _addressFocus = FocusNode();
   final _displayFocus = FocusNode();
   final _scroll = ScrollController();
   String? _error;
   bool _submitted = false;
+
+  bool get _composing =>
+      !_address.value.composing.isCollapsed ||
+      !_display.value.composing.isCollapsed;
+
+  @override
+  void initState() {
+    super.initState();
+    // 快捷键进入时正文仍有焦点，autofocus 不会主动接管。
+    _addressFocus.requestFocus();
+  }
 
   @override
   void dispose() {
@@ -68,7 +80,7 @@ class _EditorLinkInputTrayState extends State<EditorLinkInputTray> {
   }
 
   void _apply({bool remove = false}) {
-    if (!widget.enabled || widget.target.blocked) return;
+    if (!widget.enabled || widget.target.blocked || _composing) return;
     final link = resolveEditorLinkInput(_address.text);
     if (!remove && link.url == null) {
       setState(() => _submitted = true);
@@ -89,9 +101,21 @@ class _EditorLinkInputTrayState extends State<EditorLinkInputTray> {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) =>
-        _buildTray(context, constraints.maxWidth),
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.escape): () {
+        if (!_composing) widget.onClose();
+      },
+    },
+    child: TextFieldTapRegion(
+      child: ListenableBuilder(
+        listenable: _inputs,
+        builder: (context, _) => LayoutBuilder(
+          builder: (context, constraints) =>
+              _buildTray(context, constraints.maxWidth),
+        ),
+      ),
+    ),
   );
 
   Widget _buildTray(BuildContext context, double width) {
@@ -106,7 +130,6 @@ class _EditorLinkInputTrayState extends State<EditorLinkInputTray> {
     final address = TextField(
       focusNode: _addressFocus,
       controller: _address,
-      autofocus: true,
       keyboardType: TextInputType.url,
       // Flutter 单行框先删除 LF 再调用自定义格式化器，会把两个网址拼成一个。
       minLines: 1,
@@ -114,6 +137,9 @@ class _EditorLinkInputTrayState extends State<EditorLinkInputTray> {
       inputFormatters: [_lineBreaks],
       autocorrect: false,
       textInputAction: TextInputAction.next,
+      onEditingComplete: () {
+        if (!_composing) _displayFocus.requestFocus();
+      },
       decoration: InputDecoration(
         isDense: true,
         labelText: '链接地址',
@@ -123,11 +149,15 @@ class _EditorLinkInputTrayState extends State<EditorLinkInputTray> {
         helperText: link.extracted ? '将使用链接：${link.url}' : null,
         helperMaxLines: 3,
       ),
-      onChanged: (_) => setState(() => _error = null),
+      onChanged: (_) => _error = null,
     );
     final display = TextField(
       focusNode: _displayFocus,
       controller: _display,
+      minLines: 1,
+      maxLines: 2,
+      keyboardType: TextInputType.text,
+      inputFormatters: [_lineBreaks],
       textInputAction: TextInputAction.done,
       decoration: InputDecoration(
         isDense: true,
@@ -141,12 +171,12 @@ class _EditorLinkInputTrayState extends State<EditorLinkInputTray> {
         errorText: _error,
         errorMaxLines: 2,
       ),
-      onChanged: (_) {
-        if (_error != null) setState(() => _error = null);
-      },
-      onSubmitted: (_) => _apply(),
+      onChanged: (_) => _error = null,
+      // 默认完成动作会先清除合成区并失焦，不能用 onSubmitted 判断拼音是否已上屏。
+      onEditingComplete: _apply,
     );
-    final remove = widget.enabled ? () => _apply(remove: true) : null;
+    final canApply = widget.enabled && !widget.target.blocked && !_composing;
+    final remove = canApply ? () => _apply(remove: true) : null;
     return EditorTaskTray(
       scrollController: _scroll,
       compactHeader: compactHeader,
@@ -154,7 +184,7 @@ class _EditorLinkInputTrayState extends State<EditorLinkInputTray> {
       title: editing ? '编辑链接' : '插入链接',
       onBack: widget.onBack,
       onInsert: _apply,
-      insertEnabled: widget.enabled && !widget.target.blocked,
+      insertEnabled: canApply,
       insertKey: const Key('editor-link-insert'),
       showInsertIcon: !editing,
       confirmLabel: editing ? '保存' : '插入',

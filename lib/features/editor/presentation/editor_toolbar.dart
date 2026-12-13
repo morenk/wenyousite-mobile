@@ -16,6 +16,7 @@ import 'package:wenyousite_mobile/features/editor/presentation/editor_capabiliti
 import 'package:wenyousite_mobile/features/editor/presentation/editor_dice_input_tray.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_format_policy.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_heading_tray.dart';
+import 'package:wenyousite_mobile/features/editor/presentation/editor_keyboard_shortcuts.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_link_target.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_more_tray.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_tool_area.dart';
@@ -44,9 +45,14 @@ _EditorDiceInputValue get _defaultEditorDiceInput => (
 
 class WenyouEditorToolbarController extends ChangeNotifier {
   VoidCallback? _closeTray;
+  ValueChanged<EditorToolbarShortcut>? _onShortcut;
   bool _trayOpen = false;
 
   bool get trayOpen => _trayOpen;
+
+  void handleShortcut(EditorToolbarShortcut shortcut) {
+    if (!_trayOpen) _onShortcut?.call(shortcut);
+  }
 
   bool closeTray() {
     if (!_trayOpen) return false;
@@ -54,14 +60,20 @@ class WenyouEditorToolbarController extends ChangeNotifier {
     return true;
   }
 
-  void _attach({required bool trayOpen, required VoidCallback closeTray}) {
+  void _attach({
+    required bool trayOpen,
+    required VoidCallback closeTray,
+    required ValueChanged<EditorToolbarShortcut> onShortcut,
+  }) {
     _trayOpen = trayOpen;
     _closeTray = closeTray;
+    _onShortcut = onShortcut;
   }
 
   void _detach(VoidCallback closeTray) {
     if (_closeTray == closeTray) {
       _closeTray = null;
+      _onShortcut = null;
       _trayOpen = false;
     }
   }
@@ -345,20 +357,12 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
     };
     final FutureOr<void> Function() action = switch (tool) {
       EditorTool.heading => () => _toggleTray(_EditorTray.heading),
-      EditorTool.bold => () => _runFormattingAction(
-        () => _toggle(Attribute.bold),
-      ),
-      EditorTool.italic => () => _runFormattingAction(
-        () => _toggle(Attribute.italic),
-      ),
+      EditorTool.bold ||
+      EditorTool.italic ||
+      EditorTool.inlineCode ||
+      EditorTool.strike => () => _toggleInlineTool(tool),
       EditorTool.quote => () => _runFormattingAction(
         () => _toggle(Attribute.blockQuote),
-      ),
-      EditorTool.inlineCode => () => _runFormattingAction(
-        () => _toggle(Attribute.inlineCode),
-      ),
-      EditorTool.strike => () => _runFormattingAction(
-        () => _toggle(Attribute.strikeThrough),
       ),
       EditorTool.image => () => _runExternal(widget.onInsertImage),
       EditorTool.audio => () => _runExternal(widget.onInsertAudio!),
@@ -570,7 +574,34 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
     widget.toolbarController?._attach(
       trayOpen: _tray != _EditorTray.none,
       closeTray: _closeTray,
+      onShortcut: _handleShortcut,
     );
+  }
+
+  void _handleShortcut(EditorToolbarShortcut shortcut) {
+    if (!widget.enabled || widget.isSubmitting || widget.controller.readOnly) {
+      return;
+    }
+    final capabilities = widget.capabilities;
+    switch (shortcut.tool) {
+      case EditorTool.link:
+        _openLinkTray();
+      case EditorTool.heading:
+        if (capabilities.headings) _applyHeading(shortcut.headingLevel!);
+      default:
+        if (capabilities.inlineStyles) _toggleInlineTool(shortcut.tool);
+    }
+  }
+
+  void _toggleInlineTool(EditorTool tool) {
+    final attribute = switch (tool) {
+      EditorTool.bold => Attribute.bold,
+      EditorTool.italic => Attribute.italic,
+      EditorTool.inlineCode => Attribute.inlineCode,
+      EditorTool.strike => Attribute.strikeThrough,
+      _ => null,
+    };
+    if (attribute != null) _runFormattingAction(() => _toggle(attribute));
   }
 
   void _applyHeading(int selected) {
@@ -666,6 +697,12 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
   }
 
   void _openLinkTray() {
+    if (!widget.enabled ||
+        widget.isSubmitting ||
+        widget.controller.readOnly ||
+        !widget.capabilities.links) {
+      return;
+    }
     _linkTarget = EditorLinkTarget.capture(widget.controller);
     if (_linkTarget != null) _setTray(_EditorTray.link);
   }

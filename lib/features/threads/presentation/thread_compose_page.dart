@@ -61,6 +61,7 @@ class _ThreadComposePageState extends ConsumerState<ThreadComposePage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _editorSession = RichEditorSession(
+      onToolbarShortcut: _toolbarController.handleShortcut,
       preparePastedFonts: (delta) =>
           prepareDynamicFontPaste(delta, ref.read(textFontServiceProvider)),
       initialMarkdown: '',
