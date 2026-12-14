@@ -293,7 +293,7 @@ v5 图片在写入 `postsUpdate`、`postsUpsertBody` 或创建接口前会规范
 
 ## 13. 最近审查的契约版本和后端提交
 
-复核 Backend `727cd5f08c6d6547a1beee2f2ac8a484632f4658`，API `5.45.0-dev.20261215.2`。站务通知和公告增量不改变本模块接口。
+复核 Backend `d9c343b3360ed7d7f905d01887fc3aa867c35562`，API `5.45.0-dev.20261215.2`。站务通知和公告增量不改变本模块接口。
 
 2026-11-01 来源复核：固定已部署 Backend `19a6c4ed48829a781182527faaafce6e788e9e2e`／API `5.44.0-dev.20261024.3`。机器契约与生成客户端无变化，来源同步不改变本模块业务；见[已部署来源核对](../architecture/backend-contract-source-20261101.md)。
 
