@@ -10,7 +10,7 @@ class _$SendSystemNotificationDto extends SendSystemNotificationDto {
   @override
   final String content;
   @override
-  final JsonObject? payload;
+  final BuiltMap<String, JsonObject?>? payload;
   @override
   final BuiltList<String>? recipientIds;
   @override
@@ -82,9 +82,11 @@ class SendSystemNotificationDtoBuilder
   String? get content => _$this._content;
   set content(String? content) => _$this._content = content;
 
-  JsonObject? _payload;
-  JsonObject? get payload => _$this._payload;
-  set payload(JsonObject? payload) => _$this._payload = payload;
+  MapBuilder<String, JsonObject?>? _payload;
+  MapBuilder<String, JsonObject?> get payload =>
+      _$this._payload ??= MapBuilder<String, JsonObject?>();
+  set payload(MapBuilder<String, JsonObject?>? payload) =>
+      _$this._payload = payload;
 
   ListBuilder<String>? _recipientIds;
   ListBuilder<String> get recipientIds =>
@@ -110,7 +112,7 @@ class SendSystemNotificationDtoBuilder
     final $v = _$v;
     if ($v != null) {
       _content = $v.content;
-      _payload = $v.payload;
+      _payload = $v.payload?.toBuilder();
       _recipientIds = $v.recipientIds?.toBuilder();
       _conditions = $v.conditions?.toBuilder();
       _threadId = $v.threadId;
@@ -143,7 +145,7 @@ class SendSystemNotificationDtoBuilder
               r'SendSystemNotificationDto',
               'content',
             ),
-            payload: payload,
+            payload: _payload?.build(),
             recipientIds: _recipientIds?.build(),
             conditions: _conditions?.build(),
             threadId: threadId,
@@ -151,6 +153,8 @@ class SendSystemNotificationDtoBuilder
     } catch (_) {
       late String _$failedField;
       try {
+        _$failedField = 'payload';
+        _payload?.build();
         _$failedField = 'recipientIds';
         _recipientIds?.build();
         _$failedField = 'conditions';

@@ -230,6 +230,10 @@ class _$NotificationPayloadResponseDto extends NotificationPayloadResponseDto {
   @override
   final NotificationPayloadResponseDtoSchemaVersionEnum schemaVersion;
   @override
+  final String? title;
+  @override
+  final String? campaignId;
+  @override
   final String? action;
   @override
   final String? actorId;
@@ -277,6 +281,8 @@ class _$NotificationPayloadResponseDto extends NotificationPayloadResponseDto {
   _$NotificationPayloadResponseDto._({
     this.rpIdentity,
     required this.schemaVersion,
+    this.title,
+    this.campaignId,
     this.action,
     this.actorId,
     this.actorName,
@@ -313,6 +319,8 @@ class _$NotificationPayloadResponseDto extends NotificationPayloadResponseDto {
     return other is NotificationPayloadResponseDto &&
         rpIdentity == other.rpIdentity &&
         schemaVersion == other.schemaVersion &&
+        title == other.title &&
+        campaignId == other.campaignId &&
         action == other.action &&
         actorId == other.actorId &&
         actorName == other.actorName &&
@@ -340,6 +348,8 @@ class _$NotificationPayloadResponseDto extends NotificationPayloadResponseDto {
     var _$hash = 0;
     _$hash = $jc(_$hash, rpIdentity.hashCode);
     _$hash = $jc(_$hash, schemaVersion.hashCode);
+    _$hash = $jc(_$hash, title.hashCode);
+    _$hash = $jc(_$hash, campaignId.hashCode);
     _$hash = $jc(_$hash, action.hashCode);
     _$hash = $jc(_$hash, actorId.hashCode);
     _$hash = $jc(_$hash, actorName.hashCode);
@@ -369,6 +379,8 @@ class _$NotificationPayloadResponseDto extends NotificationPayloadResponseDto {
     return (newBuiltValueToStringHelper(r'NotificationPayloadResponseDto')
           ..add('rpIdentity', rpIdentity)
           ..add('schemaVersion', schemaVersion)
+          ..add('title', title)
+          ..add('campaignId', campaignId)
           ..add('action', action)
           ..add('actorId', actorId)
           ..add('actorName', actorName)
@@ -413,6 +425,14 @@ class NotificationPayloadResponseDtoBuilder
   set schemaVersion(
     NotificationPayloadResponseDtoSchemaVersionEnum? schemaVersion,
   ) => _$this._schemaVersion = schemaVersion;
+
+  String? _title;
+  String? get title => _$this._title;
+  set title(String? title) => _$this._title = title;
+
+  String? _campaignId;
+  String? get campaignId => _$this._campaignId;
+  set campaignId(String? campaignId) => _$this._campaignId = campaignId;
 
   String? _action;
   String? get action => _$this._action;
@@ -513,6 +533,8 @@ class NotificationPayloadResponseDtoBuilder
     if ($v != null) {
       _rpIdentity = $v.rpIdentity?.toBuilder();
       _schemaVersion = $v.schemaVersion;
+      _title = $v.title;
+      _campaignId = $v.campaignId;
       _action = $v.action;
       _actorId = $v.actorId;
       _actorName = $v.actorName;
@@ -563,6 +585,8 @@ class NotificationPayloadResponseDtoBuilder
               r'NotificationPayloadResponseDto',
               'schemaVersion',
             ),
+            title: title,
+            campaignId: campaignId,
             action: action,
             actorId: actorId,
             actorName: actorName,

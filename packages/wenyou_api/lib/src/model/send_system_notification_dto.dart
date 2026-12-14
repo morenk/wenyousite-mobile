@@ -15,29 +15,29 @@ part 'send_system_notification_dto.g.dart';
 ///
 /// Properties:
 /// * [content] - 通知正文
-/// * [payload] - 结构化数据（可选，供前端渲染）
-/// * [recipientIds] - 接收者用户 ID 列表（手动指定，优先级高于条件筛选）
-/// * [conditions] - 用户筛选条件（不指定则全站广播）
-/// * [threadId] - 关联主题帖 ID（可选，前端跳转用）
+/// * [payload] - 兼容旧结构化数据。title 为可选的系统通知标题，1 至 60 个字符
+/// * [recipientIds] - 手动指定接收者，优先于条件筛选
+/// * [conditions] - 用户筛选条件（与接收者同时省略时全站广播）
+/// * [threadId] - 已发布的公开主题帖 CUID
 @BuiltValue()
 abstract class SendSystemNotificationDto implements Built<SendSystemNotificationDto, SendSystemNotificationDtoBuilder> {
   /// 通知正文
   @BuiltValueField(wireName: r'content')
   String get content;
 
-  /// 结构化数据（可选，供前端渲染）
+  /// 兼容旧结构化数据。title 为可选的系统通知标题，1 至 60 个字符
   @BuiltValueField(wireName: r'payload')
-  JsonObject? get payload;
+  BuiltMap<String, JsonObject?>? get payload;
 
-  /// 接收者用户 ID 列表（手动指定，优先级高于条件筛选）
+  /// 手动指定接收者，优先于条件筛选
   @BuiltValueField(wireName: r'recipientIds')
   BuiltList<String>? get recipientIds;
 
-  /// 用户筛选条件（不指定则全站广播）
+  /// 用户筛选条件（与接收者同时省略时全站广播）
   @BuiltValueField(wireName: r'conditions')
   UserConditionDto? get conditions;
 
-  /// 关联主题帖 ID（可选，前端跳转用）
+  /// 已发布的公开主题帖 CUID
   @BuiltValueField(wireName: r'threadId')
   String? get threadId;
 
@@ -73,7 +73,7 @@ class _$SendSystemNotificationDtoSerializer implements PrimitiveSerializer<SendS
       yield r'payload';
       yield serializers.serialize(
         object.payload,
-        specifiedType: const FullType(JsonObject),
+        specifiedType: const FullType(BuiltMap, [FullType(String), FullType.nullable(JsonObject)]),
       );
     }
     if (object.recipientIds != null) {
@@ -130,9 +130,9 @@ class _$SendSystemNotificationDtoSerializer implements PrimitiveSerializer<SendS
         case r'payload':
           final valueDes = serializers.deserialize(
             value,
-            specifiedType: const FullType(JsonObject),
-          ) as JsonObject;
-          result.payload = valueDes;
+            specifiedType: const FullType(BuiltMap, [FullType(String), FullType.nullable(JsonObject)]),
+          ) as BuiltMap<String, JsonObject?>;
+          result.payload.replace(valueDes);
           break;
         case r'recipientIds':
           final valueDes = serializers.deserialize(

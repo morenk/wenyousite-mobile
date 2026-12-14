@@ -30,7 +30,9 @@ class AdminApi {
   ///
   /// Parameters:
   /// * [xCSRFToken] - 管理后台写操作必填
-  /// * [cursor] - 分页游标
+  /// * [cursor] - 服务端返回的分页游标
+  /// * [limit] - 每页条数（默认 20，最大 50）
+  /// * [source_] - 仅查看即时发送记录
   /// * [xMarkdownContractVersion] - 声明 6 以读取原始角色提及源和稳定目标投影；省略/低版本安全降级响应副本，不能回写 v6 正文。服务端全局 Markdown 仍为 5
   /// * [xTextColorVersion] - 声明 1 读取文本颜色原始源码；缺失只返回安全去色副本，不能覆盖彩色原文。
   /// * [xTextFontVersion] - 声明 2 读取 v1/v2 混合字体源；1 仅保留 v1，缺失去除两版字体。降级副本不能覆盖未支持字体的原文。颜色能力单独协商。
@@ -46,6 +48,8 @@ class AdminApi {
   Future<Response<AdminGetHistory200Response>> adminGetHistory({
     String? xCSRFToken,
     String? cursor,
+    num? limit = 20,
+    String? source_,
     int? xMarkdownContractVersion,
     int? xTextColorVersion,
     int? xTextFontVersion,
@@ -87,6 +91,8 @@ class AdminApi {
 
     final _queryParameters = <String, dynamic>{
       if (cursor != null) r'cursor': encodeQueryParameter(_serializers, cursor, const FullType(String)),
+      if (limit != null) r'limit': encodeQueryParameter(_serializers, limit, const FullType(num)),
+      if (source_ != null) r'source': encodeQueryParameter(_serializers, source_, const FullType(String)),
     };
 
     final _response = await _dio.request<Object>(
@@ -349,7 +355,7 @@ class AdminApi {
   ///
   ///
   /// Parameters:
-  /// * [q] - 用户名或邮箱关键词
+  /// * [q] - 用户名、邮箱关键词或精确用户 ID
   /// * [xCSRFToken] - 管理后台写操作必填
   /// * [xMarkdownContractVersion] - 声明 6 以读取原始角色提及源和稳定目标投影；省略/低版本安全降级响应副本，不能回写 v6 正文。服务端全局 Markdown 仍为 5
   /// * [xTextColorVersion] - 声明 1 读取文本颜色原始源码；缺失只返回安全去色副本，不能覆盖彩色原文。
