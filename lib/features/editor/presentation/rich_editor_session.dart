@@ -78,6 +78,12 @@ class RichEditorSession extends ChangeNotifier {
     );
     controller = AudioProjectedQuillController(
       audios: () => _mediaAudios,
+      readComposingRange: () =>
+          focusNode.context
+              ?.findAncestorStateOfType<QuillRawEditorState>()
+              ?.composingRange
+              .value ??
+          TextRange.empty,
       document: document,
       selection: _selectionFor(document, initialSelection, null),
       config: QuillControllerConfig(
@@ -528,14 +534,13 @@ class RichEditorSession extends ChangeNotifier {
   }) {
     if (controller.readOnly) return;
     if (display != null) _mediaDisplays = {..._mediaDisplays, url: display};
-    _replaceSelectionWithBlockEmbed(
-      Embeddable(MarkdownDeltaCodec.imageEmbed, {
-        'version': 1,
-        'url': url,
-        'alt': alt,
-        'title': title,
-      }),
-    );
+    final embed = Embeddable(MarkdownDeltaCodec.imageEmbed, {
+      'version': 1,
+      'url': url,
+      'alt': alt,
+      'title': title,
+    });
+    controller.runEditCommand(() => _replaceSelectionWithBlockEmbed(embed));
     _flushCurrentDelta();
   }
 

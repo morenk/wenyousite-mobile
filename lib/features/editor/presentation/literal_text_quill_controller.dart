@@ -48,8 +48,10 @@ class LiteralTextQuillController extends QuillController {
     required super.document,
     required super.selection,
     required super.config,
+    this.readComposingRange,
   });
 
+  final TextRange Function()? readComposingRange;
   final _selectionHistory = EditorSelectionHistory();
   bool _hasTypingColor = false;
   String? _typingColor;
@@ -250,6 +252,28 @@ class LiteralTextQuillController extends QuillController {
   void runEditCommand(void Function() command) =>
       _withTypingStyleState(() => _selectionHistory.record(this, command));
 
+  /// 只拆分用户直接删除整个选区的操作。组词、连续退格和复合命令内部的
+  /// 删除仍归原操作，音频投影也要和触发它的替换留在同一步。
+  void runTextReplacement(
+    int index,
+    int length,
+    Object? data,
+    void Function() replace,
+  ) {
+    if (_editDepth == 0 &&
+        data == '' &&
+        length > 0 &&
+        selection.start == index &&
+        selection.end == index + length) {
+      final composing = readComposingRange?.call() ?? TextRange.empty;
+      if (!composing.isValid || composing.isCollapsed) {
+        runExplicitEdit(replace);
+        return;
+      }
+    }
+    runEditCommand(replace);
+  }
+
   void projectDocumentView(Delta Function(Delta) project) =>
       _withTypingStyleState(() => _selectionHistory.projectView(this, project));
 
@@ -354,7 +378,7 @@ class LiteralTextQuillController extends QuillController {
       includeTerminalNewline: true,
     );
     if (selectedText == null) return;
-    runEditCommand(() {
+    runTextReplacement(index, len, data, () {
       _replaceLiteralText(
         index,
         len,
