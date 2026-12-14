@@ -11,6 +11,76 @@ import 'post_replies_page_test_support.dart';
 void main() {
   setUpAll(loadDeterministicTestFonts);
 
+  testWidgets('网页多参数链接在回复页可阅读、改名、保存并重开', (tester) async {
+    const source = r'前[章节 \[二\]](https://example.com/read?part=2\&x=abc#q)后';
+    const href = 'https://example.com/read?part=2&x=abc#q';
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 1000);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final repository = PostRepliesPageTestFakePostRepository(
+      initialReplies: [
+        postRepliesPageTestReply(
+          'reply-own',
+          source,
+          postRepliesPageTestAuthor,
+        ),
+      ],
+    );
+    final container = await postRepliesPageTestPostContainer(
+      repository,
+      userId: 'author-1',
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(postRepliesPageTestPostRepliesApp(container));
+    await postRepliesPageTestPumpUi(tester);
+    expect(find.text('前章节 [二]后', findRichText: true), findsOneWidget);
+
+    Future<void> open(String name) async {
+      await postRepliesPageTestLongPressPostMetadata(tester, 'reply-own');
+      await postRepliesPageTestPumpUi(tester);
+      await tester.tap(
+        find.byKey(const Key('post-card-action-reply-own-edit')),
+      );
+      await postRepliesPageTestPumpUi(tester);
+      final body = tester
+          .widget<QuillEditor>(find.byKey(const Key('post-composer-body')))
+          .controller;
+      expect(body.document.toPlainText(), '前$name后\n');
+      body.updateSelection(
+        TextSelection(baseOffset: name.length + 1, extentOffset: 1),
+        ChangeSource.local,
+      );
+      await openToolbarLink(tester);
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, '链接地址'))
+            .controller!
+            .text,
+        href,
+      );
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, '显示文字'))
+            .controller!
+            .text,
+        name,
+      );
+    }
+
+    await open('章节 [二]');
+    await tester.enterText(find.widgetWithText(TextField, '显示文字'), '新名字');
+    await tester.tap(find.byKey(const Key('editor-link-insert')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('editor-submit')));
+    await postRepliesPageTestPumpUi(tester);
+    expect(repository.replies.single.content, '前[新名字]($href)后');
+    expect(find.text('前新名字后', findRichText: true), findsOneWidget);
+    await open('新名字');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('真实回复页面插入抖音分享链接后可保存、阅读并重开', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(400, 1000);

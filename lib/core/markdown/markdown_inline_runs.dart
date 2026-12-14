@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:wenyousite_mobile/core/markdown/markdown_content.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_text_color.dart';
+import 'package:wenyousite_mobile/core/markdown/markdown_web_link_syntax.dart';
 
 class MarkdownInlineRun {
   const MarkdownInlineRun(
@@ -129,7 +130,7 @@ abstract final class MarkdownInlineRuns {
     }
 
     final nodes = md.Document(
-      inlineSyntaxes: [MarkdownTextColorSyntax()],
+      inlineSyntaxes: [MarkdownTextColorSyntax(), MarkdownWebLinkSyntax()],
       extensionSet: md.ExtensionSet.gitHubFlavored,
       encodeHtml: false,
     ).parseInline(source);
@@ -176,7 +177,8 @@ abstract final class MarkdownInlineRuns {
           'bold' => bold,
           'italic' => italic,
           'strike' => '~~',
-          'link' => '](${mark.value})',
+          'link' =>
+            '](${MarkdownWebLinkSyntax.encodeDestination(mark.value as String)})',
           'style' => '</span>',
           _ => '',
         });
