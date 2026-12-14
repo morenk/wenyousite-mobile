@@ -152,7 +152,14 @@ void main() {
     expect(tester.widget<Text>(time).data, matches(RegExp(r'^\d+ 小时前$')));
     _expectTextFits(tester, time);
     expect(tester.widget<Text>(contextLine).maxLines, 1);
-    expect(tester.widget<Text>(contextLine).data, '角色扮演·招募中·置顶');
+    final status = tester.widget<Text>(contextLine).textSpan!.toPlainText();
+    expect(status.replaceAll(' ', ''), '角色扮演·招募中');
+    final pin = find.text('置顶');
+    expect(
+      tester.getRect(pin).left,
+      greaterThan(tester.getRect(contextLine).right),
+    );
+    expect(tester.getRect(pin).right, closeTo(tester.getRect(time).right, .1));
     expect(preview.maxLines, 4);
 
     await tester.tap(find.byKey(const Key('home-category-RPG')));

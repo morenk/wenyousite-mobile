@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_markdown.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
@@ -468,6 +469,45 @@ void registerThreadDetailPageReadingLayoutCases() {
     expect(find.byType(ThreadDetailOverview), findsOneWidget);
     expect(find.text('主线正文'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('320dp 冒号前缀仅在分行不会挤掉标题后半段时独占一行', (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final title in ['星海旅团：旧航路尽头的最后一座灯塔', '星海旅团：旧航路尽头的最后一座灯塔和第一封来信']) {
+      final detail = threadDetailPageTestCopyThreadDetail(
+        threadDetailPageTestDetail,
+        title: title,
+        subthreads: threadDetailPageTestDetail.subthreads,
+      );
+      await tester.pumpWidget(
+        threadDetailPageTestDetailApp(
+          ThreadDetailPageTestFakeThreadDetailRepository(detail: detail),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final heading = find
+          .descendant(
+            of: find.byType(ThreadDetailOverview),
+            matching: find.byType(Text),
+          )
+          .first;
+      final text = tester.widget<Text>(heading);
+      expect(text.semanticsLabel ?? text.data, title);
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: heading, matching: find.byType(RichText)).first,
+      );
+      expect(paragraph.didExceedMaxLines, isFalse);
+      expect(
+        paragraph.text
+            .toPlainText(includeSemanticsLabels: false)
+            .replaceAll('\n', ''),
+        title,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 
   testWidgets('360dp 长主题与子贴标题各自最多显示两行', (tester) async {

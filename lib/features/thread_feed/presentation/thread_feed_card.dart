@@ -72,7 +72,7 @@ class ThreadFeedCard extends StatelessWidget {
                   )
                 else
                   _title(context),
-                SizedBox(height: tokens.space8),
+                SizedBox(height: dense ? tokens.space12 : tokens.space8),
                 _ThreadHeader(thread: thread, category: category, dense: dense),
                 if (thread.coverImageUrls.isNotEmpty ||
                     thread.coverMedia != null) ...[
@@ -96,7 +96,7 @@ class ThreadFeedCard extends StatelessWidget {
                     style: Theme.of(context).textTheme.wenyouCompactBody,
                   ),
                 ],
-                SizedBox(height: dense ? tokens.space4 : tokens.space8),
+                if (!dense) SizedBox(height: tokens.space8),
                 SizedBox(
                   key: Key('home-thread-footer-${thread.id}'),
                   height: tokens.minimumTouchTarget,
@@ -114,12 +114,44 @@ class ThreadFeedCard extends StatelessWidget {
     );
   }
 
-  Widget _title(BuildContext context) => Text(
-    thread.title,
-    maxLines: 2,
-    overflow: TextOverflow.ellipsis,
-    style: Theme.of(context).textTheme.wenyouListTitle,
-  );
+  Widget _title(BuildContext context) {
+    final style = Theme.of(context).textTheme.wenyouListTitle;
+    final title = Text(
+      thread.title,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+    if (!dense) return title;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scaler = MediaQuery.textScalerOf(context);
+        final em = scaler.scale(style.fontSize!);
+        final width = constraints.maxWidth;
+        // 只对估计有 1 至 3 字短尾的标题试排一次。混排实际能放一行或
+        // 试排后会截断时保留原宽，不因均衡换行牺牲内容。
+        final tail = thread.title.length * em - width;
+        if (tail <= 0 || tail > 3 * em) return title;
+        final limit = (thread.title.length * em * 2 / 3).ceilToDouble();
+        if (limit >= width) return title;
+        final painter = TextPainter(
+          text: TextSpan(text: thread.title, style: style),
+          textDirection: Directionality.of(context),
+          locale: Localizations.maybeLocaleOf(context),
+          textScaler: scaler,
+          maxLines: 2,
+        )..layout(maxWidth: limit);
+        final fits =
+            painter.maxIntrinsicWidth > width && !painter.didExceedMaxLines;
+        painter.dispose();
+        if (!fits) return title;
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: limit),
+          child: title,
+        );
+      },
+    );
+  }
 }
 
 typedef HomeThreadCard = ThreadFeedCard;
@@ -151,7 +183,11 @@ class _ThreadHeader extends StatelessWidget {
         ),
         SizedBox(width: tokens.space8),
         Expanded(
-          child: _ThreadMetadata(thread: thread, category: category),
+          child: _ThreadMetadata(
+            thread: thread,
+            category: category,
+            dense: dense,
+          ),
         ),
       ],
     );
@@ -189,8 +225,65 @@ class _ThreadContextLine extends StatelessWidget {
   }
 }
 
+class _HomeStatusLine extends StatelessWidget {
+  const _HomeStatusLine({required this.thread, required this.category});
+
+  final ThreadFeedCardModel thread;
+  final ThreadCategoryPresentation? category;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.wenyouTokens;
+    final caption = Theme.of(context).textTheme.wenyouCaption;
+    final emphasis = caption.copyWith(
+      color: tokens.brandForeground,
+      fontWeight: FontWeight.w600,
+    );
+    final largeText =
+        MediaQuery.textScalerOf(context).scale(caption.fontSize!) >
+        caption.fontSize! * 1.5;
+    final separator = TextSpan(text: largeText ? '·' : '  ·  ');
+    return Row(
+      children: [
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                if (category?.label case final label?) ...[
+                  TextSpan(text: label),
+                  separator,
+                ],
+                TextSpan(
+                  text: thread.status.label,
+                  style: thread.status == ThreadFeedStatus.recruiting
+                      ? emphasis
+                      : null,
+                ),
+              ],
+            ),
+            key: Key('home-thread-context-${thread.id}'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: caption.copyWith(color: tokens.mutedText),
+          ),
+        ),
+        if (thread.isPinned) ...[
+          SizedBox(width: tokens.space4),
+          Text('置顶', style: emphasis),
+        ],
+      ],
+    );
+  }
+}
+
 class _ThreadMetadata extends StatelessWidget {
-  const _ThreadMetadata({required this.thread, required this.category});
+  const _ThreadMetadata({
+    required this.thread,
+    required this.category,
+    required this.dense,
+  });
+
+  final bool dense;
 
   final ThreadFeedCardModel thread;
   final ThreadCategoryPresentation? category;
@@ -233,7 +326,11 @@ class _ThreadMetadata extends StatelessWidget {
           ],
         ),
         SizedBox(height: tokens.space4),
-        _ThreadContextLine(thread: thread, category: category),
+        // 草稿与私密状态继续使用紧凑排列，避免额外装饰挤掉可见范围。
+        if (dense && thread.isPublished && !thread.isPrivate)
+          _HomeStatusLine(thread: thread, category: category)
+        else
+          _ThreadContextLine(thread: thread, category: category),
       ],
     );
   }

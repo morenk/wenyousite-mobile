@@ -65,7 +65,7 @@ List<Widget> buildThreadDetailReadingSlivers(
   final slivers = <Widget>[
     SliverToBoxAdapter(
       child: WenyouContentFrame(
-        top: 8,
+        top: context.wenyouTokens.space12,
         child: KeyedSubtree(
           key: renderGeometry.overviewKey,
           child: ThreadDetailOverview(
@@ -111,7 +111,7 @@ List<Widget> buildThreadDetailReadingSlivers(
       SliverToBoxAdapter(
         child: WenyouContentFrame(
           key: subthreadScroll.bodyKey,
-          top: context.wenyouTokens.space4,
+          top: context.wenyouTokens.space8,
           bottom: context.wenyouTokens.space12,
           child: KeyedSubtree(
             key: renderGeometry.bodyKey,

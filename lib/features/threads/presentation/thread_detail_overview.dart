@@ -20,8 +20,18 @@ class ThreadDetailOverview extends StatelessWidget {
   final ThreadDetailModel detail;
   final ValueChanged<ThreadTagModel> onTagPressed;
 
-  // 两行标题尽量均衡。遇到长词或放大字号时，先确保收窄后没有额外截断。
-  double _titleWidth(BuildContext context, TextStyle style, double available) {
+  // 只有两段都能完整呈现时才在标题分隔符处断行，不修改原始标题。
+  Widget _title(BuildContext context, double available) {
+    final theme = Theme.of(context).textTheme;
+    final style = theme.wenyouDetailTitle.copyWith(fontWeight: FontWeight.w600);
+    final title = detail.title;
+    Widget plain() => Text(
+      title,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+      style: style,
+    );
     final scaler = MediaQuery.textScalerOf(context);
     final painter = TextPainter(
       text: TextSpan(text: detail.title, style: style),
@@ -32,12 +42,45 @@ class ThreadDetailOverview extends StatelessWidget {
     )..layout(maxWidth: available);
     try {
       final full = painter.maxIntrinsicWidth;
-      if (full <= available || painter.didExceedMaxLines) return available;
-      final balanced = (full / 2 + scaler.scale(style.fontSize!))
+      if (full <= available || painter.didExceedMaxLines) return plain();
+      final separator = title.indexOf('：');
+      if (separator > 0 && separator < title.length ~/ 2) {
+        final prefix = title.substring(0, separator + 1);
+        final rest = title.substring(separator + 1).trimLeft();
+        final heading = TextSpan(
+          style: style,
+          children: [
+            TextSpan(
+              text: '$prefix\n',
+              style: theme.wenyouSubsectionTitle.copyWith(
+                color: context.wenyouTokens.brandForeground,
+              ),
+            ),
+            TextSpan(text: rest),
+          ],
+        );
+        painter.text = heading;
+        painter.layout(maxWidth: available);
+        if (!painter.didExceedMaxLines && rest.isNotEmpty) {
+          return Text.rich(
+            heading,
+            semanticsLabel: title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+          );
+        }
+        painter.text = TextSpan(text: title, style: style);
+      }
+      final balanced = (full / 2 + scaler.scale(style.fontSize!) / 2)
           .ceilToDouble();
-      if (balanced >= available) return available;
+      if (balanced >= available) return plain();
       painter.layout(maxWidth: balanced);
-      return painter.didExceedMaxLines ? available : balanced;
+      if (painter.didExceedMaxLines) return plain();
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: balanced),
+        child: plain(),
+      );
     } finally {
       painter.dispose();
     }
@@ -54,22 +97,8 @@ class ThreadDetailOverview extends StatelessWidget {
           child: Semantics(
             header: true,
             child: LayoutBuilder(
-              builder: (context, constraints) {
-                final style = Theme.of(context).textTheme.wenyouDetailTitle
-                    .copyWith(fontWeight: FontWeight.w600);
-                return ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: _titleWidth(context, style, constraints.maxWidth),
-                  ),
-                  child: Text(
-                    detail.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: style,
-                  ),
-                );
-              },
+              builder: (context, constraints) =>
+                  _title(context, constraints.maxWidth),
             ),
           ),
         ),
@@ -94,7 +123,7 @@ class ThreadDetailOverview extends StatelessWidget {
                           index < detail.tags.length;
                           index++
                         ) ...[
-                          if (index > 0) SizedBox(width: tokens.space8),
+                          if (index > 0) SizedBox(width: tokens.space4),
                           WenyouTagLink(
                             key: Key(
                               'thread-detail-tag-${detail.tags[index].id}',
