@@ -79,7 +79,14 @@ class ThreadSubthreadNavigator extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      SizedBox(width: tokens.space8 + 16),
+                      WenyouIcon(
+                        WenyouIconIds.contentList,
+                        size: 16,
+                        color: isOpen
+                            ? tokens.brandForeground
+                            : tokens.mutedText,
+                      ),
+                      SizedBox(width: tokens.space8),
                       Expanded(
                         child: Text(
                           selected.title,
@@ -94,13 +101,7 @@ class ThreadSubthreadNavigator extends StatelessWidget {
                         ),
                       ),
                       SizedBox(width: tokens.space8),
-                      WenyouIcon(
-                        isOpen
-                            ? WenyouIconIds.navigationCollapse
-                            : WenyouIconIds.navigationExpand,
-                        size: 16,
-                        color: tokens.mutedText,
-                      ),
+                      WenyouMenuChevron(isOpen: isOpen),
                     ],
                   ),
                 ),

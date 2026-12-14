@@ -502,6 +502,7 @@ class WenyouDropdownFilter<T> extends StatelessWidget {
     this.appearance = WenyouDropdownFilterAppearance.outlined,
     this.optionKeyPrefix,
     this.selectedLabel,
+    this.leadingIcon,
     super.key,
   });
   final List<WenyouFilterOption<T>> options;
@@ -512,11 +513,15 @@ class WenyouDropdownFilter<T> extends StatelessWidget {
   final WenyouDropdownFilterAppearance appearance;
   final String? optionKeyPrefix;
   final String? selectedLabel;
+  final String? leadingIcon;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
     final quiet = appearance == WenyouDropdownFilterAppearance.quiet;
+    // 大字优先保留筛选名称，隐藏辅助图标时仍保留展开反馈。
+    final showLeading =
+        leadingIcon != null && MediaQuery.textScalerOf(context).scale(12) <= 18;
     final label =
         selectedLabel ??
         options
@@ -554,6 +559,14 @@ class WenyouDropdownFilter<T> extends StatelessWidget {
         child: Row(
           mainAxisSize: quiet ? MainAxisSize.min : MainAxisSize.max,
           children: [
+            if (showLeading) ...[
+              WenyouIcon(
+                leadingIcon!,
+                size: 16,
+                color: isOpen ? tokens.brandForeground : tokens.mutedText,
+              ),
+              SizedBox(width: tokens.space4),
+            ],
             Flexible(
               fit: quiet ? FlexFit.loose : FlexFit.tight,
               child: Text(
@@ -576,14 +589,17 @@ class WenyouDropdownFilter<T> extends StatelessWidget {
                         ),
               ),
             ),
-            SizedBox(width: tokens.space8),
-            WenyouIcon(
-              isOpen
-                  ? WenyouIconIds.navigationCollapse
-                  : WenyouIconIds.navigationExpand,
-              size: 16,
-              color: tokens.mutedText,
-            ),
+            SizedBox(width: showLeading ? tokens.space4 : tokens.space8),
+            if (leadingIcon != null)
+              WenyouMenuChevron(isOpen: isOpen)
+            else
+              WenyouIcon(
+                isOpen
+                    ? WenyouIconIds.navigationCollapse
+                    : WenyouIconIds.navigationExpand,
+                size: 16,
+                color: tokens.mutedText,
+              ),
           ],
         ),
       ),

@@ -347,6 +347,7 @@ class _HomeQueryFilters extends StatelessWidget {
             child: WenyouDropdownFilter<HomeFeedSort>(
               key: const Key('home-sort-menu'),
               tooltip: '选择主题排序',
+              leadingIcon: WenyouIconIds.actionSort,
               appearance: WenyouDropdownFilterAppearance.quiet,
               options: [
                 for (final value in HomeFeedSort.values)
@@ -361,6 +362,7 @@ class _HomeQueryFilters extends StatelessWidget {
             child: WenyouDropdownFilter<HomeThreadStatusFilter>(
               key: const Key('home-status-menu'),
               tooltip: '选择主题状态',
+              leadingIcon: WenyouIconIds.actionFilter,
               appearance: WenyouDropdownFilterAppearance.quiet,
               options: [
                 for (final value in HomeThreadStatusFilter.values)
