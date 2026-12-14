@@ -138,7 +138,15 @@ class _EditorLinkInputTrayState extends State<EditorLinkInputTray> {
       autocorrect: false,
       textInputAction: TextInputAction.next,
       onEditingComplete: () {
-        if (!_composing) _displayFocus.requestFocus();
+        if (_composing) return;
+        // 只选中原来的名称。回头修正地址时，保留已输入的名称和光标。
+        if (_display.text.isNotEmpty && _display.text == widget.target.text) {
+          _display.selection = TextSelection(
+            baseOffset: 0,
+            extentOffset: _display.text.length,
+          );
+        }
+        _displayFocus.requestFocus();
       },
       decoration: InputDecoration(
         isDense: true,

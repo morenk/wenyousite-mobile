@@ -124,6 +124,49 @@ void main() {
     });
   }
 
+  for (final editing in [false, true]) {
+    testWidgets('地址下一项可直接替换预填名称，编辑外链=$editing', (tester) async {
+      final source = editing ? '前[旧名]($url)后' : '前旧名后';
+      final session = await open(tester, source, 3, 1);
+      const target = 'https://example.com/b';
+      await tester.enterText(address, target);
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pumpAndSettle();
+      final name = tester.widget<TextField>(display);
+      expect(name.focusNode!.hasFocus, isTrue);
+      final value = name.controller!.value;
+      expect(value.selection.textInside(value.text), '旧名');
+      expect(session.controller.document.history.hasUndo, isFalse);
+      tester.testTextInput.updateEditingValue(
+        value.replaced(value.selection, '新名'),
+      );
+      await tester.pumpAndSettle();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(await session.flush(), isTrue);
+      expect(session.localMarkdown, '前[新名]($target)后');
+      session.controller.undo();
+      expect(await session.flush(), isTrue);
+      expect(session.localMarkdown, source);
+    });
+  }
+
+  testWidgets('改过显示文字再修正地址，下一项不重新选中已写好的名称', (tester) async {
+    final session = await open(tester, '前旧名后', 1, 3);
+    await tester.enterText(display, '新名称');
+    await tester.enterText(address, url);
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pumpAndSettle();
+    final name = tester.widget<TextField>(display);
+    expect(name.focusNode!.hasFocus, isTrue);
+    expect(name.controller!.text, '新名称');
+    expect(name.controller!.selection.isCollapsed, isTrue);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(await session.flush(), isTrue);
+    expect(session.localMarkdown, '前[新名称]($url)后');
+  });
+
   testWidgets('360dp 地址自动聚焦，下一项输入中文、表情和字面符号后完成', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 640);
