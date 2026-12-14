@@ -40,6 +40,8 @@ void main() {
 
   for (final (source, label) in [
     ('旧名', '旧名'),
+    (r'邮件 \<name@example.org\>', '邮件 <name@example.org>'),
+    ('name@example.org', 'name@example.org'),
     ('中文（新版）', '中文（新版）'),
     ('星🌙é', '星🌙é'),
     ('首页#3', '首页#3'),

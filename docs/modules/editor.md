@@ -10,6 +10,8 @@
 
 重开网页端保存的 Markdown 时，链接目标和可见文字分别处理转义。地址中的 `\&` 表示字面 `&`，不会占用标签或相邻文字的转义位置。已转义的 `\&copy;`、`\&amp;` 保留为参数原文，未转义的旧实体仍按 Markdown 解码。查询中的数组键 `entries[]` 和已经编码的 `%5B%5D` 分别保留。地址输入不接受裸括号或反斜杠。
 
+网页链接兼容处理只作用于解析器确认、含特殊转义或邮箱文字的 HTTP(S) 与 mailto 链接。普通用户链接和真实提及仍由各自的来源规则识别。链接显示文字中的邮箱不会产生第二个点击目标，独立邮箱和显式 mailto 链接仍可使用。
+
 主题和回复的可编辑正文聚焦时，Ctrl 或 ⌘ 加 K 打开同一个链接面板。地址和显示文字框内按 Esc 回到原正文选区，面板返回按钮仍回到更多工具。输入法合成时，面板不执行下一项、完成、插入、保存或移除，待选字后继续。
 
 正文的 Ctrl 或 ⌘ 加 B、I、E 分别调用工具栏粗体、斜体、行内代码，加 Alt 与 X、2、3 分别调用删除线、二级标题、三级标题。快捷键受编辑权限、工具栏能力、焦点和输入法合成状态限制。菜单或面板已打开时不抢占操作，AltGr 留给字符输入。无工具栏绑定时不回退到 Quill 的格式或弹窗。
@@ -239,6 +241,8 @@ v5 独立图片保存时会与前后正文、协议空段及其他块保持 Mark
 Delta 仅存在页面内存，后端、服务端主题草稿和 Drift 都保存 Markdown v4。提及候选接口位于 users，但查询生命周期和插入行为由 editor 管理；帖子和主题页面只传真实 `threadId`。媒体上传任务生命周期属于 `media/application`；editor 页面不直接调用上传仓储或持有 Dio 取消令牌，只消费 `COMPLETED` 结果并插入正文。骰子结果只由服务端生成。五槽位正文草稿属于[草稿](drafts.md)模块，不等同于当前主题实体的未发布草稿。参见[Codec 架构](../architecture/editor-codec.md)和[持久化](../architecture/persistence.md)。
 
 ## 11. 测试场景与验收条件
+
+- 组合回归候选。普通用户链接与真实提及相邻时检查预览、复制、选区格式和重开，确认普通昵称保留来源、不露出地址、不转换为提及。用 `[邮件 \<name@example.org\>](https://example.com/?a=1\&x=2)` 验证显示文字含尖括号，链接面板回填外部网址而非邮箱地址，改名与撤销均可用。见[链接解析边界](../../test/core/markdown/markdown_web_link_syntax_test.dart)及[网页会话](../../test/features/editor/editor_web_escaped_link_test.dart)。
 
 - 网页历史外链候选。加载 `前[旧名](https://example.com/read?part=2\&x=abc#q)后`，旧版重开露出源码。验证阅读与编辑仅显示「前旧名后」，反选改成「新名字」，提交后重开仍有两个参数及片段。另验含方括号、反斜杠、混合粗体的名称，检查相邻链接、代码和真实提及不变。见[会话回归](../../test/features/editor/editor_web_escaped_link_test.dart)及[回复页](../../test/features/posts/post_hyperlink_edit_test.dart)，跨端真机待负责人验收。
 
