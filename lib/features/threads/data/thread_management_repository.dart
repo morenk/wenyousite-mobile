@@ -190,6 +190,15 @@ class ApiThreadManagementRepository implements ThreadManagementRepository {
     }
   }
 
+  // 通知和导出契约来自不同分支。只信任同步到本包的生成枚举，
+  // 不按版本号推断能力，也不向旧服务发送试探性导出请求。
+  static final _htmlFormat = ThreadExportDtoFormatEnum.values
+      .where((value) => value.name == 'HTML')
+      .firstOrNull;
+
+  @override
+  bool get supportsHtmlExport => _htmlFormat != null;
+
   @override
   Future<ThreadArchive> exportArchive(
     String threadId,
@@ -202,6 +211,9 @@ class ApiThreadManagementRepository implements ThreadManagementRepository {
         threadExportDto: ThreadExportDto(
           (builder) => builder
             ..format = switch (options.format) {
+              ThreadArchiveFormat.html =>
+                _htmlFormat ??
+                    (throw const ApiFailure(userMessage: '暂不支持 HTML，请选择其他格式。')),
               ThreadArchiveFormat.text => ThreadExportDtoFormatEnum.TXT,
               ThreadArchiveFormat.markdown =>
                 ThreadExportDtoFormatEnum.MARKDOWN,

@@ -246,6 +246,14 @@ $contractFiles = @(
   @{ Source = 'docs/audio-upload.md'; Destination = 'audio-upload.md' }
 )
 
+# 旧部署没有 HTML 导出切片，保留候选样例供兼容测试，不改变实际 OpenAPI。
+if ($backendContractPaths -contains 'contracts/thread-export-v1-fixtures.json') {
+  $contractFiles += @(
+    @{ Source = 'contracts/thread-export-v1-fixtures.json'; Destination = 'thread-export-v1-fixtures.json' },
+    @{ Source = 'docs/thread-export.md'; Destination = 'thread-export.md' }
+  )
+}
+
 New-Item -ItemType Directory -Force -Path $contractDirectory | Out-Null
 $desiredMarkdownFiles = @(
   Split-Path -Leaf $markdownFixtureSource
