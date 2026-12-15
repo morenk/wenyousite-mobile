@@ -188,7 +188,7 @@ Android 的 Debug、Profile 和 Release 均仅支持 `arm64-v8a`，使用 ARM64 
 
 ## 13. 最近审查的契约版本和后端提交
 
-复核 Backend `d9c343b3360ed7d7f905d01887fc3aa867c35562`，API `5.45.0-dev.20261215.2`。公开 meta 新增可选维护公告。通知标题不改变移动推送协议与权限。
+复核 Backend `65cf046b728cbd40bcfcc51775ed72f1069f16e3`，API `5.45.0-dev.20261215.2`。公开 meta 新增可选维护公告。通知标题不改变移动推送协议与权限。
 
 2026-11-01 来源复核：固定已部署 Backend `19a6c4ed48829a781182527faaafce6e788e9e2e`／API `5.44.0-dev.20261024.3`。机器契约与生成客户端无变化，来源同步不改变本模块业务；见[已部署来源核对](../architecture/backend-contract-source-20261101.md)。
 
