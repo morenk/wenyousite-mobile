@@ -128,7 +128,8 @@ $backendContractPaths = @(Invoke-BackendGit @(
   '--name-only',
   $revision,
   '--',
-  'contracts'
+  'contracts',
+  'docs/android-direct-download.md'
 ))
 
 function Resolve-UniqueBackendContract {
@@ -246,7 +247,10 @@ $contractFiles = @(
   @{ Source = 'docs/audio-upload.md'; Destination = 'audio-upload.md' }
 )
 
-# 旧部署没有 HTML 导出切片，保留候选样例供兼容测试，不改变实际 OpenAPI。
+# 旧部署没有直连和 HTML 导出切片，保留候选说明与样例，不改变实际 OpenAPI。
+if ($backendContractPaths -contains 'docs/android-direct-download.md') {
+  $contractFiles += @{ Source = 'docs/android-direct-download.md'; Destination = 'android-direct-download.md' }
+}
 if ($backendContractPaths -contains 'contracts/thread-export-v1-fixtures.json') {
   $contractFiles += @(
     @{ Source = 'contracts/thread-export-v1-fixtures.json'; Destination = 'thread-export-v1-fixtures.json' },

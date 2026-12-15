@@ -9,7 +9,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
-import { createReleaseArtifact, LEGACY_APK_ORIGIN } from './release_artifact.mjs';
+import { createReleaseArtifact, LEGACY_APK_ORIGIN, releaseDownloadMode } from './release_artifact.mjs';
 
 const APK_CONTENT_TYPE = 'application/vnd.android.package-archive';
 const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
@@ -236,7 +236,7 @@ async function main() {
   const apkSize = statSync(apkPath).size;
   if (Number(manifest.apkSize) !== apkSize) throw new Error('构建摘要中的 APK 大小不一致');
   const release = createReleaseArtifact({ versionName: args.version,
-    buildNumber: Number(args.build), sizeBytes: apkSize, sha256: actualApkSha });
+    buildNumber: Number(args.build), sizeBytes: apkSize, sha256: actualApkSha }, releaseDownloadMode());
 
   const plan = releaseObjectPlan({
     version: args.version,

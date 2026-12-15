@@ -56,6 +56,7 @@ test('固定部署祖先导出同一 SHA，拒绝远端 dev 以外提交且不�
     fs.copyFileSync(path.join(repository, 'contracts/thread-export.md'), path.join(backend, 'docs/thread-export.md'));
     fs.copyFileSync(path.join(repository, 'contracts/mobile-release-operations.md'), path.join(backend, 'docs/mobile-release-operations.md'));
     fs.copyFileSync(path.join(repository, 'contracts/app-download-gateway.md'), path.join(backend, 'docs/app-download-gateway.md'));
+    fs.copyFileSync(path.join(repository, 'contracts/android-direct-download.md'), path.join(backend, 'docs/android-direct-download.md'));
     fs.copyFileSync(path.join(repository, 'contracts/discussion-navigation.md'), path.join(backend, 'docs/discussion-navigation.md'));
     fs.copyFileSync(path.join(repository, 'contracts/media-display.md'), path.join(backend, 'docs/media-display.md'));
     fs.copyFileSync(path.join(repository, 'contracts/audio-upload.md'), path.join(backend, 'docs/audio-upload.md'));
@@ -155,6 +156,7 @@ test('固定部署祖先导出同一 SHA，拒绝远端 dev 以外提交且不�
       'discussion-navigation.md',
       'mobile-release-operations.md',
       'app-download-gateway.md',
+      'android-direct-download.md',
       'thread-identity.md',
       'thread-identity.v1.fixtures.json',
       'markdown-v6-role-mentions.md',

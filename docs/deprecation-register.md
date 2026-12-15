@@ -26,6 +26,13 @@
 - 列表、内嵌预览、独立回复、双向窗口和编号／ID 导航统一保留字段。展示范围仅主楼层与楼中楼，不扩展主题信息、子贴正文、动态和主页摘要。
 - 兼容后端已先行上线，移动端候选尚待负责人验收与合并；回滚消费者只恢复原时间展示，不清理后端编辑记录或旧接口。Foundation 格式算法、函数签名和依赖版本保持不变。验证见[候选验收记录](architecture/post-edited-time-acceptance.md)。
 
+## Android 恢复存储桶直连（候选／待负责人验收）
+
+- 直连候选来源为 Backend `882889c5d8dc4a47893cb4fe913a0f68e536ce2f`／`5.37.0-dev.20261015.1`。整合后发布继续默认携带 `--gateway`。仅在已部署且同步兼容契约、获准明确选择直连时，才以原 RainS3 对象作为 `publicUrl`。两个模式都复核发布说明和制品身份。
+- App 继续消费 `/meta.updateUrl`，保留桶与历史网关地址、无 Cookie HEAD／流式 GET、完整 SHA-256 和原生包身份校验。Web 专用 `mobileReleasesAndroidDownload` 不作为 App 更新前置请求，未合入的接口不写入当前 SDK。
+- 未删除旧网关端点、生成 SDK、429 兼容提示、`--gateway` 后端入口、账本或历史审计。先部署兼容 Backend，再由授权管理入口切换策略；不在本任务自动晋级、修改桶权限或清理协议。回滚仍使用原受限流程，不能改写历史对象或重置账本。
+- 定向验证和真实环境未覆盖项见[直连候选记录](architecture/android-direct-download-acceptance.md)。
+
 ## 帖内 RP 身份一期（候选／待验收）
 
 - 逐条模式增量：`identityMode: ACCOUNT|RP` 为可选字段，省略保持旧兼容；ACCOUNT 明确使用账号，RP 要求有效显示和本人 token。编辑旧正文忽略新模式，成功幂等重放仍返回原帖。本轮不删除缺省协议。

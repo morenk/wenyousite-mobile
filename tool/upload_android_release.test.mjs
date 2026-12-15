@@ -31,6 +31,19 @@ test('RainS3 源对象地址与本站固定下载地址分开', () => {
   assert.deepEqual(parseReleaseArtifact(JSON.stringify(artifact), '1.0.0', 42), artifact);
 });
 
+test('直连只接受固定源对象，拒绝网关地址、查询串、片段和跨模式制品', () => {
+  const data = { versionName: '1.0.0', buildNumber: 42, sizeBytes: 123, sha256: digest };
+  const artifact = createReleaseArtifact(data, 'direct');
+  assert.equal(artifact.publicUrl, 'https://wenyou-apk.cn-nb1.rains3.com/mobile/android/wenyou-1.0.0-42.apk');
+  assert.equal(artifact.publicUrl, artifact.legacyUpdateUrl);
+  assert.deepEqual(parseReleaseArtifact(JSON.stringify(artifact), '1.0.0', 42, 'direct'), artifact);
+  assert.throws(() => parseReleaseArtifact(JSON.stringify(artifact), '1.0.0', 42));
+  for (const publicUrl of [createReleaseArtifact(data).publicUrl, 'https://example.invalid/app.apk',
+    `${artifact.publicUrl}?token=fixture`, `${artifact.publicUrl}#download`]) {
+    assert.throws(() => parseReleaseArtifact(JSON.stringify({ ...artifact, publicUrl }), '1.0.0', 42, 'direct'));
+  }
+});
+
 test('晋级输入要求源身份与两个地址精确匹配，不接受旧 uploader 输出或混淆目标', () => {
   const artifact = createReleaseArtifact({ versionName: '1.0.0', buildNumber: 42, sizeBytes: 123, sha256: digest });
   for (const value of [null, [], {}, { url: artifact.legacyUpdateUrl, size: 123, sha256: digest },
