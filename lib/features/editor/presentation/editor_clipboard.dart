@@ -4,6 +4,7 @@ import 'package:wenyousite_mobile/core/markdown/markdown_audio_embed.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_clipboard_text.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_delta_codec.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_dice_contract.dart';
+import 'package:wenyousite_mobile/core/markdown/markdown_link_identity.dart';
 
 enum WenyouEditorClipboardOperation { copy, cut }
 
@@ -87,12 +88,9 @@ class WenyouEditorClipboardStore {
       return const WenyouEditorClipboardResolution.plainText();
     }
 
-    final regenerateDice =
-        payload.operation == WenyouEditorClipboardOperation.copy;
-    final transformed = _transformDiceIdentity(
-      payload.delta,
-      regenerateDice: regenerateDice,
-    );
+    final transformed = payload.operation == WenyouEditorClipboardOperation.copy
+        ? _copyWithNewIdentities(payload.delta)
+        : Delta.fromJson(payload.delta.toJson());
     try {
       MarkdownDeltaCodec.encode(transformed, imageAlignment: true);
     } on Object {
@@ -105,13 +103,27 @@ class WenyouEditorClipboardStore {
     return WenyouEditorClipboardResolution.structured(transformed);
   }
 
-  Delta _transformDiceIdentity(Delta source, {required bool regenerateDice}) {
+  Delta _copyWithNewIdentities(Delta source) {
+    // 每次复制都是新的链接，同一链接里不同样式的文字共享同一边界。
+    final links = <Object, Object>{};
     final json = source
         .toJson()
         .map((operation) {
           final copy = Map<String, dynamic>.from(operation);
           final insert = copy['insert'];
-          if (!regenerateDice || insert is! Map) return copy;
+          if (copy['attributes'] case final Map<String, dynamic> attrs) {
+            final id = attrs[markdownLinkIdentityKey];
+            if (id is Object && attrs['link'] is String) {
+              copy['attributes'] = {
+                ...attrs,
+                markdownLinkIdentityKey: links.putIfAbsent(
+                  id,
+                  () => copyMarkdownLinkIdentity(id),
+                ),
+              };
+            }
+          }
+          if (insert is! Map) return copy;
           final insertMap = Map<String, dynamic>.from(insert);
           final rawPayload = insertMap[MarkdownDiceContract.embedType];
           if (rawPayload is! Map) return copy;

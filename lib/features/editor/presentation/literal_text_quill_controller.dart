@@ -553,6 +553,24 @@ class LiteralTextQuillController extends QuillController {
         if (start > formattingOffset) {
           formatting.retain(start - formattingOffset);
         }
+        final insertedUrl = preservesLink
+            ? document
+                  .collectStyle(start, end - sourceOffset)
+                  .attributes[Attribute.link.key]
+                  ?.value
+            : null;
+        final identity = _continuedLinkIdentity(
+          before,
+          index,
+          len,
+          insertedUrl,
+        );
+        // 在两条同址用户链接之间输入时，Quill 会继承相同的 URL。
+        // 缺少唯一来源时仅保留新文字，不能新建站内链接。
+        final ambiguousUserLink =
+            insertedUrl is String &&
+            insertedUrl.startsWith('/users/') &&
+            !isSourceUserLink(insertedUrl, identity);
         formatting.retain(end - sourceOffset, {
           ...?multilineStyle.toJson(),
           // 从链接首字开始替换时，Quill 只看到左侧普通正文。
@@ -562,20 +580,10 @@ class LiteralTextQuillController extends QuillController {
           if (hasInputFont) Attribute.font.key: inputFont,
           // Quill 续写只继承公开 link 属性；仅明确位于同一原链接的
           // String 输入补回来源，外来 Delta 与相邻独立链接不能猜测合并。
-          markdownLinkIdentityKey: preservesLink
-              ? _continuedLinkIdentity(
-                  before,
-                  index,
-                  len,
-                  document
-                      .collectStyle(start, end - sourceOffset)
-                      .attributes[Attribute.link.key]
-                      ?.value,
-                )
-              : null,
+          markdownLinkIdentityKey: ambiguousUserLink ? null : identity,
           // Literal typing must not acquire Quill's automatically detected
           // links. Existing links and explicitly enabled input marks survive.
-          if (!preservesLink) Attribute.link.key: null,
+          if (!preservesLink || ambiguousUserLink) Attribute.link.key: null,
         });
         formattingOffset = start + end - sourceOffset;
       }
