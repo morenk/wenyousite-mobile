@@ -79,7 +79,6 @@ List<Widget> buildThreadDetailReadingSlivers(
       ),
     ),
     ThreadDetailSubthreadHeaderSliver(
-      threadTitle: detail.title,
       subthreads: detail.subthreads,
       selectedSubthreadId: state.selectedSubthreadId,
       scrollCoordinator: subthreadScroll,

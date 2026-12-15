@@ -492,6 +492,31 @@ class _ContentTabButton<T> extends StatelessWidget {
   }
 }
 
+class _FilterChevron extends StatelessWidget {
+  const _FilterChevron({required this.isOpen});
+
+  final bool isOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.wenyouTokens;
+    final icon = WenyouIcon(
+      WenyouIconIds.navigationExpand,
+      size: 16,
+      color: isOpen ? tokens.brandForeground : tokens.mutedText,
+    );
+    if (wenyouAnimationsDisabled(context)) {
+      return RotatedBox(quarterTurns: isOpen ? 2 : 0, child: icon);
+    }
+    return AnimatedRotation(
+      turns: isOpen ? .5 : 0,
+      duration: tokens.feedbackDuration,
+      curve: wenyouStandardMotionCurve,
+      child: icon,
+    );
+  }
+}
+
 class WenyouDropdownFilter<T> extends StatelessWidget {
   const WenyouDropdownFilter({
     required this.options,
@@ -591,7 +616,7 @@ class WenyouDropdownFilter<T> extends StatelessWidget {
             ),
             SizedBox(width: showLeading ? tokens.space4 : tokens.space8),
             if (leadingIcon != null)
-              WenyouMenuChevron(isOpen: isOpen)
+              _FilterChevron(isOpen: isOpen)
             else
               WenyouIcon(
                 isOpen

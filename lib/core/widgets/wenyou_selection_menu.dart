@@ -6,32 +6,6 @@ import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 
-/// 目录与筛选只旋转指示图标，菜单锚点和命中范围不动。
-class WenyouMenuChevron extends StatelessWidget {
-  const WenyouMenuChevron({required this.isOpen, super.key});
-
-  final bool isOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.wenyouTokens;
-    final icon = WenyouIcon(
-      WenyouIconIds.navigationExpand,
-      size: 16,
-      color: isOpen ? tokens.brandForeground : tokens.mutedText,
-    );
-    if (wenyouAnimationsDisabled(context)) {
-      return RotatedBox(quarterTurns: isOpen ? 2 : 0, child: icon);
-    }
-    return AnimatedRotation(
-      turns: isOpen ? .5 : 0,
-      duration: tokens.feedbackDuration,
-      curve: wenyouStandardMotionCurve,
-      child: icon,
-    );
-  }
-}
-
 @immutable
 class WenyouFilterOption<T> {
   const WenyouFilterOption({

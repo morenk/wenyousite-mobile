@@ -362,17 +362,13 @@ void registerThreadDetailPageSubthreadNavigationCases() {
   });
 
   for (final sameTitle in [true, false]) {
-    testWidgets('单子贴${sameTitle ? '同名仅展示一次' : '异名保留标题'}，目录可读全名和楼层', (
-      tester,
-    ) async {
+    testWidgets('单子贴${sameTitle ? '同名' : '异名'}，目录可读全名和楼层', (tester) async {
       tester.view.physicalSize = const Size(320, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       const title = '周六一起读《边城》吗？';
-      final chapter = sameTitle
-          ? '  $title  '
-          : '长长的章节标题，在两倍字号下仍能展开目录查看完整名称和楼层数';
+      final chapter = sameTitle ? title : '长长的章节标题，在两倍字号下仍能展开目录查看完整名称和楼层数';
       final detail = threadDetailPageTestCopyThreadDetail(
         threadDetailPageTestDetail,
         title: title,
@@ -400,14 +396,29 @@ void registerThreadDetailPageSubthreadNavigationCases() {
       await tester.pumpAndSettle();
       final anchor = find.byKey(const Key('thread-subthread-menu'));
       expect(tester.getSize(anchor).height, greaterThanOrEqualTo(48));
-      expect(find.byKey(const Key('thread-subthread-previous')), findsNothing);
-      expect(find.byKey(const Key('thread-subthread-next')), findsNothing);
-      expect(find.text(title), findsOneWidget);
-      expect(find.text(chapter), sameTitle ? findsNothing : findsOneWidget);
-      expect(find.text('目录'), sameTitle ? findsOneWidget : findsNothing);
+      for (final key in [
+        'thread-subthread-previous',
+        'thread-subthread-next',
+      ]) {
+        final arrow = find.byKey(Key(key));
+        expect(tester.widget<IconButton>(arrow).onPressed, isNull);
+        expect(tester.getSize(arrow).width, greaterThanOrEqualTo(48));
+      }
+      expect(
+        find.descendant(
+          of: find.byType(ThreadDetailOverview),
+          matching: find.text(title),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: anchor, matching: find.text(chapter)),
+        findsOneWidget,
+      );
       expect(find.text('主线正文'), findsOneWidget);
       await tester.tap(anchor);
       await tester.pumpAndSettle();
+      expect(find.text('共 1 个子贴'), findsOneWidget);
       final row = find.byType(WenyouSelectionRow);
       expect(tester.widget<WenyouSelectionRow>(row).selected, isTrue);
       final full = find.descendant(of: row, matching: find.text(chapter));

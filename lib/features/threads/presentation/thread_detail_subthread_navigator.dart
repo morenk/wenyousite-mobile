@@ -10,14 +10,12 @@ class ThreadSubthreadNavigator extends StatelessWidget {
     required this.subthreads,
     required this.selectedSubthreadId,
     required this.onSelected,
-    this.compact = false,
     super.key,
   });
 
   final List<ThreadSubthreadModel> subthreads;
   final String selectedSubthreadId;
   final ValueChanged<String> onSelected;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -34,25 +32,26 @@ class ThreadSubthreadNavigator extends StatelessWidget {
     final nextIndex = (safeIndex + 1) % subthreads.length;
     return Row(
       key: const Key('thread-subthread-navigator-frame'),
-      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        if (canCycle)
-          IconButton(
-            key: const Key('thread-subthread-previous'),
-            onPressed: () => onSelected(subthreads[previousIndex].id),
-            tooltip: '上一个子贴：${subthreads[previousIndex].title}',
-            icon: const WenyouIcon(WenyouIconIds.navigationPrevious),
-          ),
-        Flexible(
-          fit: compact ? FlexFit.loose : FlexFit.tight,
+        IconButton(
+          key: const Key('thread-subthread-previous'),
+          onPressed: canCycle
+              ? () => onSelected(subthreads[previousIndex].id)
+              : null,
+          tooltip: canCycle
+              ? '上一个子贴：${subthreads[previousIndex].title}'
+              : '没有其他子贴',
+          icon: const WenyouIcon(WenyouIconIds.navigationPrevious),
+        ),
+        Expanded(
           child: WenyouSelectionMenu<String>(
             key: const Key('thread-subthread-menu'),
-            tooltip: canCycle ? '切换子贴' : '查看子贴目录',
+            tooltip: '切换子贴',
             selected: selected.id,
             onSelected: onSelected,
-            matchAnchorWidth: !compact,
+            matchAnchorWidth: true,
             showScrollIndicator: true,
-            menuTitle: canCycle ? '共 ${subthreads.length} 个子贴' : null,
+            menuTitle: '共 ${subthreads.length} 个子贴',
             optionKeyPrefix: 'thread-subthread',
             options: [
               for (final subthread in subthreads)
@@ -66,7 +65,6 @@ class ThreadSubthreadNavigator extends StatelessWidget {
             anchorBuilder: (context, isOpen) => ConstrainedBox(
               constraints: BoxConstraints(minHeight: tokens.minimumTouchTarget),
               child: Center(
-                widthFactor: compact ? 1 : null,
                 heightFactor: 1,
                 child: Container(
                   key: const Key('thread-subthread-menu-capsule'),
@@ -76,38 +74,31 @@ class ThreadSubthreadNavigator extends StatelessWidget {
                     vertical: tokens.space4,
                   ),
                   decoration: BoxDecoration(
-                    color: tokens.softPanel,
+                    color: tokens.panel,
+                    border: Border.all(color: tokens.border),
                     borderRadius: BorderRadius.circular(tokens.radiusControl),
                   ),
                   child: Row(
-                    mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
                     children: [
-                      if (!compact) ...[
-                        WenyouIcon(
-                          WenyouIconIds.contentList,
-                          size: 16,
-                          color: isOpen
-                              ? tokens.brandForeground
-                              : tokens.mutedText,
-                        ),
-                        SizedBox(width: tokens.space8),
-                      ],
-                      Flexible(
-                        fit: compact ? FlexFit.loose : FlexFit.tight,
+                      SizedBox(width: tokens.space8 + 16),
+                      Expanded(
                         child: Text(
-                          compact ? '目录' : selected.title,
+                          selected.title,
                           textAlign: TextAlign.center,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.wenyouCaption
-                              .copyWith(
-                                color: tokens.text,
-                                fontWeight: FontWeight.w500,
-                              ),
+                              .copyWith(fontWeight: FontWeight.w500),
                         ),
                       ),
                       SizedBox(width: tokens.space8),
-                      WenyouMenuChevron(isOpen: isOpen),
+                      WenyouIcon(
+                        isOpen
+                            ? WenyouIconIds.navigationCollapse
+                            : WenyouIconIds.navigationExpand,
+                        size: 16,
+                        color: tokens.mutedText,
+                      ),
                     ],
                   ),
                 ),
@@ -115,13 +106,14 @@ class ThreadSubthreadNavigator extends StatelessWidget {
             ),
           ),
         ),
-        if (canCycle)
-          IconButton(
-            key: const Key('thread-subthread-next'),
-            onPressed: () => onSelected(subthreads[nextIndex].id),
-            tooltip: '下一个子贴：${subthreads[nextIndex].title}',
-            icon: const WenyouIcon(WenyouIconIds.navigationNext),
-          ),
+        IconButton(
+          key: const Key('thread-subthread-next'),
+          onPressed: canCycle
+              ? () => onSelected(subthreads[nextIndex].id)
+              : null,
+          tooltip: canCycle ? '下一个子贴：${subthreads[nextIndex].title}' : '没有其他子贴',
+          icon: const WenyouIcon(WenyouIconIds.navigationNext),
+        ),
       ],
     );
   }
