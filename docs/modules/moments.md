@@ -227,7 +227,7 @@ media/application 提供相册与上传端口、唯一任务状态、取消、�
 
 ## 13. 最近审查的契约版本和后端提交
 
-复核 Backend `65cf046b728cbd40bcfcc51775ed72f1069f16e3`，API `5.45.0-dev.20261215.2`。站务通知和公告增量不改变本模块接口。
+复核 Backend `2a3ad975c9db8a7b6ef12a11f17fa02ff3e17013`，API `5.45.0-dev.20261215.2`。站务通知和公告增量不改变本模块接口。
 
 2026-11-01 来源复核：固定已部署 Backend `19a6c4ed48829a781182527faaafce6e788e9e2e`／API `5.44.0-dev.20261024.3`。机器契约与生成客户端无变化，来源同步不改变本模块业务；见[已部署来源核对](../architecture/backend-contract-source-20261101.md)。
 
