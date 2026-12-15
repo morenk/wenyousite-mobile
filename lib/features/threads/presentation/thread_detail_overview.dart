@@ -151,9 +151,11 @@ class ThreadDetailSubthreadHeaderSliver extends StatelessWidget {
     required this.selectedSubthreadId,
     required this.onSelected,
     required this.scrollCoordinator,
+    this.threadTitle,
     super.key,
   });
 
+  final String? threadTitle;
   final List<ThreadSubthreadModel> subthreads;
   final String? selectedSubthreadId;
   final Future<void> Function(String) onSelected;
@@ -171,23 +173,27 @@ class ThreadDetailSubthreadHeaderSliver extends StatelessWidget {
       );
     }
 
-    final navigatorExtent = _navigatorExtent(context, tokens);
     final pinned = subthreads.length > 1;
-    final maxExtent = navigatorExtent + tokens.space4 * 2;
+    final compact =
+        !pinned && subthreads.single.title.trim() == threadTitle?.trim();
+    final navigatorExtent = _navigatorExtent(context, tokens, compact);
+    final padding = compact ? 0.0 : tokens.space4;
+    final maxExtent = navigatorExtent + padding * 2;
     final minExtent = pinned ? navigatorExtent : maxExtent;
     return SliverPersistentHeader(
       pinned: pinned,
       delegate: _ThreadSubthreadHeaderDelegate(
         minExtent: minExtent,
         maxExtent: maxExtent,
-        maxPadding: tokens.space4,
-        minPadding: pinned ? 0 : tokens.space4,
+        maxPadding: padding,
+        minPadding: pinned ? 0 : padding,
         background: tokens.background,
         headerKey: scrollCoordinator.headerKey,
         child: Semantics(
           container: true,
-          label: '子贴切换',
+          label: pinned ? '子贴切换' : null,
           child: ThreadSubthreadNavigator(
+            compact: compact,
             subthreads: subthreads,
             selectedSubthreadId: selectedSubthreadId!,
             onSelected: (id) =>
@@ -198,10 +204,14 @@ class ThreadDetailSubthreadHeaderSliver extends StatelessWidget {
     );
   }
 
-  double _navigatorExtent(BuildContext context, WenyouThemeTokens tokens) {
+  double _navigatorExtent(
+    BuildContext context,
+    WenyouThemeTokens tokens,
+    bool compact,
+  ) {
     final painter = TextPainter(
       text: TextSpan(
-        text: '子贴\n子贴',
+        text: compact ? '目录' : '子贴\n子贴',
         style: Theme.of(
           context,
         ).textTheme.wenyouCaption.copyWith(fontWeight: FontWeight.w500),
@@ -210,7 +220,9 @@ class ThreadDetailSubthreadHeaderSliver extends StatelessWidget {
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
-    return math.max(tokens.minimumTouchTarget, painter.height);
+    final height = painter.height;
+    painter.dispose();
+    return math.max(tokens.minimumTouchTarget, height);
   }
 }
 
