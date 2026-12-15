@@ -464,7 +464,11 @@ void main() {
       withEditorCanvas: true,
     );
     focusNode.requestFocus();
+    // 先提交焦点变更，再等待提及防抖与候选加载。
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 2));
+    await tester.pump();
+    expect(find.byKey(const Key('mention-user-user-alice')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await expectLater(
@@ -523,6 +527,40 @@ void main() {
       tester.getSize(find.byKey(const Key('mention-floating-panel'))).height,
       lessThanOrEqualTo(200),
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('320dp 双倍字号查找失败后可以滚动到重试且不溢出', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetViewInsets);
+    final repository = _FakeRepository(failOnce: true);
+    final c = _controller('@温');
+    final f = FocusNode();
+    addTearDown(c.dispose);
+    addTearDown(f.dispose);
+    await _pumpPanel(
+      tester,
+      repository: repository,
+      controller: c,
+      focusNode: f,
+      threadId: 'thread-1',
+      textScaler: const TextScaler.linear(2),
+    );
+    await tester.pump(const Duration(milliseconds: 2));
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('mention-request-id'), findsOneWidget);
+    final retry = find.byKey(const Key('mention-retry'));
+    await tester.ensureVisible(retry);
+    await tester.pump();
+    await tester.tap(retry);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('mention-user-user-default')), findsOneWidget);
+    expect(repository.queries, [('thread-1', '温'), ('thread-1', '温')]);
     expect(tester.takeException(), isNull);
   });
 }

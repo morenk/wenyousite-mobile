@@ -3,7 +3,9 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wenyousite_mobile/features/threads/domain/thread_management_models.dart';
 
-enum ThreadArchiveFormat { text, markdown, both }
+enum ThreadArchiveFormat { html, text, markdown, both }
+
+const unsupportedThreadArchiveFormatCode = 'threads.export.unsupported_format';
 
 class ThreadArchiveOptions {
   const ThreadArchiveOptions({
@@ -28,6 +30,8 @@ class ThreadArchiveOptions {
 typedef ThreadArchive = ({Uint8List bytes, String fileName});
 
 abstract interface class ThreadManagementRepository {
+  bool get supportsHtmlExport;
+
   Future<ThreadManagementBootstrap> load(String threadId);
 
   Future<ThreadManagementSnapshot> update({
@@ -51,6 +55,9 @@ final threadManagementRepositoryProvider = Provider<ThreadManagementRepository>(
 
 class _UnboundThreadManagementRepository implements ThreadManagementRepository {
   const _UnboundThreadManagementRepository();
+
+  @override
+  bool get supportsHtmlExport => false;
 
   @override
   Future<ThreadManagementBootstrap> load(String threadId) {

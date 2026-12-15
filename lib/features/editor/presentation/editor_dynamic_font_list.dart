@@ -30,11 +30,11 @@ class EditorDynamicFontList extends StatelessWidget {
   final bool mixedSelection;
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: runtime,
+    animation: service.dynamicRuntime?.catalog ?? runtime,
     builder: (context, _) {
       final entries =
-          service.dynamicRuntime?.catalog.entries.toList() ??
-          <FontCatalogEntryDto>[];
+          service.dynamicRuntime?.catalog.entries ??
+          const <FontCatalogEntryDto>[];
       final selectedVersion = selectedFont == null
           ? null
           : dynamicTextFontVersion(selectedFont!);

@@ -10,8 +10,6 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_content_item_divider.dart'
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/media/reading_gallery.dart';
 import 'package:wenyousite_mobile/features/posts/application/post_controllers.dart';
-import 'package:wenyousite_mobile/features/posts/application/post_discussion_author_directory_ports.dart';
-import 'package:wenyousite_mobile/features/posts/domain/post_discussion_author.dart';
 import 'package:wenyousite_mobile/features/posts/domain/post_models.dart';
 import 'package:wenyousite_mobile/features/thread_identity/identity_widgets.dart';
 import 'package:wenyousite_mobile/features/threads/application/thread_detail_controller.dart';
@@ -46,7 +44,6 @@ List<Widget> buildThreadDetailReadingSlivers(
   onDiscussion,
   required VoidCallback onRequireLogin,
   required PostActionState actions,
-  required AsyncValue<List<PostDiscussionAuthor>> discussionAuthors,
   required bool authenticated,
   required String? viewerId,
 }) {
@@ -65,7 +62,7 @@ List<Widget> buildThreadDetailReadingSlivers(
   final slivers = <Widget>[
     SliverToBoxAdapter(
       child: WenyouContentFrame(
-        top: 8,
+        top: context.wenyouTokens.space12,
         child: KeyedSubtree(
           key: renderGeometry.overviewKey,
           child: ThreadDetailOverview(
@@ -101,11 +98,9 @@ List<Widget> buildThreadDetailReadingSlivers(
         child: WenyouContentFrame(
           top: 12,
           bottom: 40,
-          child: const WenyouPanel(
-            child: WenyouEmptyState(
-              icon: WenyouIconIds.contentTopic,
-              title: '这个主题还没有子贴',
-            ),
+          child: const WenyouEmptyState(
+            icon: WenyouIconIds.contentTopic,
+            title: '暂无子贴',
           ),
         ),
       )
@@ -113,7 +108,7 @@ List<Widget> buildThreadDetailReadingSlivers(
       SliverToBoxAdapter(
         child: WenyouContentFrame(
           key: subthreadScroll.bodyKey,
-          top: context.wenyouTokens.space12,
+          top: context.wenyouTokens.space8,
           bottom: context.wenyouTokens.space12,
           child: KeyedSubtree(
             key: renderGeometry.bodyKey,
@@ -149,11 +144,9 @@ List<Widget> buildThreadDetailReadingSlivers(
         child: ThreadFloorFilters(
           key: countKey,
           onLocate: onLocate,
-          state: state,
+          detailProvider: provider,
+          subthreadId: selected.id,
           floorCount: selected.postCount,
-          authors: discussionAuthors,
-          onRetryAuthors: () =>
-              ref.invalidate(postFloorDiscussionAuthorsProvider(selected.id)),
           onOrderChanged: (order) {
             onFilterChanged?.call();
             quickScroll.close();
@@ -185,27 +178,22 @@ List<Widget> buildThreadDetailReadingSlivers(
         SliverToBoxAdapter(
           child: WenyouContentFrame(
             top: 12,
-            child: WenyouPanel(
-              child: WenyouEmptyState(
-                icon: WenyouIconIds.metricComments,
-                title: state.floorAuthorId == null ? '还没有楼层' : '没有符合条件的楼层',
-                message: state.floorAuthorId == null
-                    ? '这个子贴目前只有正文，暂时没有后续讨论。'
-                    : '可以换一位发言者，或查看全部楼层。',
-                action: state.floorAuthorId == null
-                    ? null
-                    : TextButton.icon(
-                        key: const Key('thread-floors-clear-author'),
-                        onPressed: () => ref
-                            .read(provider.notifier)
-                            .applyFloorFilters(
-                              order: state.floorOrder,
-                              authorId: null,
-                            ),
-                        icon: const WenyouIcon(WenyouIconIds.actionClearFilter),
-                        label: const Text('查看全部楼层'),
-                      ),
-              ),
+            child: WenyouEmptyState(
+              icon: WenyouIconIds.metricComments,
+              title: state.floorAuthorId == null ? '还没有楼层' : '没有符合条件的楼层',
+              action: state.floorAuthorId == null
+                  ? null
+                  : TextButton.icon(
+                      key: const Key('thread-floors-clear-author'),
+                      onPressed: () => ref
+                          .read(provider.notifier)
+                          .applyFloorFilters(
+                            order: state.floorOrder,
+                            authorId: null,
+                          ),
+                      icon: const WenyouIcon(WenyouIconIds.actionClearFilter),
+                      label: const Text('查看全部楼层'),
+                    ),
             ),
           ),
         )
@@ -222,7 +210,6 @@ List<Widget> buildThreadDetailReadingSlivers(
               return KeyedSubtree(
                 key: ValueKey('thread-floor-item-${floor.id}'),
                 child: WenyouContentFrame(
-                  top: index == 0 ? 12 : 0,
                   child: Column(
                     children: [
                       if (index > 0)

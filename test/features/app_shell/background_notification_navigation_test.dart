@@ -7,16 +7,27 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_mobile/app/app_router.dart';
 import 'package:wenyousite_mobile/app/app_theme.dart';
+import 'package:wenyousite_mobile/app/wenyou_app.dart';
 import 'package:wenyousite_mobile/core/application/background_online_reminders.dart';
 import 'package:wenyousite_mobile/core/models/cursor_page.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/storage/token_store.dart';
+import 'package:wenyousite_mobile/features/app_shell/application/startup_controller.dart';
 import 'package:wenyousite_mobile/features/app_shell/presentation/background_notification_navigation.dart';
+import 'package:wenyousite_mobile/features/app_shell/presentation/message_center_page.dart';
+import 'package:wenyousite_mobile/features/home/data/home_repository.dart';
 import 'package:wenyousite_mobile/features/notifications/application/notification_controllers.dart';
 import 'package:wenyousite_mobile/features/notifications/application/notification_filters.dart';
 import 'package:wenyousite_mobile/features/notifications/application/notification_repository_ports.dart';
 import 'package:wenyousite_mobile/features/notifications/domain/notification_models.dart';
+import 'package:wenyousite_mobile/features/social/data/thread_interaction_repository.dart';
+import 'package:wenyousite_mobile/features/social/data/thread_subscription_repository.dart';
+import 'package:wenyousite_mobile/features/threads/data/thread_detail_repository.dart';
+import 'package:wenyousite_mobile/features/threads/presentation/thread_detail_page.dart';
+import 'package:wenyousite_mobile/features/wallet/data/wallet_repository.dart';
 
+import '../../app_shell_test_support.dart';
+import '../threads/thread_detail_page_test_support.dart';
 import '../users/me_page_session_fixtures.dart';
 
 void main() {
@@ -182,13 +193,94 @@ void main() {
     expect(repository.reads, ['n1', 'n1']);
   });
 
+  testWidgets('带接收账号的主题通知须先登录，登录其他账号只进入消息中心', (tester) async {
+    gateway.launch = payload();
+    await mount(tester);
+    expect(find.text('/notifications'), findsOneWidget);
+    expect(find.text('/threads/thread-1'), findsNothing);
+    await login('other');
+    await tester.pumpAndSettle();
+    expect(find.text('/notifications'), findsOneWidget);
+    expect(repository.reads, isEmpty);
+  });
+
+  testWidgets('无目标的系统提醒进入收件箱且只标记该条为已读', (tester) async {
+    await login();
+    await mount(tester);
+    await tap(
+      tester,
+      BackgroundNotificationPayload.notification(
+        null,
+        notificationId: 'n1',
+        recipientId: 'me',
+      ).encode(),
+    );
+    expect(find.text('/notifications'), findsOneWidget);
+    expect(repository.reads, ['n1']);
+    expect(repository.allReads, 0);
+  });
   testWidgets('冷启动未登录先保留意图，正确账号登录后才已读', (tester) async {
     gateway.launch = payload();
     await mount(tester);
+    expect(find.text('/notifications'), findsOneWidget);
     expect(repository.reads, isEmpty);
     await login();
     await tester.pumpAndSettle();
+    expect(find.text('/threads/thread-1'), findsOneWidget);
     expect(repository.reads, ['n1']);
+  });
+
+  testWidgets('实际应用从系统提醒冷启动，游客进入消息中心，收件账号登录后恢复主题', (tester) async {
+    gateway.launch = payload();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          metaRepositoryProvider.overrideWithValue(
+            AppShellTestCompatibleMetaRepository(),
+          ),
+          tokenStoreProvider.overrideWithValue(AppShellTestMemoryTokenStore()),
+          sessionRemoteProvider.overrideWithValue(
+            AppShellTestFakeSessionRemote(),
+          ),
+          homeRepositoryProvider.overrideWithValue(
+            AppShellTestEmptyHomeRepository(),
+          ),
+          walletRepositoryProvider.overrideWithValue(
+            AppShellTestNoopWalletRepository(),
+          ),
+          backgroundNotificationGatewayProvider.overrideWithValue(gateway),
+          notificationRepositoryProvider.overrideWithValue(repository),
+          threadDetailRepositoryProvider.overrideWithValue(
+            ThreadDetailPageTestFakeThreadDetailRepository(),
+          ),
+          threadInteractionRepositoryProvider.overrideWithValue(
+            ThreadDetailPageTestFakeThreadInteractionRepository(),
+          ),
+          threadSubscriptionRepositoryProvider.overrideWithValue(
+            ThreadDetailPageTestFakeThreadSubscriptionRepository(),
+          ),
+        ],
+        child: const WenyouApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(MessageCenterPage), findsOneWidget);
+    expect(find.byType(ThreadDetailPage), findsNothing);
+    expect(repository.reads, isEmpty);
+    final app = ProviderScope.containerOf(
+      tester.element(find.byType(WenyouApp)),
+      listen: false,
+    );
+    await app
+        .read(sessionControllerProvider.notifier)
+        .authenticate(threadDetailPageTestTokensFor('me'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ThreadDetailPage>(find.byType(ThreadDetailPage)).threadId,
+      'thread-1',
+    );
+    expect(repository.reads, ['n1']);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('其他账号卡片不写入；在途切号不刷新新账号状态', (tester) async {

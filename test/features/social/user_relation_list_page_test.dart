@@ -10,7 +10,51 @@ import 'package:wenyousite_mobile/features/social/data/user_relation_repository.
 import 'package:wenyousite_mobile/features/social/domain/user_relation_list_models.dart';
 import 'package:wenyousite_mobile/features/social/presentation/user_relation_list_page.dart';
 
+import 'recording_list.dart';
+
 void main() {
+  testWidgets('长列表按需读取公开关系，滚至末行仍可打开目标用户', (tester) async {
+    tester.view.physicalSize = const Size(360, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final rows = RecordingList(
+      List.generate(
+        50,
+        (i) => UserRelationListItem(
+          userId: 'user-$i',
+          username: '同行者 $i',
+          level: 4,
+          relatedAt: DateTime.utc(2026, 8, 10),
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      _relationApp(
+        repository: _FakeListRepository(items: rows),
+        relationRepository: _FakeRelationRepository(),
+        target: const UserRelationListTarget.public(
+          kind: UserRelationListKind.followers,
+          userId: 'owner-1',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(rows.indices, contains(0));
+    expect(rows.indices, isNot(contains(rows.length - 1)));
+    final last = find.text('同行者 49');
+    await tester.dragUntilVisible(
+      last,
+      find.byType(ListView),
+      const Offset(0, -400),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(find.text('资料=user-49'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('公开关系列表展示用户并进入稳定资料路径', (tester) async {
     final repository = _FakeListRepository();
     await tester.pumpWidget(
@@ -143,8 +187,9 @@ Widget _relationApp({
 }
 
 class _FakeListRepository implements UserRelationListRepository {
-  _FakeListRepository({this.failFirst = false, this.empty = false});
+  _FakeListRepository({this.failFirst = false, this.empty = false, this.items});
 
+  final List<UserRelationListItem>? items;
   final bool failFirst;
   bool empty;
   int calls = 0;
@@ -179,14 +224,15 @@ class _FakeListRepository implements UserRelationListRepository {
       );
     }
     if (empty) return const [];
-    return [
-      UserRelationListItem(
-        userId: 'user-1',
-        username: '温柔旅人',
-        level: 4,
-        relatedAt: DateTime.utc(2026, 8, 10),
-      ),
-    ];
+    return items ??
+        [
+          UserRelationListItem(
+            userId: 'user-1',
+            username: '温柔旅人',
+            level: 4,
+            relatedAt: DateTime.utc(2026, 8, 10),
+          ),
+        ];
   }
 }
 

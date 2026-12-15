@@ -12,6 +12,7 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/social/application/user_relation_list_controller.dart';
 import 'package:wenyousite_mobile/features/social/domain/user_relation_list_models.dart';
 import 'package:wenyousite_mobile/features/social/presentation/own_relation_lists_page.dart';
+import 'package:wenyousite_mobile/features/social/presentation/social_list_rows.dart';
 
 class UserRelationListPage extends ConsumerWidget {
   const UserRelationListPage({required this.target, super.key});
@@ -100,15 +101,16 @@ class _ReadyRelationList extends StatelessWidget {
     );
     return WenyouRefreshIndicator(
       onRefresh: state.isMutating ? () async {} : onRefresh,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
+      child: buildSocialList(
         padding: EdgeInsets.fromLTRB(
           horizontal,
           tokens.space16,
           horizontal,
           tokens.space32,
         ),
-        children: [
+        items: state.items,
+        gap: tokens.space8,
+        leading: [
           if (state.actionFailure != null) ...[
             WenyouConstrainedWidth(
               child: WenyouStatusBanner(
@@ -135,24 +137,20 @@ class _ReadyRelationList extends StatelessWidget {
                   title: _emptyTitle(target.kind),
                 ),
               ),
-            )
-          else
-            for (var index = 0; index < state.items.length; index++) ...[
-              if (index > 0) SizedBox(height: tokens.space8),
-              WenyouConstrainedWidth(
-                child: _RelationUserCard(
-                  item: state.items[index],
-                  showUnblock: target.kind == UserRelationListKind.blocks,
-                  isPending:
-                      state.pendingUnblockUserId == state.items[index].userId,
-                  disableUnblock:
-                      state.isMutating &&
-                      state.pendingUnblockUserId != state.items[index].userId,
-                  onUnblock: () => onUnblock(state.items[index].userId),
-                ),
-              ),
-            ],
+            ),
         ],
+        buildRow: (item) {
+          final pending = state.pendingUnblockUserId == item.userId;
+          return WenyouConstrainedWidth(
+            child: _RelationUserCard(
+              item: item,
+              showUnblock: target.kind == UserRelationListKind.blocks,
+              isPending: pending,
+              disableUnblock: state.isMutating && !pending,
+              onUnblock: () => onUnblock(item.userId),
+            ),
+          );
+        },
       ),
     );
   }

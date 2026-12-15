@@ -13,11 +13,17 @@ part 'admin_system_notification_history_response_dto.g.dart';
 /// AdminSystemNotificationHistoryResponseDto
 ///
 /// Properties:
+/// * [source_] - 仅筛选即时发送时返回
 /// * [data]
 /// * [cursor]
 /// * [hasMore]
 @BuiltValue()
 abstract class AdminSystemNotificationHistoryResponseDto implements Built<AdminSystemNotificationHistoryResponseDto, AdminSystemNotificationHistoryResponseDtoBuilder> {
+  /// 仅筛选即时发送时返回
+  @BuiltValueField(wireName: r'source')
+  AdminSystemNotificationHistoryResponseDtoSource_Enum? get source_;
+  // enum source_Enum {  DIRECT,  };
+
   @BuiltValueField(wireName: r'data')
   BuiltList<AdminSystemNotificationHistoryItemDto> get data;
 
@@ -50,6 +56,13 @@ class _$AdminSystemNotificationHistoryResponseDtoSerializer implements Primitive
     AdminSystemNotificationHistoryResponseDto object, {
     FullType specifiedType = FullType.unspecified,
   }) sync* {
+    if (object.source_ != null) {
+      yield r'source';
+      yield serializers.serialize(
+        object.source_,
+        specifiedType: const FullType(AdminSystemNotificationHistoryResponseDtoSource_Enum),
+      );
+    }
     yield r'data';
     yield serializers.serialize(
       object.data,
@@ -88,6 +101,13 @@ class _$AdminSystemNotificationHistoryResponseDtoSerializer implements Primitive
       final key = serializedList[i] as String;
       final value = serializedList[i + 1];
       switch (key) {
+        case r'source':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(AdminSystemNotificationHistoryResponseDtoSource_Enum),
+          ) as AdminSystemNotificationHistoryResponseDtoSource_Enum;
+          result.source_ = valueDes;
+          break;
         case r'data':
           final valueDes = serializers.deserialize(
             value,
@@ -137,4 +157,21 @@ class _$AdminSystemNotificationHistoryResponseDtoSerializer implements Primitive
     );
     return result.build();
   }
+}
+
+class AdminSystemNotificationHistoryResponseDtoSource_Enum extends EnumClass {
+
+  /// 仅筛选即时发送时返回
+  @BuiltValueEnumConst(wireName: r'DIRECT')
+  static const AdminSystemNotificationHistoryResponseDtoSource_Enum DIRECT = _$adminSystemNotificationHistoryResponseDtoSourceEnum_DIRECT;
+  /// 仅筛选即时发送时返回
+  @BuiltValueEnumConst(wireName: r'unknown_default_open_api', fallback: true)
+  static const AdminSystemNotificationHistoryResponseDtoSource_Enum unknownDefaultOpenApi = _$adminSystemNotificationHistoryResponseDtoSourceEnum_unknownDefaultOpenApi;
+
+  static Serializer<AdminSystemNotificationHistoryResponseDtoSource_Enum> get serializer => _$adminSystemNotificationHistoryResponseDtoSourceEnumSerializer;
+
+  const AdminSystemNotificationHistoryResponseDtoSource_Enum._(String name): super(name);
+
+  static BuiltSet<AdminSystemNotificationHistoryResponseDtoSource_Enum> get values => _$adminSystemNotificationHistoryResponseDtoSourceEnumValues;
+  static AdminSystemNotificationHistoryResponseDtoSource_Enum valueOf(String name) => _$adminSystemNotificationHistoryResponseDtoSourceEnumValueOf(name);
 }

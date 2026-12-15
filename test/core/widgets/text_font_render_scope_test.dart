@@ -24,9 +24,13 @@ class _Runtime extends TextFontRuntime {
   final requested = <String>[];
   final active = <Object>{};
   @override
-  void setDemand(Object owner, Map<String, String> texts) {
+  void setDemand(
+    Object owner,
+    Map<String, String> texts, {
+    bool ahead = false,
+  }) {
     active.add(owner);
-    super.setDemand(owner, texts);
+    super.setDemand(owner, texts, ahead: ahead);
   }
 
   @override
@@ -41,7 +45,7 @@ class _Runtime extends TextFontRuntime {
   }
 
   @override
-  TextStyle style(String id, TextStyle base) =>
+  TextStyle style(String id, TextStyle base, {String? text}) =>
       base.copyWith(fontFamily: 'fixture-font-$id');
 }
 

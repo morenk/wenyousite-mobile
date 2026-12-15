@@ -133,14 +133,15 @@ class MarkdownTextColorBuilder extends MarkdownElementBuilder {
         TextSpan(children: render(element.children!, base, null)),
       );
     }
+    final text = element.textContent;
     return MarkdownFontInline(
-      texts: {font: element.textContent},
+      texts: {font: text},
       baseStyle: base,
       buildText: (context, runtime) => Text.rich(
         TextSpan(
           children: render(
             element.children!,
-            runtime?.style(font, base) ?? base,
+            runtime?.style(font, base, text: text) ?? base,
             null,
           ),
         ),

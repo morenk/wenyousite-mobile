@@ -5,6 +5,7 @@ import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/application/document_saver.dart';
 import 'package:wenyousite_mobile/core/application/failure_mapping.dart';
+import 'package:wenyousite_mobile/core/application/user_facing_failure.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_sheet.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
@@ -31,20 +32,31 @@ class ThreadExportSheet extends ConsumerStatefulWidget {
 }
 
 class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
-  ThreadArchiveFormat _format = ThreadArchiveFormat.both;
-  bool _includeAuthors = true;
-  bool _includeTimestamps = true;
-  bool _includeFloorNumbers = true;
-  bool _includeReplyTargets = true;
-  bool _includeSourceLinks = false;
+  late final bool _supportsHtml;
+  late ThreadArchiveFormat _format;
   bool _includeMedia = true;
   bool _isExporting = false;
   ApiFailure? _failure;
 
   @override
+  void initState() {
+    super.initState();
+    _supportsHtml = ref
+        .read(threadManagementRepositoryProvider)
+        .supportsHtmlExport;
+    _format = _supportsHtml
+        ? ThreadArchiveFormat.html
+        : ThreadArchiveFormat.both;
+  }
+
+  bool get _imageLimit =>
+      _failure?.httpStatus == 413 && _failure?.businessCode == 41301;
+
+  @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
     final supported = ref.watch(documentSaverProvider).isSupported;
+    final offerWithoutMedia = _imageLimit && _includeMedia;
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
@@ -62,7 +74,7 @@ class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
               children: [
                 Expanded(
                   child: Text(
-                    '导出主题档案',
+                    '导出帖子',
                     style: Theme.of(context).textTheme.wenyouOverlayTitle,
                   ),
                 ),
@@ -81,68 +93,14 @@ class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
               spacing: tokens.space8,
               runSpacing: tokens.space8,
               children: [
-                _formatChoice(ThreadArchiveFormat.text, '纯文本'),
+                if (_supportsHtml)
+                  _formatChoice(ThreadArchiveFormat.html, 'HTML'),
+                _formatChoice(ThreadArchiveFormat.text, 'TXT'),
                 _formatChoice(ThreadArchiveFormat.markdown, 'Markdown'),
-                _formatChoice(ThreadArchiveFormat.both, '两种都要'),
+                if (!_supportsHtml)
+                  _formatChoice(ThreadArchiveFormat.both, '两种都要'),
               ],
             ),
-            SizedBox(height: tokens.space16),
-            Text('包含内容', style: Theme.of(context).textTheme.wenyouCompactTitle),
-            SizedBox(height: tokens.space8),
-            Wrap(
-              spacing: tokens.space8,
-              runSpacing: tokens.space8,
-              children: [
-                _option(
-                  key: 'authors',
-                  label: '作者',
-                  value: _includeAuthors,
-                  onChanged: (value) => _includeAuthors = value,
-                ),
-                _option(
-                  key: 'timestamps',
-                  label: '发布时间',
-                  value: _includeTimestamps,
-                  onChanged: (value) => _includeTimestamps = value,
-                ),
-                _option(
-                  key: 'floor-numbers',
-                  label: '楼层号',
-                  value: _includeFloorNumbers,
-                  onChanged: (value) => _includeFloorNumbers = value,
-                ),
-                _option(
-                  key: 'reply-targets',
-                  label: '回复对象',
-                  value: _includeReplyTargets,
-                  onChanged: (value) => _includeReplyTargets = value,
-                ),
-                _option(
-                  key: 'source-links',
-                  label: '来源链接',
-                  value: _includeSourceLinks,
-                  onChanged: (value) => _includeSourceLinks = value,
-                ),
-                _option(
-                  key: 'media',
-                  label: '正文图片',
-                  value: _includeMedia,
-                  onChanged: (value) => _includeMedia = value,
-                ),
-              ],
-            ),
-            if (_includeSourceLinks || _includeMedia) ...[
-              SizedBox(height: tokens.space8),
-              Text(
-                [
-                  if (_includeSourceLinks) '来源链接不包含私密邀请。',
-                  if (_includeMedia) '无法取得的图片会列在档案说明中。',
-                ].join('\n'),
-                style: Theme.of(
-                  context,
-                ).textTheme.wenyouCaption.copyWith(color: tokens.mutedText),
-              ),
-            ],
             if (!supported) ...[
               SizedBox(height: tokens.space12),
               const WenyouStatusBanner(
@@ -155,15 +113,28 @@ class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
               WenyouStatusBanner(
                 key: const Key('thread-export-failure'),
                 tone: WenyouStatusTone.error,
-                message: failure.userMessage,
+                message: switch (failure.httpStatus) {
+                  413 when _imageLimit => '帖子图片超过导出上限。',
+                  413 => '帖子内容超过导出上限。',
+                  429 => '导出请求过于频繁，请稍后重试。',
+                  _
+                      when failure.diagnosticCode ==
+                          unsupportedThreadArchiveFormatCode =>
+                    '暂不支持 HTML，请选择其他格式。',
+                  _ => UserFacingFailure.fromApi(failure).message,
+                },
                 detail: wenyouFailureDetail(failure),
               ),
             ],
             SizedBox(height: tokens.space16),
             WenyouAsyncButton(
               key: const Key('thread-export-submit'),
-              label: '导出并保存',
-              loadingLabel: '正在生成档案',
+              label: offerWithoutMedia
+                  ? '不含图片重试'
+                  : _failure == null
+                  ? '导出并保存'
+                  : '重试',
+              loadingLabel: '正在导出',
               icon: WenyouIconIds.actionDownload,
               isLoading: _isExporting,
               onPressed: supported ? _export : null,
@@ -183,31 +154,22 @@ class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
       onSelected: _isExporting
           ? null
           : (selected) {
-              if (selected) setState(() => _format = value);
+              if (!selected || value == _format) return;
+              setState(() {
+                _format = value;
+                _includeMedia = true;
+                _failure = null;
+              });
             },
-    );
-  }
-
-  Widget _option({
-    required String key,
-    required String label,
-    required bool value,
-    required ValueChanged<bool> onChanged,
-  }) {
-    return FilterChip(
-      key: ValueKey('thread-export-$key'),
-      label: Text(label),
-      selected: value,
-      onSelected: _isExporting
-          ? null
-          : (next) => setState(() => onChanged(next)),
     );
   }
 
   Future<void> _export() async {
     if (_isExporting) return;
+    final includeMedia = _includeMedia && !_imageLimit;
     setState(() {
       _isExporting = true;
+      _includeMedia = includeMedia;
       _failure = null;
     });
     try {
@@ -215,16 +177,9 @@ class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
           .read(threadManagementRepositoryProvider)
           .exportArchive(
             widget.threadId,
-            ThreadArchiveOptions(
-              format: _format,
-              includeAuthors: _includeAuthors,
-              includeTimestamps: _includeTimestamps,
-              includeFloorNumbers: _includeFloorNumbers,
-              includeReplyTargets: _includeReplyTargets,
-              includeSourceLinks: _includeSourceLinks,
-              includeMedia: _includeMedia,
-            ),
+            ThreadArchiveOptions(format: _format, includeMedia: includeMedia),
           );
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       final saved = await ref
           .read(documentSaverProvider)
           .save(
@@ -232,7 +187,12 @@ class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
             fileName: archive.fileName,
             mimeType: 'application/zip',
           );
-      if (saved && mounted) Navigator.pop(context, true);
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (saved) {
+        Navigator.pop(context, true);
+      } else {
+        _includeMedia = true;
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/features/drafts/application/content_drafts_controller.dart';
@@ -5,6 +7,187 @@ import 'package:wenyousite_mobile/features/drafts/data/content_draft_repository.
 import 'package:wenyousite_mobile/features/drafts/domain/content_draft_models.dart';
 
 void main() {
+  for (final occupied in [false, true]) {
+    final label = occupied ? '已有旧稿' : '空位';
+    for (final operation in ['取消选图', '添加后移除', '键入后撤销', '确实修改']) {
+      test('$label · $operation后按开启时的本机正文判断是否自动保存', () async {
+        final repository = _FakeRepository(
+          drafts: [if (occupied) _draft(slot: 1)],
+        );
+        final controller = await _autoSaveController(repository);
+        const original = '本地原文';
+        expect(controller.enableAutoSave(original), isTrue);
+
+        if (operation == '键入后撤销') {
+          controller.updateAutoSaveContent('改了一行');
+          controller.updateAutoSaveContent(original);
+        } else {
+          controller.pauseForLocalAttachments(true);
+          if (operation == '添加后移除') {
+            controller.updateAutoSaveContent(
+              '本地原文![图片](https://local.invalid/wenyou-pending/id)',
+            );
+            controller.updateAutoSaveContent(original);
+          } else if (operation == '确实修改') {
+            controller.updateAutoSaveContent('最终稿');
+          }
+          controller.pauseForLocalAttachments(false);
+        }
+        await _settleAutoSave();
+        final changed = operation == '确实修改';
+        expect(repository.createdContents, [if (changed && !occupied) '最终稿']);
+        expect(repository.updatedContents, [if (changed && occupied) '最终稿']);
+        expect(controller.state.autoSaveEnabled, isTrue);
+        expect(
+          controller.state.autoSaveStatus,
+          changed
+              ? ContentDraftAutoSaveStatus.saved
+              : ContentDraftAutoSaveStatus.waiting,
+        );
+        expect(
+          controller.draftAt(1)?.content,
+          changed
+              ? '最终稿'
+              : occupied
+              ? '旧正文'
+              : null,
+        );
+      });
+    }
+
+    for (final undo in [false, true]) {
+      test(
+        '$label · 自动保存在途，${undo ? '撤销到开启时正文后串行补写' : '改回已发正文不重复保存'}',
+        () async {
+          final gate = Completer<void>();
+          final repository = _FakeRepository(
+            drafts: [if (occupied) _draft(slot: 1)],
+            firstWrite: gate,
+          );
+          final controller = await _autoSaveController(repository);
+          controller.enableAutoSave('本地原文');
+          controller.updateAutoSaveContent('已发正文');
+          await _settleAutoSave();
+          expect(
+            controller.state.autoSaveStatus,
+            ContentDraftAutoSaveStatus.saving,
+          );
+
+          controller.updateAutoSaveContent('短暂修改');
+          controller.updateAutoSaveContent(undo ? '本地原文' : '已发正文');
+          await _settleAutoSave();
+          expect(
+            [...repository.createdContents, ...repository.updatedContents],
+            ['已发正文'],
+          );
+          gate.complete();
+          await _settleAutoSave();
+
+          expect(repository.createSlots, [if (!occupied) 1]);
+          expect(repository.updateVersions, [
+            if (occupied) 3,
+            if (undo) occupied ? 4 : 1,
+          ]);
+          expect(
+            [...repository.createdContents, ...repository.updatedContents],
+            ['已发正文', if (undo) '本地原文'],
+          );
+          expect(controller.draftAt(1)?.content, undo ? '本地原文' : '已发正文');
+          expect(
+            controller.state.autoSaveStatus,
+            ContentDraftAutoSaveStatus.saved,
+          );
+        },
+      );
+    }
+  }
+
+  test('手动覆盖草稿 1 的确认结果成为新基线，撤销原文仍按新版本补写', () async {
+    final repository = _FakeRepository(drafts: [_draft(slot: 1)]);
+    final controller = await _autoSaveController(repository);
+    controller.enableAutoSave('本地原文');
+    controller.updateAutoSaveContent('手动保存');
+    expect(await controller.overwrite(controller.draftAt(1)!, '手动保存'), isTrue);
+    controller.pauseForLocalAttachments(true);
+    controller.pauseForLocalAttachments(false);
+    await _settleAutoSave();
+    expect(repository.updateVersions, [3]);
+    controller.updateAutoSaveContent('本地原文');
+    await _settleAutoSave();
+    expect(repository.updateVersions, [3, 4]);
+    expect(repository.updatedContents, ['手动保存', '本地原文']);
+  });
+
+  test('手动保存至首个空位时接管槽位 1，不重复自动保存', () async {
+    final repository = _FakeRepository(drafts: []);
+    final controller = await _autoSaveController(repository);
+    controller.enableAutoSave('本地原文');
+    controller.updateAutoSaveContent('手动保存');
+    expect(await controller.saveToNextSlot('手动保存'), isTrue);
+    await _settleAutoSave();
+    expect(repository.createdContents, ['手动保存']);
+    expect(repository.updatedContents, isEmpty);
+    expect(controller.state.autoSaveStatus, ContentDraftAutoSaveStatus.saved);
+  });
+
+  test('草稿 1 手动覆盖在途时有新修改，图片处理结束后按新版本保存', () async {
+    final gate = Completer<void>();
+    final repository = _FakeRepository(
+      drafts: [_draft(slot: 1)],
+      firstWrite: gate,
+    );
+    final controller = await _autoSaveController(repository);
+    controller.enableAutoSave('本地原文');
+    final save = controller.overwrite(controller.draftAt(1)!, '手动保存');
+    controller.pauseForLocalAttachments(true);
+    controller.updateAutoSaveContent('稍后修改');
+    gate.complete();
+    expect(await save, isTrue);
+    await _settleAutoSave();
+    expect(repository.updatedContents, ['手动保存']);
+    controller.pauseForLocalAttachments(false);
+    await _settleAutoSave();
+    expect(repository.updateVersions, [3, 4]);
+    expect(repository.updatedContents, ['手动保存', '稍后修改']);
+  });
+
+  test('写入失败后的旧刷新迟到，不覆盖已重试成功的草稿 1', () async {
+    final refresh = Completer<void>();
+    final repository = _FakeRepository(
+      drafts: [],
+      createFailureOnce: true,
+      afterFailure: refresh,
+    );
+    final controller = await _autoSaveController(repository);
+    controller.enableAutoSave('本地原文');
+    controller.updateAutoSaveContent('重试正文');
+    await _settleAutoSave();
+    expect(controller.state.autoSaveStatus, ContentDraftAutoSaveStatus.error);
+
+    expect(await controller.refreshForAutoSave(), isTrue);
+    expect(controller.enableAutoSave('重试正文'), isTrue);
+    await _settleAutoSave();
+    expect(repository.createRequestIds, [_requestId, _requestId]);
+    refresh.complete();
+    await _settleAutoSave();
+    expect(controller.draftAt(1)?.content, '重试正文');
+    expect(controller.state.autoSaveStatus, ContentDraftAutoSaveStatus.saved);
+  });
+
+  test('主动关闭后重开仍从当前内容建立基线', () async {
+    final repository = _FakeRepository(drafts: [_draft(slot: 1)]);
+    final controller = await _autoSaveController(repository);
+    controller.enableAutoSave('本地原文');
+    controller.updateAutoSaveContent('未发正文');
+    controller.disableAutoSave();
+    controller.enableAutoSave('未发正文');
+    controller.updateAutoSaveContent('短暂修改');
+    controller.updateAutoSaveContent('未发正文');
+    await _settleAutoSave();
+    expect(repository.updatedContents, isEmpty);
+    expect(controller.draftAt(1)?.content, '旧正文');
+  });
+
   test('本机占位即使直接传入云草稿控制器也不得发送', () async {
     final repository = _FakeRepository(drafts: []);
     final controller = ContentDraftsController(repository, autoStart: false);
@@ -324,6 +507,20 @@ void main() {
   });
 }
 
+Future<ContentDraftsController> _autoSaveController(
+  _FakeRepository repository,
+) async {
+  final controller = ContentDraftsController(
+    repository,
+    autoStart: false,
+    autoSaveDebounce: Duration.zero,
+    requestIdFactory: () => _requestId,
+  );
+  addTearDown(controller.dispose);
+  await controller.load();
+  return controller;
+}
+
 Future<void> _settleAutoSave() async {
   await Future<void>.delayed(Duration.zero);
   await Future<void>.delayed(Duration.zero);
@@ -357,11 +554,16 @@ class _FakeRepository implements ContentDraftRepository {
     required List<ContentDraft> drafts,
     this.conflictOnce = false,
     this.createFailureOnce = false,
+    this.firstWrite,
+    this.afterFailure,
   }) : _drafts = [...drafts];
 
   final List<ContentDraft> _drafts;
   final bool conflictOnce;
   final bool createFailureOnce;
+  final Completer<void>? firstWrite;
+  final Completer<void>? afterFailure;
+  bool _didDelayRefresh = false;
   final List<int?> createSlots = [];
   final List<String> createdContents = [];
   final List<String> createRequestIds = [];
@@ -381,6 +583,9 @@ class _FakeRepository implements ContentDraftRepository {
     createSlots.add(slot);
     createdContents.add(content);
     createRequestIds.add(clientRequestId);
+    if (createdContents.length == 1 && firstWrite != null) {
+      await firstWrite!.future;
+    }
     if (createFailureOnce && !_didFailCreate) {
       _didFailCreate = true;
       throw const ApiFailure(userMessage: '保存结果暂时无法确认');
@@ -397,7 +602,7 @@ class _FakeRepository implements ContentDraftRepository {
 
   @override
   Future<ContentDraftCollection> fetchCollection() async {
-    return ContentDraftCollection(
+    final snapshot = ContentDraftCollection(
       drafts: [..._drafts],
       usage: ContentDraftSlotUsage(
         usedSlots: _drafts.length,
@@ -405,6 +610,11 @@ class _FakeRepository implements ContentDraftRepository {
         occupiedSlots: _drafts.map((draft) => draft.slot).toSet(),
       ),
     );
+    if (_didFailCreate && !_didDelayRefresh && afterFailure != null) {
+      _didDelayRefresh = true;
+      await afterFailure!.future;
+    }
+    return snapshot;
   }
 
   @override
@@ -438,6 +648,9 @@ class _FakeRepository implements ContentDraftRepository {
   }) async {
     updateVersions.add(version);
     updatedContents.add(content);
+    if (updatedContents.length == 1 && firstWrite != null) {
+      await firstWrite!.future;
+    }
     if (conflictOnce && !_didConflict) {
       _didConflict = true;
       throw const ApiFailure(

@@ -53,7 +53,8 @@ class AppShellTestCompatibleMetaRepository implements MetaRepository {
 
 class AppShellTestEmptyHomeRepository implements HomeRepository {
   @override
-  Future<List<ThreadCategory>> fetchCategories() async => const [];
+  Future<List<ThreadCategory>> fetchCategories({bool refresh = false}) async =>
+      const [];
 
   @override
   Future<CursorPage<ThreadFeedCardModel>> fetchThreads({

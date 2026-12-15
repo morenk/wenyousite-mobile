@@ -12,6 +12,32 @@ import 'package:wenyousite_mobile/features/threads/presentation/thread_detail_se
 import 'thread_detail_page_test_support.dart';
 
 void registerThreadDetailPageReadingFiltersCases() {
+  testWidgets('作者目录刷新只更新筛选，不重建正在阅读的正文与楼层', (tester) async {
+    final repository = ThreadDetailPageTestFakeThreadDetailRepository();
+    final authors = ThreadDetailPageTestMutablePostDiscussionAuthorDirectory();
+    await tester.pumpWidget(
+      threadDetailPageTestDetailApp(repository, authorDirectory: authors),
+    );
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ThreadDetailPage)),
+    );
+    final body = find.byType(ThreadSubthreadBody);
+    final floor = find.byType(ThreadFloorCard).first;
+    final firstBody = tester.widget(body);
+    final firstFloor = tester.widget(floor);
+    final top = tester.getTopLeft(floor);
+    authors.floorAuthors = const [];
+    container.invalidate(postFloorDiscussionAuthorsProvider('subthread-1'));
+    await tester.pumpAndSettle();
+    expect(find.text('暂无可筛选作者'), findsOneWidget);
+    expect(authors.floorCalls, 2);
+    expect(repository.requestedSubthreads, ['subthread-1']);
+    expect(tester.getTopLeft(floor), top);
+    expect(tester.widget(body), same(firstBody));
+    expect(tester.widget(floor), same(firstFloor));
+  });
+
   testWidgets('公开主题详情连续展示正文且短楼中楼保留独立讨论入口', (tester) async {
     DebugDiagnosticBuffer.instance.clear();
     final repository = ThreadDetailPageTestFakeThreadDetailRepository();

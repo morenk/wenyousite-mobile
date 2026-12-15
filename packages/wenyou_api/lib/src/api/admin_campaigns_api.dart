@@ -11,11 +11,12 @@ import 'package:dio/dio.dart';
 import 'package:wenyou_api/src/api_util.dart';
 import 'package:wenyou_api/src/model/api_error_envelope.dart';
 import 'package:wenyou_api/src/model/create_notification_campaign_dto.dart';
-import 'package:wenyou_api/src/model/notification_audience_dto.dart';
 import 'package:wenyou_api/src/model/notification_campaign_cancel200_response.dart';
 import 'package:wenyou_api/src/model/notification_campaign_create201_response.dart';
 import 'package:wenyou_api/src/model/notification_campaign_list200_response.dart';
 import 'package:wenyou_api/src/model/notification_campaign_preview200_response.dart';
+import 'package:wenyou_api/src/model/notification_campaign_preview201_response.dart';
+import 'package:wenyou_api/src/model/preview_notification_campaign_dto.dart';
 
 class AdminCampaignsApi {
 
@@ -363,7 +364,7 @@ class AdminCampaignsApi {
   ///
   ///
   /// Parameters:
-  /// * [notificationAudienceDto]
+  /// * [previewNotificationCampaignDto]
   /// * [xCSRFToken] - 管理后台写操作必填
   /// * [xMarkdownContractVersion] - 声明 6 以读取原始角色提及源和稳定目标投影；省略/低版本安全降级响应副本，不能回写 v6 正文。服务端全局 Markdown 仍为 5
   /// * [xTextColorVersion] - 声明 1 读取文本颜色原始源码；缺失只返回安全去色副本，不能覆盖彩色原文。
@@ -378,7 +379,7 @@ class AdminCampaignsApi {
   /// Returns a [Future] containing a [Response] with a [NotificationCampaignPreview200Response] as data
   /// Throws [DioException] if API call or serialization fails
   Future<Response<NotificationCampaignPreview200Response>> notificationCampaignPreview({
-    required NotificationAudienceDto notificationAudienceDto,
+    required PreviewNotificationCampaignDto previewNotificationCampaignDto,
     String? xCSRFToken,
     int? xMarkdownContractVersion,
     int? xTextColorVersion,
@@ -423,8 +424,8 @@ class AdminCampaignsApi {
     dynamic _bodyData;
 
     try {
-      const _type = FullType(NotificationAudienceDto);
-      _bodyData = _serializers.serialize(notificationAudienceDto, specifiedType: _type);
+      const _type = FullType(PreviewNotificationCampaignDto);
+      _bodyData = _serializers.serialize(previewNotificationCampaignDto, specifiedType: _type);
 
     } catch(error, stackTrace) {
       throw DioException(

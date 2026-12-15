@@ -76,12 +76,30 @@ void main() {
     reply = (_, _) async =>
         TextFontResponse(200, first.envelope(first.page()), etag: '"first"');
     await catalog.refresh();
+    final entries = catalog.entries;
     reply = (path, etag) async {
       expect(etag, '"first"');
       return TextFontResponse(304, Uint8List(0));
     };
     await catalog.refresh(force: true);
+    expect(catalog.entries, same(entries));
     expect(catalog.entries.single.versionId, first.id);
+  });
+  test('样张和最近使用共享只读目录，停用、重新启用和撤回立即失效', () async {
+    reply = (_, _) async => TextFontResponse(200, first.envelope(first.page()));
+    await catalog.refresh();
+    final initial = catalog.entries;
+    expect(catalog.entries, same(initial));
+    expect(() => initial.clear(), throwsUnsupportedError);
+    catalog.acceptVersion(first.dto(revision: 2, enabled: false));
+    expect(catalog.entries, isEmpty);
+    expect(catalog.canSelect(first.id), isFalse);
+    catalog.acceptVersion(first.dto(revision: 3));
+    expect(catalog.entries.single.versionId, first.id);
+    expect(catalog.canSelect(first.id), isTrue);
+    catalog.markWithdrawn(first.id);
+    expect(catalog.entries, isEmpty);
+    expect(catalog.canSelect(first.id), isFalse);
   });
   test('未知点查合并且404仅负缓存30秒，完成回调不能自等待', () async {
     final response = Completer<TextFontResponse>();

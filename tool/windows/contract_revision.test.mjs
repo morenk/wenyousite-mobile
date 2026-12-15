@@ -53,8 +53,10 @@ test('固定部署祖先导出同一 SHA，拒绝远端 dev 以外提交且不�
     const changelog = path.join(backend, 'contracts/CHANGELOG.md');
     fs.writeFileSync(changelog, '# API 合同变更\n\n## 编辑器测试语料更新\n\n' + fs.readFileSync(changelog, 'utf8'));
     fs.copyFileSync(path.join(repository, 'contracts/mobile-client-guide.md'), path.join(backend, 'docs/mobile-client-guide.md'));
+    fs.copyFileSync(path.join(repository, 'contracts/thread-export.md'), path.join(backend, 'docs/thread-export.md'));
     fs.copyFileSync(path.join(repository, 'contracts/mobile-release-operations.md'), path.join(backend, 'docs/mobile-release-operations.md'));
     fs.copyFileSync(path.join(repository, 'contracts/app-download-gateway.md'), path.join(backend, 'docs/app-download-gateway.md'));
+    fs.copyFileSync(path.join(repository, 'contracts/android-direct-download.md'), path.join(backend, 'docs/android-direct-download.md'));
     fs.copyFileSync(path.join(repository, 'contracts/discussion-navigation.md'), path.join(backend, 'docs/discussion-navigation.md'));
     fs.copyFileSync(path.join(repository, 'contracts/media-display.md'), path.join(backend, 'docs/media-display.md'));
     fs.copyFileSync(path.join(repository, 'contracts/audio-upload.md'), path.join(backend, 'docs/audio-upload.md'));
@@ -110,6 +112,8 @@ test('固定部署祖先导出同一 SHA，拒绝远端 dev 以外提交且不�
       );
     }
     for (const name of [
+      'thread-export-v1-fixtures.json',
+      'thread-export.md',
       'rich-text-behavior-v1-fixtures.json',
       'markdown-inline-combinations-v1-fixtures.json',
       'markdown-inline-combinations-v1.schema.json',
@@ -152,6 +156,7 @@ test('固定部署祖先导出同一 SHA，拒绝远端 dev 以外提交且不�
       'discussion-navigation.md',
       'mobile-release-operations.md',
       'app-download-gateway.md',
+      'android-direct-download.md',
       'thread-identity.md',
       'thread-identity.v1.fixtures.json',
       'markdown-v6-role-mentions.md',

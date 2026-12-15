@@ -3,14 +3,36 @@ import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_quill/quill_delta.dart';
 import 'package:wenyousite_mobile/core/editor/quill_document_range.dart';
+import 'package:wenyousite_mobile/core/markdown/markdown_content.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_delta_codec.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_delta_line_metadata.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_link_identity.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_paragraph_boundaries.dart';
+import 'package:wenyousite_mobile/core/navigation/internal_reference.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_clipboard_paste.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_divider_structure.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_document_alignment.dart';
+import 'package:wenyousite_mobile/features/editor/presentation/editor_link_source.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_selection_history.dart';
+
+/// 只包裹用户明确执行的同步命令。普通输入和 IME 继续沿用 Quill 的时间合并。
+extension EditorCommandHistory on QuillController {
+  void runExplicitEdit(void Function() edit) {
+    if (readOnly) return;
+    final history = document.history;
+    history.lastRecorded = 0;
+    try {
+      final controller = this;
+      if (controller is LiteralTextQuillController) {
+        controller.runEditCommand(edit);
+      } else {
+        edit();
+      }
+    } finally {
+      history.lastRecorded = 0;
+    }
+  }
+}
 
 typedef EditorTypingStyleSnapshot = ({
   Document document,
@@ -29,8 +51,10 @@ class LiteralTextQuillController extends QuillController {
     required super.document,
     required super.selection,
     required super.config,
+    this.readComposingRange,
   });
 
+  final TextRange Function()? readComposingRange;
   final _selectionHistory = EditorSelectionHistory();
   bool _hasTypingColor = false;
   String? _typingColor;
@@ -166,9 +190,31 @@ class LiteralTextQuillController extends QuillController {
     }
   }
 
-  /// 纯文本粘贴在提交时取得输入色和字体，验证与插入使用同一份 Delta。
+  // 只把单行文字接到原有外链中。站内引用和带结构的剪贴板保留各自的规则。
+  EditorLinkSource? _plainTextLink(Delta source) {
+    if (!selection.isValid || source.operations.length != 1) return null;
+    final data = source.operations.single.data;
+    if (data is! String || data.contains('\n') || data.contains('\r')) {
+      return null;
+    }
+    final link = findEditorLinkSource(
+      document.toDelta(),
+      selection.start,
+      selection.end - selection.start,
+    );
+    if (link == null) return null;
+    final uri = Uri.tryParse(link.url);
+    return uri != null &&
+            MarkdownContent.isSafeLink(uri) &&
+            parseInternalReference(link.url) == null
+        ? link
+        : null;
+  }
+
+  /// 纯文本粘贴在提交时取得输入色、字体和链接，验证与插入使用同一份 Delta。
   /// 结构化片段不调用这里，行内样式只属于非换行的普通字符。
   Delta stylePlainTextPaste(Delta source) {
+    final link = _plainTextLink(source);
     final color = typingColor;
     final result = Delta();
     for (final operation in source.operations) {
@@ -184,6 +230,12 @@ class LiteralTextQuillController extends QuillController {
             operation.attributes ?? {},
           )..remove('color');
           if (color != null) attributes['color'] = color;
+          if (link != null) {
+            attributes[Attribute.link.key] = link.url;
+            if (link.identity != null) {
+              attributes[markdownLinkIdentityKey] = link.identity;
+            }
+          }
           if (_hasTypingFont) {
             attributes.remove('font');
             if (_typingFont != null) attributes['font'] = _typingFont;
@@ -230,6 +282,28 @@ class LiteralTextQuillController extends QuillController {
   /// 复合命令的正文变化与最终选区一起附着于同一原生历史条目。
   void runEditCommand(void Function() command) =>
       _withTypingStyleState(() => _selectionHistory.record(this, command));
+
+  /// 只拆分用户直接删除整个选区的操作。组词、连续退格和复合命令内部的
+  /// 删除仍归原操作，音频投影也要和触发它的替换留在同一步。
+  void runTextReplacement(
+    int index,
+    int length,
+    Object? data,
+    void Function() replace,
+  ) {
+    if (_editDepth == 0 &&
+        data == '' &&
+        length > 0 &&
+        selection.start == index &&
+        selection.end == index + length) {
+      final composing = readComposingRange?.call() ?? TextRange.empty;
+      if (!composing.isValid || composing.isCollapsed) {
+        runExplicitEdit(replace);
+        return;
+      }
+    }
+    runEditCommand(replace);
+  }
 
   void projectDocumentView(Delta Function(Delta) project) =>
       _withTypingStyleState(() => _selectionHistory.projectView(this, project));
@@ -335,7 +409,7 @@ class LiteralTextQuillController extends QuillController {
       includeTerminalNewline: true,
     );
     if (selectedText == null) return;
-    runEditCommand(() {
+    runTextReplacement(index, len, data, () {
       _replaceLiteralText(
         index,
         len,
@@ -365,10 +439,15 @@ class LiteralTextQuillController extends QuillController {
     if (data is Delta) {
       toggledStyle = toggledStyle.removeAll({Attribute.color, Attribute.font});
     }
-    final preservesLink =
-        toggledStyle.attributes[Attribute.link.key]?.value != null ||
-        document.collectStyle(index, 0).attributes[Attribute.link.key]?.value !=
-            null;
+    final explicitLink = toggledStyle.attributes[Attribute.link.key];
+    final inherited =
+        explicitLink == null &&
+            data is String &&
+            data.isNotEmpty &&
+            !data.contains('\n')
+        ? _implicitLink(before, index, len)
+        : null;
+    final preservesLink = explicitLink?.value != null || inherited != null;
     if (data == ' ' && len == 0 && index > 0) {
       final left = document.collectStyle(index - 1, 1).attributes;
       final right = document.collectStyle(index, 1).attributes;
@@ -515,27 +594,37 @@ class LiteralTextQuillController extends QuillController {
         if (start > formattingOffset) {
           formatting.retain(start - formattingOffset);
         }
+        final insertedUrl = preservesLink
+            ? document
+                  .collectStyle(start, end - sourceOffset)
+                  .attributes[Attribute.link.key]
+                  ?.value
+            : null;
+        final identity = _continuedLinkIdentity(
+          before,
+          index,
+          len,
+          insertedUrl,
+        );
+        // 在两条同址用户链接之间输入时，Quill 会继承相同的 URL。
+        // 缺少唯一来源时仅保留新文字，不能新建站内链接。
+        final ambiguousUserLink =
+            insertedUrl is String &&
+            insertedUrl.startsWith('/users/') &&
+            !isSourceUserLink(insertedUrl, identity);
         formatting.retain(end - sourceOffset, {
           ...?multilineStyle.toJson(),
+          // 从链接首字开始替换时，Quill 只看到左侧普通正文。
+          if (inherited != null) Attribute.link.key: inherited.url,
           MarkdownDeltaCodec.literalTextAttribute: true,
           Attribute.color.key: inputColor,
           if (hasInputFont) Attribute.font.key: inputFont,
           // Quill 续写只继承公开 link 属性；仅明确位于同一原链接的
           // String 输入补回来源，外来 Delta 与相邻独立链接不能猜测合并。
-          markdownLinkIdentityKey: preservesLink
-              ? _continuedLinkIdentity(
-                  before,
-                  index,
-                  len,
-                  document
-                      .collectStyle(start, end - sourceOffset)
-                      .attributes[Attribute.link.key]
-                      ?.value,
-                )
-              : null,
+          markdownLinkIdentityKey: ambiguousUserLink ? null : identity,
           // Literal typing must not acquire Quill's automatically detected
           // links. Existing links and explicitly enabled input marks survive.
-          if (!preservesLink) Attribute.link.key: null,
+          if (!preservesLink || ambiguousUserLink) Attribute.link.key: null,
         });
         formattingOffset = start + end - sourceOffset;
       }
@@ -551,70 +640,38 @@ class LiteralTextQuillController extends QuillController {
     });
   }
 
-  static Object? _continuedLinkIdentity(
+  EditorLinkSource? _implicitLink(Delta before, int index, int length) {
+    if (length == 0) {
+      // 输入法可能只送出拼音新增的一段。链接末尾只有正在组词的前缀
+      // 完整属于同一来源时才能续写，选词后的普通输入仍留在链接外。
+      final range = readComposingRange?.call();
+      if (range != null &&
+          range.isValid &&
+          range.start < index &&
+          index < range.end) {
+        return findEditorLinkSource(before, range.start, index - range.start);
+      }
+      final style = document.collectStyle(index, 0);
+      if (style.attributes[Attribute.link.key]?.value == null) return null;
+    }
+    return findEditorLinkSource(before, index, length);
+  }
+
+  Object? _continuedLinkIdentity(
     Delta before,
     int index,
     int length,
     Object? insertedUrl,
   ) {
-    if (insertedUrl is! String) return null;
-    (String, Object?)? sourceAt(int position) {
-      var offset = 0;
-      for (final operation in before.operations) {
-        final end = offset + operation.length!;
-        if (position >= offset && position < end) {
-          final text = operation.data;
-          final url = operation.attributes?[Attribute.link.key];
-          if (text is! String ||
-              text[position - offset] == '\n' ||
-              url is! String) {
-            return null;
-          }
-          return (url, operation.attributes?[markdownLinkIdentityKey]);
-        }
-        offset = end;
-      }
-      return null;
+    if (insertedUrl is! String) {
+      return _implicitLink(before, index, length)?.identity;
     }
-
-    if (length == 0) {
-      final left = sourceAt(index - 1);
-      final right = sourceAt(index);
-      final matching = [
-        if (left?.$1 == insertedUrl) left!,
-        if (right?.$1 == insertedUrl) right!,
-      ];
-      if (matching.isEmpty || matching.any((item) => item != matching.first)) {
-        return null;
-      }
-      return matching.first.$2;
-    }
-    // 替换只继承完全落在同一原链接内的选区；跨链接或混合正文时保留
-    // 新输入自己的边界，不能借一个端点覆盖另一段来源。
-    final source = sourceAt(index);
-    if (source?.$1 != insertedUrl || source?.$2 == null) return null;
-    var offset = 0;
-    for (final operation in before.operations) {
-      final end = offset + operation.length!;
-      if (end > index && offset < index + length) {
-        final start = index > offset ? index : offset;
-        final stop = index + length < end ? index + length : end;
-        if ((
-                  operation.attributes?[Attribute.link.key],
-                  operation.attributes?[markdownLinkIdentityKey],
-                ) !=
-                source ||
-            operation.data is! String ||
-            (operation.data as String)
-                .substring(start - offset, stop - offset)
-                .contains('\n')) {
-          return null;
-        }
-      }
-      offset = end;
-      if (offset >= index + length) break;
-    }
-    return source!.$2;
+    return findEditorLinkSource(
+      before,
+      index,
+      length,
+      requestedUrl: insertedUrl,
+    )?.identity;
   }
 
   static bool _containsEmbed(Object? data) => switch (data) {

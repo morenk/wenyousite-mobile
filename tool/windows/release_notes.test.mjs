@@ -25,13 +25,20 @@ test('只接受精确身份和整数确认revision，不回显远程内容', () 
     !error.message.includes('private-remote-output'));
 });
 
-function fixture({ mode = '', first = result, second = result, sshFailure = false, promoteFailure = false, legacyServer = false, upload = artifact, stubBuild = true, skipChecks = true } = {}) {
+function fixture({ mode = '', first = result, second = result, sshFailure = false, promoteFailure = false,
+  legacyServer = false, upload = artifact, stubBuild = true, skipChecks = true, downloadMode, directContract = false } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wenyou-release-notes-'));
   const tool = path.join(root, 'tool');
   const bin = path.join(root, 'bin');
   const log = path.join(root, 'calls.log');
   fs.mkdirSync(tool);
   fs.mkdirSync(bin);
+  fs.mkdirSync(path.join(root, 'contracts'));
+  fs.writeFileSync(path.join(root, 'contracts/openapi.json'), JSON.stringify({
+    paths: directContract ? {
+      '/api/v1/mobile-releases/android/download': { get: { operationId: 'mobileReleasesAndroidDownload' } },
+    } : {},
+  }));
   fs.writeFileSync(path.join(root, 'pubspec.yaml'), 'name: fixture\nversion: 0.9.0+100\n');
   fs.writeFileSync(path.join(root, 'first.json'), JSON.stringify(first));
   fs.writeFileSync(path.join(root, 'second.json'), JSON.stringify(second));
@@ -62,7 +69,7 @@ function fixture({ mode = '', first = result, second = result, sshFailure = fals
       echo credential-leak >> "$FIXTURE_LOG"; exit 71;
     fi
     echo "ssh $*" >> "$FIXTURE_LOG"
-    if [[ "$*" != *'--gateway '* ]]; then echo missing-gateway >> "$FIXTURE_LOG"; exit 72; fi
+    if [[ "$*" ${downloadMode === 'direct' ? '==' : '!='} *'--gateway '* ]]; then echo wrong-mode >> "$FIXTURE_LOG"; exit 72; fi
     ${legacyServer ? 'exit 2' : ''}
     if [[ "$*" == *--preflight* ]]; then
       ${sshFailure ? 'exit 37' : ''}
@@ -81,6 +88,7 @@ function fixture({ mode = '', first = result, second = result, sshFailure = fals
     const run = spawnSync(bashPath, args, {
       cwd: root, encoding: 'utf8', timeout: 30000,
       env: { ...process.env, FIXTURE_ROOT: root.replaceAll('\\', '/'), FIXTURE_LOG: log.replaceAll('\\', '/'), WENYOU_RELEASE_SSH_TARGET: 'fixture.invalid', ANDROID_SDK_ROOT: root,
+        WENYOU_RELEASE_ANDROID_DOWNLOAD_MODE: downloadMode,
         WENYOU_RELEASE_S3_ACCESS_KEY_ID: 'fixture-key', WENYOU_RELEASE_S3_SECRET_ACCESS_KEY: 'fixture-secret' },
     });
     if (run.error) throw run.error;
@@ -127,6 +135,35 @@ test('晋级前复核revision，变化停止，成功携带同一revision', { sk
   assert.match(success.calls, /--gateway --version 0\.9\.0 --build 100 --url https:\/\/wenyou-apk\.cn-nb1\.rains3\.com\/mobile\/android\/wenyou-0\.9\.0-100\.apk --size 12 --sha256 a{64} --notes-revision 3/);
   assert.doesNotMatch(success.calls, /--url https:\/\/wenyou\.site/);
   assert.match(success.stdout, /网关晋级成功: https:\/\/wenyou\.site\/api\/v1\/app-downloads\/android\/100\/file/);
+});
+
+test('直连需要明确选择和已同步契约，错误配置在预检、构建和上传前停止', { skip: process.platform !== 'win32' }, () => {
+  for (const downloadMode of ['direct', 'invalid']) {
+    const rejected = fixture({ downloadMode });
+    assert.notEqual(rejected.status, 0);
+    assert.equal(rejected.calls, '');
+    assert.match(rejected.stderr, /停止发布|下载模式/);
+  }
+  const defaults = fixture({ directContract: true });
+  assert.equal(defaults.status, 0, defaults.stderr);
+  assert.equal((defaults.calls.match(/--gateway/g) ?? []).length, 3);
+});
+
+test('显式直连保留两次说明复核、源对象身份与失败停止', { skip: process.platform !== 'win32' }, () => {
+  const upload = { ...artifact, publicUrl: artifact.legacyUpdateUrl };
+  const direct = { downloadMode: 'direct', directContract: true, upload };
+  const success = fixture(direct);
+  assert.equal(success.status, 0, success.stderr);
+  assert.equal((success.calls.match(/--preflight/g) ?? []).length, 2);
+  assert.doesNotMatch(success.calls, /--gateway|--recover|credential-leak/);
+  assert.ok(success.calls.includes(`--version 0.9.0 --build 100 --url ${upload.publicUrl} --size 12 --sha256 ${upload.sha256} --notes-revision 3`));
+  assert.ok(success.stdout.includes(`存储桶直连晋级成功: ${upload.publicUrl}`));
+  for (const change of [{ upload: artifact }, { second: { ...result, confirmedRevision: 4 } }, { sshFailure: true }]) {
+    const failed = fixture({ ...direct, ...change });
+    assert.notEqual(failed.status, 0);
+    assert.doesNotMatch(failed.calls, /--gateway|--notes-revision|--recover/);
+    assert.doesNotMatch(failed.stdout, /晋级成功/);
+  }
 });
 
 test('晋级失败保留非零结果且不自动执行恢复', { skip: process.platform !== 'win32' }, () => {

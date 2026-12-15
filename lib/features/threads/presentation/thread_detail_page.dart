@@ -7,7 +7,6 @@ import 'package:wenyousite_mobile/core/application/failure_mapping.dart';
 import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
 import 'package:wenyousite_mobile/core/diagnostics/debug_diagnostic_console.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
-import 'package:wenyousite_mobile/core/widgets/discussion_author_filter_restore.dart';
 import 'package:wenyousite_mobile/core/widgets/discussion_navigation.dart';
 import 'package:wenyousite_mobile/core/widgets/discussion_navigation_feedback.dart';
 import 'package:wenyousite_mobile/core/widgets/discussion_position_button.dart';
@@ -22,7 +21,6 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/posts/application/post_controllers.dart';
 import 'package:wenyousite_mobile/features/posts/application/post_discussion_author_directory_ports.dart';
 import 'package:wenyousite_mobile/features/posts/application/post_render_diagnostics.dart';
-import 'package:wenyousite_mobile/features/posts/domain/post_discussion_author.dart';
 import 'package:wenyousite_mobile/features/posts/domain/post_models.dart';
 import 'package:wenyousite_mobile/features/posts/presentation/post_composer_sheet.dart';
 import 'package:wenyousite_mobile/features/reports/domain/report_models.dart';
@@ -170,10 +168,6 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
     _entryTargetCoordinator.cancelForUserSelection();
   }
 
-  final _authorFilterRestore =
-      DiscussionAuthorFilterRestoreCoordinator<PostDiscussionAuthor>(
-        authorIdOf: (author) => author.userId,
-      );
   final _renderDiagnostics = ThreadDetailRenderDiagnosticCoordinator();
   final _renderGeometry = ThreadDetailRenderGeometryProbe();
   var _didInvalidateInitialTarget = false;
@@ -316,23 +310,6 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
     final selectedSubthread = state.phase == ThreadDetailPhase.ready
         ? state.selectedSubthread
         : null;
-    final authorsProvider = selectedSubthread == null
-        ? null
-        : postFloorDiscussionAuthorsProvider(selectedSubthread.id);
-    final discussionAuthors = selectedSubthread == null
-        ? const AsyncValue<List<PostDiscussionAuthor>>.data([])
-        : ref.watch(authorsProvider!);
-    _authorFilterRestore.scheduleIfMissing(
-      scopeId: selectedSubthread?.id,
-      selectedAuthorId: state.floorAuthorId,
-      authors: discussionAuthors,
-      readCurrent: () => (
-        selectedAuthorId: ref.read(provider).floorAuthorId,
-        authors: ref.read(authorsProvider!),
-      ),
-      clearAuthor: () => ref.read(provider.notifier).setFloorAuthor(null),
-      isMounted: () => mounted,
-    );
     final target = targetPostId == null
         ? null
         : _numberTarget != null
@@ -412,7 +389,6 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
                 onDiscussion: _openDiscussion,
                 onRequireLogin: _requireLogin,
                 actions: actions,
-                discussionAuthors: discussionAuthors,
                 authenticated: session.isAuthenticated,
                 viewerId: viewerId,
               ),

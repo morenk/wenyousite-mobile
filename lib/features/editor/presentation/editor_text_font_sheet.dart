@@ -58,10 +58,7 @@ class _EditorTextFontSheetState extends State<EditorTextFontSheet> {
         _recent = _recent
             .where(
               (id) => widget.service.dynamicEnabled
-                  ? widget.service.dynamicRuntime?.catalog.entries.any(
-                          (entry) => entry.versionId == id,
-                        ) ==
-                        true
+                  ? widget.service.dynamicRuntime?.catalog.isListed(id) == true
                   : runtime.manifest?.fonts[id]?.ready == true &&
                         MarkdownTextFont.ids.contains(id),
             )

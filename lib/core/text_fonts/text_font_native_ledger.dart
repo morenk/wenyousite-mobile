@@ -1,3 +1,5 @@
+import 'package:wenyousite_mobile/core/text_fonts/text_font_read_ahead_policy.dart';
+
 /// 原生注册的进程级追加账本。目录发布、页面销毁和缓存淘汰不改变它。
 /// 记录的是交给引擎的输入上界，不代表原生内存或 RSS，失败也不退额。
 class TextFontNativeLedger {
@@ -11,12 +13,30 @@ class TextFontNativeLedger {
   final _loaded = <({String hash, String family})>{};
   final _familyHashes = <String, String>{};
   final _hashLengths = <String, int>{};
+  final _unread = <({String hash, String family}), int>{};
 
   int get maximumInputBytes => _maximumInputBytes;
   int get maximumKeys => _maximumKeys;
   int get chargedInputBytes => _chargedInputBytes;
   int get attemptedCount => _attempts.length;
   int get loadedCount => _loaded.length;
+
+  /// Flutter 注册不可撤销。尚未用于阅读的预备字形最多占八分之一，
+  /// 引擎累计占用达到四分之三后只允许当前正文继续注册。
+  bool canPrepare(int bytes) =>
+      _chargedInputBytes + bytes <=
+          TextFontReadAheadPolicy.softLimit(_maximumInputBytes) &&
+      _attempts.length + 1 <= TextFontReadAheadPolicy.softLimit(_maximumKeys) &&
+      _unread.length + 1 <= TextFontReadAheadPolicy.unreadLimit(_maximumKeys) &&
+      _unread.length < TextFontReadAheadPolicy.maximumUnreadKeys &&
+      _unread.values.fold(bytes, (total, value) => total + value) <=
+          TextFontReadAheadPolicy.unreadLimit(_maximumInputBytes);
+
+  // 到达正文只解除“未读”标记，底层尝试、字节和失败隔离都永久保留。
+  void markRead({required String hash, required String family}) {
+    final key = (hash: hash, family: family);
+    if (_loaded.contains(key)) _unread.remove(key);
+  }
 
   /// 已校验策略只能收紧，恢复默认或回滚目录不能重新放宽进程额度。
   /// 新上限低于已用量时保留历史占用，停止新的注册尝试。
@@ -43,11 +63,14 @@ class TextFontNativeLedger {
     required String hash,
     required String family,
     required int inputBytes,
+    bool ahead = false,
   }) {
+    if (ahead && !canPrepare(inputBytes)) return false;
     if (!canAttempt(hash: hash, family: family, inputBytes: inputBytes)) {
       return false;
     }
     _record(hash, family, inputBytes);
+    if (ahead) _unread[(hash: hash, family: family)] = inputBytes;
     return true;
   }
 

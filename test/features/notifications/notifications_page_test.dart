@@ -314,6 +314,11 @@ void main() {
       router.routeInformationProvider.value.uri.toString(),
       '/notifications?section=directMessages',
     );
+    repository.unreadCount = 1;
+    await container
+        .read(notificationUnreadControllerProvider.notifier)
+        .refresh();
+    await tester.pumpAndSettle();
     expect(repository.filters, [NotificationFilters.all]);
   });
 

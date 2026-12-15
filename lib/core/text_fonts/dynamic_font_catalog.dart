@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:wenyou_api/wenyou_api.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_text_font.dart';
 import 'package:wenyousite_mobile/core/text_fonts/dynamic_font_manifest.dart';
@@ -12,7 +13,7 @@ typedef DynamicFontMetadataRead =
 
 /// 原子发布目录与可撤回的版本状态；字体字节不存放在这里。
 /// 容量有界，负缓存可淘汰；撤回墓碑满时保守拒绝动态呈现而不复活旧值。
-class DynamicFontCatalog {
+class DynamicFontCatalog extends ChangeNotifier {
   DynamicFontCatalog({
     required this.read,
     required this.elapsed,
@@ -42,7 +43,12 @@ class DynamicFontCatalog {
   Future<void>? _restoring;
   Future<void> _saving = Future.value();
 
-  List<FontCatalogEntryDto> get entries => List.unmodifiable(
+  List<FontCatalogEntryDto>? _listed;
+  Set<String>? _listedIds;
+
+  // 同一目录内的可见行、最近使用和样张校验共享筛选结果。描述符变化
+  // 也会影响可选状态，不能仅按目录 revision 判断失效。
+  List<FontCatalogEntryDto> get entries => _listed ??= List.unmodifiable(
     _entries.where(
       (entry) =>
           !_denyAll &&
@@ -50,6 +56,18 @@ class DynamicFontCatalog {
           (_versions[entry.versionId]?.selectable ?? true),
     ),
   );
+  bool isListed(String id) => (_listedIds ??= {
+    for (final entry in entries) entry.versionId,
+  }).contains(id);
+
+  void _invalidate({bool notify = true}) {
+    _listed = null;
+    _listedIds = null;
+    if (!notify) return;
+    changed();
+    notifyListeners();
+  }
+
   int get revision => _revision;
   bool get hasWithdrawals => _denyAll || _withdrawn.isNotEmpty;
   bool withdrawn(String id) => _denyAll || _withdrawn.contains(id);
@@ -61,9 +79,10 @@ class DynamicFontCatalog {
       withdrawn(id) ? null : _versions[id];
   bool canPaste(String id) => descriptor(id)?.pasteAllowed == true;
   bool canRender(String id) => descriptor(id)?.renderAllowed == true;
+  bool needsRevalidation(String id) =>
+      descriptor(id) != null && elapsed() >= (_versionDue[id] ?? Duration.zero);
   bool canSelect(String id) =>
-      entries.any((e) => e.versionId == id) &&
-      descriptor(id)?.selectable == true;
+      isListed(id) && descriptor(id)?.selectable == true;
 
   Future<void> restore() => _restoring ??= _restore();
   Future<void> _restore() async {
@@ -82,6 +101,7 @@ class DynamicFontCatalog {
       }
       _withdrawn.addAll(tombstones.cast<String>());
       _denyAll = value['denyAll'] == true;
+      _invalidate(notify: false);
       final rows = value['entries'] as List;
       final versions = value['descriptors'] as List;
       if (rows.length > maximumEntries ||
@@ -97,7 +117,7 @@ class DynamicFontCatalog {
       }
       _entries = parsed;
       _revision = value['revision'] as int;
-      changed();
+      _invalidate();
     } on Object {
       // 缓存故障不创建可信来源，网络重验证仍会继续。
     }
@@ -175,7 +195,7 @@ class DynamicFontCatalog {
         _revision = revision;
         _etag = firstEtag;
         _due = elapsed() + const Duration(minutes: 5);
-        changed();
+        _invalidate();
         await _save();
       }
       return;
@@ -260,7 +280,7 @@ class DynamicFontCatalog {
       _versionDue.remove(first);
       _versionEtags.remove(first);
     }
-    if (notify) changed();
+    _invalidate(notify: notify);
   }
 
   void markWithdrawn(String id, {bool notify = true}) {
@@ -273,7 +293,7 @@ class DynamicFontCatalog {
     _versions.remove(id);
     _versionDue.remove(id);
     _versionEtags.remove(id);
-    if (notify) changed();
+    _invalidate(notify: notify);
   }
 
   Future<void> persist() => _save();

@@ -20,6 +20,7 @@ class WenyouCompactActionContent extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         SizedBox(height: 20, child: Center(child: icon)),
+        SizedBox(height: context.wenyouTokens.space4 / 2),
         Padding(
           padding: EdgeInsets.symmetric(
             horizontal: context.wenyouTokens.space4,

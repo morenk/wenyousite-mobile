@@ -129,6 +129,9 @@ Future<void> _settle() async {
 }
 
 class _FakeRepository implements ThreadManagementRepository {
+  @override
+  bool get supportsHtmlExport => false;
+
   _FakeRepository({
     required this.initial,
     ThreadManagementBootstrap? latest,

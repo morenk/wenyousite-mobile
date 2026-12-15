@@ -79,6 +79,7 @@ import 'package:wenyou_api/src/model/admin_moderation_restore_content200_respons
 import 'package:wenyou_api/src/model/admin_moderation_revoke_sanction200_response.dart';
 import 'package:wenyou_api/src/model/admin_moderation_sanction_user201_response.dart';
 import 'package:wenyou_api/src/model/admin_moderation_update_role200_response.dart';
+import 'package:wenyou_api/src/model/admin_notification_thread_response_dto.dart';
 import 'package:wenyou_api/src/model/admin_notification_user_response_dto.dart';
 import 'package:wenyou_api/src/model/admin_preview_recipients201_response.dart';
 import 'package:wenyou_api/src/model/admin_recipient_count_response_dto.dart';
@@ -297,6 +298,7 @@ import 'package:wenyou_api/src/model/joined_thread_reference_response_dto.dart';
 import 'package:wenyou_api/src/model/latest_thread_post_response_dto.dart';
 import 'package:wenyou_api/src/model/login_dto.dart';
 import 'package:wenyou_api/src/model/logout_dto.dart';
+import 'package:wenyou_api/src/model/maintenance_notice_response_dto.dart';
 import 'package:wenyou_api/src/model/mark_direct_conversation_read_dto.dart';
 import 'package:wenyou_api/src/model/markdown_media_display_response_dto.dart';
 import 'package:wenyou_api/src/model/media_confirm_upload200_response.dart';
@@ -369,6 +371,7 @@ import 'package:wenyou_api/src/model/notification_campaign_cancel200_response.da
 import 'package:wenyou_api/src/model/notification_campaign_create201_response.dart';
 import 'package:wenyou_api/src/model/notification_campaign_list200_response.dart';
 import 'package:wenyou_api/src/model/notification_campaign_preview200_response.dart';
+import 'package:wenyou_api/src/model/notification_campaign_preview201_response.dart';
 import 'package:wenyou_api/src/model/notification_campaign_response_dto.dart';
 import 'package:wenyou_api/src/model/notification_from_user_response_dto.dart';
 import 'package:wenyou_api/src/model/notification_liker_response_dto.dart';
@@ -408,6 +411,7 @@ import 'package:wenyou_api/src/model/posts_remove200_response.dart';
 import 'package:wenyou_api/src/model/posts_unpin200_response.dart';
 import 'package:wenyou_api/src/model/posts_update200_response.dart';
 import 'package:wenyou_api/src/model/posts_upsert_body200_response.dart';
+import 'package:wenyou_api/src/model/preview_notification_campaign_dto.dart';
 import 'package:wenyou_api/src/model/private_user_response_dto.dart';
 import 'package:wenyou_api/src/model/process_font_submission_dto.dart';
 import 'package:wenyou_api/src/model/profile_cover_response_dto.dart';
@@ -693,6 +697,7 @@ part 'serializers.g.dart';
   AdminModerationRevokeSanction200Response,
   AdminModerationSanctionUser201Response,
   AdminModerationUpdateRole200Response,
+  AdminNotificationThreadResponseDto,
   AdminNotificationUserResponseDto,
   AdminPreviewRecipients201Response,
   AdminRecipientCountResponseDto,
@@ -911,6 +916,7 @@ part 'serializers.g.dart';
   LatestThreadPostResponseDto,
   LoginDto,
   LogoutDto,
+  MaintenanceNoticeResponseDto,
   MarkDirectConversationReadDto,
   MarkdownMediaDisplayResponseDto,
   MediaConfirmUpload200Response,
@@ -983,6 +989,7 @@ part 'serializers.g.dart';
   NotificationCampaignCreate201Response,
   NotificationCampaignList200Response,
   NotificationCampaignPreview200Response,
+  NotificationCampaignPreview201Response,
   NotificationCampaignResponseDto,
   NotificationFromUserResponseDto,
   NotificationLikerResponseDto,
@@ -1022,6 +1029,7 @@ part 'serializers.g.dart';
   PostsUnpin200Response,
   PostsUpdate200Response,
   PostsUpsertBody200Response,
+  PreviewNotificationCampaignDto,
   PrivateUserResponseDto,
   ProcessFontSubmissionDto,
   ProfileCoverResponseDto,

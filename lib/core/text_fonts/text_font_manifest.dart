@@ -152,7 +152,9 @@ class TextFontFamily {
     required this.ready,
     required this.notices,
     required this.shards,
-  });
+  }) {
+    _index = _buildIndex();
+  }
   factory TextFontFamily(Map<String, dynamic> json) {
     final language = TextFontLanguage.parse(json['designLanguage']);
     final original = json['deliveryMode'] == 'original';
@@ -178,7 +180,7 @@ class TextFontFamily {
         (notices.isEmpty || shards.isEmpty || original && shards.length != 1)) {
       throw const FormatException('字体缺少声明或分片');
     }
-    return TextFontFamily._(
+    return TextFontFamily.dynamic(
       id: json['id'] as String,
       name: json['name'] as String,
       language: language,
@@ -187,20 +189,71 @@ class TextFontFamily {
       shards: shards,
     );
   }
-  TextFontFamily._({
-    required this.id,
-    required this.name,
-    required this.language,
-    required this.ready,
-    required this.notices,
-    required this.shards,
-  });
   final String id;
   final String name;
   final TextFontLanguage? language;
   final bool ready;
   final List<TextFontAsset> notices;
   final List<TextFontShard> shards;
+
+  // 每个不可变清单只排序一次。按起点、终点、分片序号紧凑保存，
+  // 避免按最大码点展开，也不在字体对象中保留读者或作者的正文。
+  late final Uint32List? _index;
+
+  Uint32List? _buildIndex() {
+    final ranges = [
+      for (var i = 0; i < shards.length; i++)
+        for (final range in shards[i].ranges) (range.$1, range.$2, i),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    final index = Uint32List(ranges.length * 3);
+    var offset = 0;
+    for (final (start, end, shard) in ranges) {
+      if (offset > 0 && start <= index[offset - 2]) return null;
+      index[offset++] = start;
+      index[offset++] = end;
+      index[offset++] = shard;
+    }
+    return index;
+  }
+
+  /// v2 校验覆盖并集时直接使用查找索引，仍严格拒绝分片间重叠。
+  Iterable<(int, int)> get disjointRanges sync* {
+    final index = _index;
+    if (index == null) throw const FormatException('分片覆盖重叠');
+    for (var i = 0; i < index.length; i += 3) {
+      yield (index[i], index[i + 1]);
+    }
+  }
+
+  List<TextFontShard> shardsFor(String text) {
+    if (!ready || text.isEmpty || shards.isEmpty) return const [];
+    final index = _index;
+    if (index == null) {
+      // 旧 v1 解析允许区间重叠，保留所有命中的家族及原有顺序。
+      final runes = text.runes.toSet();
+      return shards.where((shard) => runes.any(shard.contains)).toList();
+    }
+    final matched = <int>{};
+    for (final rune in text.runes) {
+      var lo = 0, hi = index.length ~/ 3;
+      while (lo < hi) {
+        final mid = (lo + hi) >> 1;
+        final offset = mid * 3;
+        if (rune < index[offset]) {
+          hi = mid;
+        } else if (rune > index[offset + 1]) {
+          lo = mid + 1;
+        } else {
+          matched.add(index[offset + 2]);
+          break;
+        }
+      }
+      if (matched.length == shards.length) break;
+    }
+    // 仍按清单优先级注册，不能让正文字符出现顺序改变回退链。
+    final ordered = matched.toList()..sort();
+    return [for (final i in ordered) shards[i]];
+  }
 }
 
 class TextFontManifest {

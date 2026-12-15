@@ -30,8 +30,17 @@ void main() {
       find.byKey(const Key('search-query-input')),
     );
     final tabsRect = tester.getRect(find.byKey(const Key('search-tabs')));
-    await tester.drag(find.byType(ListView), const Offset(0, -650));
+    final last = find.byKey(const Key('home-thread-card-thread-20'));
+    expect(find.text('星海旅团').evaluate().length, lessThan(20));
+    expect(last, findsNothing);
+    await tester.dragUntilVisible(
+      last,
+      find.byType(ListView),
+      const Offset(0, -450),
+    );
     await tester.pumpAndSettle();
+    expect(last.hitTestable(), findsOneWidget);
+    expect(find.byKey(const Key('home-thread-card-thread-1')), findsNothing);
     expect(
       tester.getRect(find.byKey(const Key('search-query-input'))),
       queryRect,
@@ -45,8 +54,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('温柔测试员'), findsOneWidget);
     expect(repository.userCalls, 1);
+    await tester.tap(find.byKey(const Key('search-tab-threads')));
+    await tester.pumpAndSettle();
+    expect(last.hitTestable(), findsOneWidget);
+    expect(repository.threadCalls, 1);
     expect(tester.takeException(), isNull);
   });
+
+  for (final (tab, key) in [
+    ('moments', 'moment-open-moment'),
+    ('posts', 'search-post-post'),
+  ]) {
+    testWidgets('$tab 只在手动加载更多后追加下一页', (tester) async {
+      final repository = _FakeSearchRepository(paginated: true);
+      await tester.pumpWidget(_searchApp(repository));
+      await tester.tap(find.byKey(Key('search-tab-$tab')));
+      await tester.enterText(find.byKey(const Key('search-query-input')), '星海');
+      await tester.tap(find.byKey(const Key('search-submit')));
+      await tester.pumpAndSettle();
+      final more = find.byKey(Key('search-$tab-load-more'));
+      expect(find.byKey(Key('$key-1')), findsOneWidget);
+      expect(find.byKey(Key('$key-20')), findsNothing);
+      await tester.dragUntilVisible(
+        more,
+        find.byType(ListView),
+        const Offset(0, -400),
+      );
+      await tester.pumpAndSettle();
+      expect(repository.momentCalls + repository.postCalls, 1);
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      final next = find.byKey(Key('$key-21'));
+      await tester.dragUntilVisible(
+        next,
+        find.byType(ListView),
+        const Offset(0, -400),
+      );
+      await tester.pumpAndSettle();
+      expect(next.hitTestable(), findsOneWidget);
+      expect(more, findsNothing);
+      expect(repository.momentCalls + repository.postCalls, 2);
+    });
+  }
 
   testWidgets('搜索页按动态、主题帖、楼层内容和用户四个页签惰性展示结果', (tester) async {
     final repository = _FakeSearchRepository();
@@ -287,7 +336,20 @@ class _FakeSearchRepository implements SearchRepository {
   _FakeSearchRepository({
     this.failFirstThreadRequest = false,
     this.threadCount = 1,
+    this.paginated = false,
   });
+
+  final bool paginated;
+  CursorPage<T> _page<T>(String? cursor, T Function(int) item) {
+    if (paginated && cursor == null) {
+      return CursorPage(
+        items: [for (var i = 1; i <= 20; i++) item(i)],
+        cursor: 'next',
+        hasMore: true,
+      );
+    }
+    return CursorPage(items: [item(cursor == null ? 1 : 21)], hasMore: false);
+  }
 
   final bool failFirstThreadRequest;
   final int threadCount;
@@ -316,7 +378,7 @@ class _FakeSearchRepository implements SearchRepository {
     int limit = 20,
   }) async {
     momentCalls += 1;
-    return CursorPage(items: [_momentResult()], hasMore: false);
+    return _page(cursor, _momentResult);
   }
 
   @override
@@ -346,7 +408,7 @@ class _FakeSearchRepository implements SearchRepository {
     int limit = 20,
   }) async {
     postCalls += 1;
-    return CursorPage(items: [_postResult()], hasMore: false);
+    return _page(cursor, _postResult);
   }
 
   @override
@@ -377,9 +439,9 @@ SearchThreadResult _threadResult({int id = 1}) {
   );
 }
 
-SearchPostResult _postResult() {
+SearchPostResult _postResult([int id = 1]) {
   return SearchPostResult(
-    id: 'post-1',
+    id: 'post-$id',
     floorNumber: 7,
     content: '这是一段星海正文',
     preview: '这是一段星海正文',
@@ -393,9 +455,9 @@ SearchPostResult _postResult() {
   );
 }
 
-MomentCard _momentResult() {
+MomentCard _momentResult(int id) {
   return MomentCard(
-    id: 'moment-1',
+    id: 'moment-$id',
     author: const MomentAuthor(id: 'user-1', username: '温柔测试员', level: 3),
     title: '星海动态',
     contentExcerpt: '一起看星海',

@@ -40,6 +40,8 @@ Foundation v7.1.0 时间呈现候选／待验收：普通内容不足 72 小时�
 
 ## 4. 用户操作流程
 
+维护公告候选／待负责人验收。启动与回到前台复用现有 `GET /meta`，首页下拉时独立复核公告，不额外执行登录或自动签到。仅在首页投放一处，支持展开、收起和关闭。到期自动移除，刷新失败时只保留仍在展示期的公告。公告内容本身不改变注册、阅读或发布权限。
+
 组件统一第一批（2026-09-19，负责人验收通过）：消息中心“全部已读”和收藏夹新建入口改用共享异步操作组件，保留原通知及目录状态；处理中不能重复触发。 入口清单、自动检查及真机步骤见[组件统一验收](../architecture/component-consistency-acceptance.md)。
 
 选择控件修缮（2026-09-19，负责人验收通过）：收藏夹目录的排序入口复用统一选择菜单，按内容收缩，展开项自然换行并提供右侧勾选；目录导航与筛选状态仍由原页面持有。 验收清单见[选择控件修缮](../architecture/selection-controls-acceptance.md)。
@@ -53,6 +55,8 @@ Foundation v7.1.0 时间呈现候选／待验收：普通内容不足 72 小时�
 Android 后台消息提醒默认开启，可在账号设置按设备关闭，选择跨重启、退出与切号保留。登录和恢复只读取通知权限，不自动弹系统授权框；Activity 在合法的离开前台启动窗口立即启动 specialUse 前台服务，确认运行后才建立首次基线并按 30 秒检查。常驻卡片静音、无横幅、不振动；新消息走系统“新消息提醒”频道，横幅收起后卡片保留，点击进入原有目标。前一轮未完成则跳过节拍；返回前台、退出、切号、关闭功能或服务失败立即使旧结果失效。划掉任务停止服务，重启手机后需再次打开应用；当前候选尚待负责人复验。
 
 ## 5. API operationId 与生成类型
+
+`metaGetMeta` 的可选字段 `ApiMetaResponseDto.maintenanceNotice` 由 `MaintenanceNoticeResponseDto` 解码。公告损坏时仅剔除这一字段后用原生成类型重验，其余必填字段和版本门禁仍生效。按 UTC 比较开始和结束时间，开始时刻包含在内，到期时刻不再展示。
 
 - `metaGetMeta` → `MetaGetMeta200Response`、`ApiMetaResponseDto`、`MobileCompatibilityDto`、`MobilePlatformCompatibilityDto`。
 - `mobileReleasesDetail` → `MobileReleasesDetail200Response`、`PublicMobileReleaseDto`，公开读取，不发送登录凭据；业务 404 才视为缺失说明。App 不再调用 `mobileReleasesList`；该已部署 HTTP、历史数据与生成 SDK 保留兼容，移动端 API 覆盖清单明确登记不再提供历史浏览。
@@ -143,6 +147,8 @@ Android 的 Debug、Profile 和 Release 均仅支持 `arm64-v8a`，使用 ARM64 
 
 ## 11. 测试场景与验收条件
 
+- [ ] 候选待负责人复验。检查首页展开、关闭与到期，下拉刷新和恢复前台无重复提示，旧版及公告异常时仍可启动。Android 站务提醒在账号匹配前不跳转关联主题，详见[通知模块](notifications.md)。
+
 下载网关隔离 HTTP 回归覆盖固定构建 URL、private/no-store、无 Cookie HEAD→整包 GET、空正文 429 的六种原因及未知／缺失回退、服务端长 Retry-After 跨北京时间零点的等待与显式恢复、503 状态优先、跨构建限额、缓存预检不能绕过等待、已验证文件继续安装、非预期 206 拒绝和元数据完整性；应用壳与目标复核测试固定错误提示及不可绕过的强制门禁。本次非视觉增补不增加字体或样式测试。原生签名、旧正式 APP 和真实网关联调仍待隔离环境／负责人验收，见[适配记录](../architecture/private-apk-download-acceptance.md)。
 
 更新提醒候选的定向回归覆盖首次安装／迁移／同构建覆盖／跨版／降级、持久化读写失败、旧忽略、按平台/build去重、完整说明真实可见、入场打断、强制抢占、晚响应身份变化、推荐顺延、无叠窗、旧地址回退与 iOS 原路径。360 宽明暗及两倍字号组件画面已生成；真机与负责人结果独立记录在[一次弹窗候选验收](../architecture/mobile-update-once-dialogs-acceptance.md)。
@@ -188,6 +194,14 @@ Android 的 Debug、Profile 和 Release 均仅支持 `arm64-v8a`，使用 ARM64 
 
 ## 13. 最近审查的契约版本和后端提交
 
+2026-12-16 复核已部署 Backend `4e525c50cb16ee169e82f61f51be81da455e0a59`，API `5.45.0-dev.20261215.2`。阅读性能优化与随后合入的排行缓存兼容调整均未改变移动端契约。
+
+2026-12-14 复核 Backend `c60c45bc2192b4b33270ef7be7f32e2bbd1b80f7`，API `5.44.0-dev.20261024.3` 与本模块契约均未变化。
+
+复核 Backend `937c4a28d305f0866115f69b6fbbb855932ab40d`，API `5.45.0-dev.20261215.2`。公开 meta 新增可选维护公告。通知标题不改变移动推送协议与权限。
+
+2026-12-13 对照 Backend `74385a5dfbf79c25308f1d3ab027ad25bd5d0785` 的 `5.45.0-dev.20261207.1` 契约。此次接口变化集中在[帖子导出](../../contracts/thread-export.md)。
+
 2026-11-01 来源复核：固定已部署 Backend `19a6c4ed48829a781182527faaafce6e788e9e2e`／API `5.44.0-dev.20261024.3`。机器契约与生成客户端无变化，来源同步不改变本模块业务；见[已部署来源核对](../architecture/backend-contract-source-20261101.md)。
 
 2026-10-27 来源复核：固定已部署 Backend `d54313346681eae8f62584d63d07f3315e42381b`／API `5.44.0-dev.20261024.3`。两项任务的来源同步均只更新来源身份与后端字体验证说明，机器契约及生成客户端不变；各自应用行为和验收状态见对应章节。来源证据见[创作可靠性来源核对](../architecture/backend-contract-source-20261027.md)及[更新与回复来源复核](../architecture/mobile-update-reply-contract-source-review.md)。
@@ -213,6 +227,8 @@ Android 的 Debug、Profile 和 Release 均仅支持 `arm64-v8a`，使用 ARM64 
 2026-10-18 契约来源复核：固定 Backend `da68203a494c6d0f6d377c23399390c2cee397f3`／API `5.40.0-dev.20261018.1`。本次只增加主题详情可选真实收藏与官方订阅总数，不改变本模块既有操作契约；消费者接入与验证见[统计契约同步](../architecture/thread-action-counts-contract-sync.md)。
 
 契约复核：固定已部署 Backend `08bbf5dbcd791270764fc2152fe9b61f683d7fa1`／API `5.39.0-dev.20261017.1`，合并音频预算错误与独立文本颜色能力。主题链正文保留颜色读取头、写入声明、保存校验和取色入口；音频上传、媒体展示与可定制工具栏继续保留。Foundation 固定正式 `v7.5.0`；独占空段、相邻彩色标题与对齐边界新增共享用例，OpenAPI 与合并基线一致。
+
+2026-10-15 Android 直连契约同步：固定 Backend `882889c5d8dc4a47893cb4fe913a0f68e536ce2f`／`5.37.0-dev.20261015.1`，新增 Web 下载信息接口；本模块既有行为保持，Mobile 继续由 `/meta` 下载策略驱动更新。来源尚未合并部署，见[直连契约同步](../architecture/android-direct-download-contract-sync.md)。
 
 2026-10-10 合并来源复核：通过官方同步入口固定到实际部署 Backend `b5f0e3bb0b99a3f9763b31e3080cb4d4f2e64045`，OpenAPI 仍为 `5.36.0-dev.20261005.1`。相对退役实施提交，机器契约、共享语料、生成客户端及本模块行为不变；仅来源登记更新，详见[退役验收记录](../architecture/retire-development-preview-acceptance.md)。
 

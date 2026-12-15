@@ -19,8 +19,8 @@ class ApiHomeRepository implements HomeRepository {
   final ThreadCategoryCatalogRepository _categories;
 
   @override
-  Future<List<ThreadCategory>> fetchCategories() =>
-      _categories.fetchThreadCategories(refresh: true);
+  Future<List<ThreadCategory>> fetchCategories({bool refresh = false}) =>
+      _categories.fetchThreadCategories(refresh: refresh);
 
   @override
   Future<CursorPage<ThreadFeedCardModel>> fetchThreads({

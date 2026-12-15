@@ -11,6 +11,37 @@ bool begin(TextFontNativeLedger ledger, int index, int bytes) =>
     );
 
 void main() {
+  test('未读字形受独立上限保护，实际读到才释放预备份额，永久注册记账不退还', () {
+    final ledger = TextFontNativeLedger()
+      ..tighten(maximumInputBytes: 80, maximumKeys: 16);
+    bool prepare(int id, int bytes) => ledger.beginNativeAttempt(
+      hash: hash(id),
+      family: 'family-$id',
+      inputBytes: bytes,
+      ahead: true,
+    );
+    expect(prepare(1, 11), isFalse);
+    expect(prepare(1, 10), isTrue);
+    ledger.markRead(hash: hash(1), family: 'family-1');
+    expect(prepare(2, 1), isFalse, reason: '未完成注册不能释放未读份额');
+    ledger.completeNativeAttempt(hash: hash(1), family: 'family-1');
+    ledger.markRead(hash: hash(1), family: 'family-1');
+    expect(ledger.chargedInputBytes, 10);
+    expect(prepare(1, 10), isFalse, reason: '同键不重试');
+    expect(prepare(2, 1), isTrue);
+    expect(prepare(3, 1), isTrue);
+    expect(prepare(4, 1), isFalse, reason: '已占两个未读键');
+    expect(begin(ledger, 4, 68), isTrue, reason: '实际阅读仍有额度');
+    expect(ledger.chargedInputBytes, 80);
+    expect(ledger.attemptedCount, 4);
+
+    final busy = TextFontNativeLedger()
+      ..tighten(maximumInputBytes: 80, maximumKeys: 16);
+    expect(begin(busy, 1, 60), isTrue);
+    expect(busy.canPrepare(1), isFalse);
+    expect(begin(busy, 2, 20), isTrue);
+  });
+
   test('64 MiB 边界含失败输入，超一字节拒绝且不占新键', () {
     final ledger = TextFontNativeLedger();
     expect(begin(ledger, 1, 64 * 1024 * 1024 - 1), isTrue);

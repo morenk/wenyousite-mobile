@@ -1,19 +1,25 @@
 import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart';
+import 'package:flutter_quill/quill_delta.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
 import 'package:wenyousite_mobile/core/editor/quill_document_range.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_delta_codec.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
-import 'package:wenyousite_mobile/core/widgets/wenyou_avatar_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_feedback.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
-import 'package:wenyousite_mobile/core/widgets/wenyou_selection_menu.dart';
 import 'package:wenyousite_mobile/features/editor/application/mention_candidates_controller.dart';
 import 'package:wenyousite_mobile/features/editor/domain/mention_models.dart';
+import 'package:wenyousite_mobile/features/editor/presentation/literal_text_quill_controller.dart';
+import 'package:wenyousite_mobile/features/editor/presentation/mention_results.dart';
 
 class MentionSuggestions extends ConsumerStatefulWidget {
   const MentionSuggestions({
@@ -32,25 +38,31 @@ class MentionSuggestions extends ConsumerStatefulWidget {
   final Duration debounce;
 
   @override
-  ConsumerState<MentionSuggestions> createState() => _MentionSuggestionsState();
+  ConsumerState<MentionSuggestions> createState() => MentionSuggestionsState();
 }
 
-class _MentionSuggestionsState extends ConsumerState<MentionSuggestions> {
+class MentionSuggestionsState extends ConsumerState<MentionSuggestions> {
   final OverlayPortalController _overlayController = OverlayPortalController(
     debugLabel: 'mention-suggestions',
   );
+  final _visiblePanel = GlobalKey();
+  final _results = GlobalKey<MentionResultsState>();
   Timer? _timer;
   ActiveMentionQuery? _active;
+  ActiveMentionQuery? _dismissed;
   bool _debouncing = false;
-  bool _suppressControllerEvents = false;
-  String? _dismissedSignature;
+  bool _inserting = false;
+  bool _measurementPending = false;
+  Rect? _localCaret;
+  String get _thread => widget.threadId?.trim() ?? '';
 
   @override
   void initState() {
     super.initState();
-    widget.controller.addListener(_onControllerChanged);
+    widget.controller.addListener(_sync);
+    widget.focusNode.addListener(_sync);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _syncFromController(force: true);
+      if (mounted) _sync();
     });
   }
 
@@ -58,219 +70,367 @@ class _MentionSuggestionsState extends ConsumerState<MentionSuggestions> {
   void didUpdateWidget(covariant MentionSuggestions oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_onControllerChanged);
-      widget.controller.addListener(_onControllerChanged);
+      oldWidget.controller.removeListener(_sync);
+      widget.controller.addListener(_sync);
+    }
+    if (oldWidget.focusNode != widget.focusNode) {
+      oldWidget.focusNode.removeListener(_sync);
+      widget.focusNode.addListener(_sync);
     }
     if (oldWidget.controller != widget.controller ||
+        oldWidget.focusNode != widget.focusNode ||
         oldWidget.threadId != widget.threadId ||
         oldWidget.enabled != widget.enabled) {
-      _syncFromController(force: true);
+      _dismissed = null;
+      _sync(force: true);
     }
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    widget.controller.removeListener(_onControllerChanged);
+    widget.controller.removeListener(_sync);
+    widget.focusNode.removeListener(_sync);
     super.dispose();
   }
 
-  void _onControllerChanged() {
-    if (!_suppressControllerEvents) _syncFromController();
+  QuillRawEditorState? get _rawEditor =>
+      widget.focusNode.context?.findAncestorStateOfType<QuillRawEditorState>();
+
+  bool get _editorFocused =>
+      widget.focusNode.context == null || widget.focusNode.hasFocus;
+
+  ActiveMentionQuery? _current() {
+    final controller = widget.controller;
+    final selection = controller.selection;
+    if (!widget.enabled ||
+        controller.readOnly ||
+        !_editorFocused ||
+        !selection.isValid ||
+        !selection.isCollapsed) {
+      return null;
+    }
+    return _detectQueryAt(selection.baseOffset);
   }
 
-  void _syncFromController({bool force = false}) {
-    if (!mounted) return;
-    final selection = widget.controller.selection;
-    final next = widget.enabled && selection.isCollapsed
-        ? _detectQueryAt(selection.baseOffset)
-        : null;
-    final signature = _signature(next);
-    final visible = signature == _dismissedSignature ? null : next;
-    if (!force && visible == _active) return;
+  void _sync({bool force = false}) {
+    if (!mounted || _inserting) return;
+    final query = _current();
+    if (_editorFocused && _dismissed != query) _dismissed = null;
+    final next = _dismissed == null ? query : null;
+    if (!force && next == _active) return;
     _timer?.cancel();
-    if (visible == null) {
-      if (_active != null || _debouncing) {
-        setState(() {
-          _active = null;
-          _debouncing = false;
-        });
-      }
-      _hideOverlay();
-      return;
-    }
-    _dismissedSignature = null;
-    final threadId = widget.threadId?.trim();
+    final thread = _thread;
     setState(() {
-      _active = visible;
-      _debouncing = threadId != null && threadId.isNotEmpty;
+      if (force || _active?.start != next?.start) _localCaret = null;
+      _active = next;
+      _debouncing = next != null && thread.isNotEmpty;
     });
-    _showOverlay();
-    if (threadId == null || threadId.isEmpty) return;
+    _syncOverlay();
+    if (!_debouncing || next == null) return;
     _timer = Timer(widget.debounce, () {
-      if (!mounted ||
-          _active != visible ||
-          widget.threadId?.trim() != threadId) {
+      if (!mounted || !identical(_active, next) || _thread != thread) return;
+      if (_current() != next) {
+        _sync();
         return;
       }
       setState(() => _debouncing = false);
       unawaited(
         ref
-            .read(mentionCandidatesControllerProvider(threadId).notifier)
-            .search(visible.query),
+            .read(mentionCandidatesControllerProvider(thread).notifier)
+            .search(next.query, force: true),
       );
     });
   }
 
-  String? _signature(ActiveMentionQuery? query) => query == null
-      ? null
-      : '${query.start}:${query.end}:${query.query}:${widget.threadId ?? ''}';
+  void _dismiss({bool focus = true}) {
+    if (_active == null) return;
+    _dismissed = _active;
+    _sync();
+    if (focus) widget.focusNode.requestFocus();
+  }
 
-  void _dismiss() {
+  /// 在 Quill 执行缩进与移动光标之前，仅接管当前菜单需要的键。
+  KeyEventResult? handleKey(KeyEvent event) {
     final active = _active;
-    if (active == null) return;
-    _timer?.cancel();
-    setState(() {
-      _dismissedSignature = _signature(active);
-      _active = null;
-      _debouncing = false;
-    });
-    _hideOverlay();
-    widget.focusNode.requestFocus();
+    if (active == null ||
+        !widget.focusNode.hasPrimaryFocus ||
+        event is KeyUpEvent ||
+        !_overlayController.isShowing ||
+        _visiblePanel.currentContext == null) {
+      return null;
+    }
+    if (!const [
+      LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.arrowDown,
+      LogicalKeyboardKey.escape,
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.numpadEnter,
+      LogicalKeyboardKey.tab,
+    ].contains(event.logicalKey)) {
+      return null;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isAltPressed ||
+        keyboard.isControlPressed ||
+        keyboard.isMetaPressed ||
+        keyboard.isShiftPressed) {
+      return null;
+    }
+    final composing = _rawEditor?.currentTextEditingValue?.composing;
+    if (composing != null && composing.isValid && !composing.isCollapsed) {
+      return null;
+    }
+    if (_current() != active) return null;
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      _dismiss();
+      return KeyEventResult.handled;
+    }
+    if (_debouncing || _thread.isEmpty) return null;
+    final results = _results.currentState;
+    final current = ref.read(mentionCandidatesControllerProvider(_thread));
+    if (results == null ||
+        current.phase != MentionCandidatesPhase.ready ||
+        current.query != active.query ||
+        !identical(current.result, results.widget.result)) {
+      return null;
+    }
+    return results.handleKey(event) ? KeyEventResult.handled : null;
   }
 
-  void _insertUser(MentionCandidate candidate) {
-    _insert(
-      Embeddable(MarkdownDeltaCodec.mentionEmbed, {
-        'version': 1,
-        'kind': 'user',
-        'userId': candidate.id,
-        'label': candidate.label,
-        if (candidate.mentionHref != null) 'sourceHref': candidate.sourceHref,
-      }),
-    );
-  }
-
-  void _insertAllPlayers() {
-    _insert(
-      const Embeddable(MarkdownDeltaCodec.mentionEmbed, {
-        'version': 1,
-        'kind': 'all_players',
-        'label': '@全体玩家',
-      }),
-    );
-  }
-
-  void _insert(Embeddable embed) {
-    final active = _active;
-    final selection = widget.controller.selection;
-    final current = selection.isCollapsed
-        ? _detectQueryAt(selection.baseOffset)
-        : null;
-    if (active == null || current != active) {
-      _syncFromController(force: true);
+  void _insert(
+    ActiveMentionQuery active,
+    MentionCandidatesState snapshot,
+    MentionCandidate? user,
+  ) {
+    // 回调可能在换词、切号或查询失效后才到达，此时不能覆盖光标下的新正文。
+    if (!mounted ||
+        _debouncing ||
+        !identical(_active, active) ||
+        _current() != active ||
+        _thread.isEmpty ||
+        !identical(
+          ref.read(mentionCandidatesControllerProvider(_thread)),
+          snapshot,
+        ) ||
+        snapshot.phase != MentionCandidatesPhase.ready ||
+        snapshot.query != active.query) {
       return;
     }
-    _timer?.cancel();
-    _suppressControllerEvents = true;
-    try {
-      widget.controller.replaceText(
-        active.start,
-        active.length,
-        embed,
-        TextSelection.collapsed(offset: active.start + 1),
-      );
-      widget.controller.replaceText(
-        active.start + 1,
-        0,
-        ' ',
-        TextSelection.collapsed(offset: active.start + 2),
-      );
-    } finally {
-      _suppressControllerEvents = false;
+    final result = snapshot.result;
+    if (user == null
+        ? !result.showAllPlayers(active.query)
+        : !result.visibleUsers.contains(user)) {
+      return;
     }
-    setState(() {
-      _active = null;
-      _debouncing = false;
-      _dismissedSignature = null;
+    final embed = Embeddable(MarkdownDeltaCodec.mentionEmbed, {
+      'version': 1,
+      'kind': user == null ? 'all_players' : 'user',
+      'label': user?.label ?? '@全体玩家',
+      if (user != null) 'userId': user.id,
+      if (user?.mentionHref != null) 'sourceHref': user!.sourceHref,
     });
-    _hideOverlay();
+
+    final controller = widget.controller;
+    final document = controller.document;
+    final insertion = Delta()..insert(embed.toJson());
+    if (readQuillDocumentRange(document, active.end, 1) != ' ') {
+      insertion.insert(
+        ' ',
+        controller is LiteralTextQuillController
+            ? {MarkdownDeltaCodec.literalTextAttribute: true}
+            : null,
+      );
+    }
+    final after = TextSelection.collapsed(offset: active.start + 2);
+    _timer?.cancel();
+    _inserting = true;
+    document.history.lastRecorded = 0;
+    try {
+      // 传入单份 Delta，提及和分隔符只占一次撤销；不改动原文已有的空格。
+      controller.replaceText(active.start, active.length, insertion, after);
+      if (controller.selection != after) {
+        controller.updateSelection(after, ChangeSource.local);
+      }
+    } finally {
+      document.history.lastRecorded = 0;
+      _inserting = false;
+    }
+    _sync();
     widget.focusNode.requestFocus();
   }
 
   ActiveMentionQuery? _detectQueryAt(int cursor) {
-    // 24 个 Unicode 字符最多占 48 个 UTF-16 单元，另保留 @ 和前边界。
-    // 只读取末尾窗口，避免每次输入都展开整篇正文。
-    final windowStart = cursor > 50 ? cursor - 50 : 0;
-    final text = readQuillDocumentRange(
-      widget.controller.document,
-      windowStart,
-      cursor - windowStart,
-    );
+    final start = cursor > mentionQueryWindow ? cursor - mentionQueryWindow : 0;
+    final document = widget.controller.document;
+    final text = readQuillDocumentRange(document, start, cursor - start);
     if (text == null) return null;
     final local = detectActiveMentionQuery(text, text.length);
     if (local == null) return null;
-    return ActiveMentionQuery(
-      start: local.start + windowStart,
-      end: local.end + windowStart,
-      query: local.query,
-    );
+    final at = start + local.start;
+    final styles = document.collectAllStyles(at, local.length);
+    if (styles.any(
+      (style) =>
+          style.containsKey(Attribute.link.key) ||
+          style.containsKey(Attribute.inlineCode.key) ||
+          style.containsKey(Attribute.codeBlock.key),
+    )) {
+      return null;
+    }
+    return ActiveMentionQuery(start: at, end: cursor, query: local.query);
   }
 
-  void _showOverlay() {
-    if (!_overlayController.isShowing) _overlayController.show();
-  }
-
-  void _hideOverlay() {
-    if (_overlayController.isShowing) _overlayController.hide();
+  void _syncOverlay() {
+    // 切换账号、编辑器或主题时可能正处于构建帧。延迟绘制，点击资格已同步作废。
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncOverlay();
+      });
+    } else if (_active == null) {
+      if (_overlayController.isShowing) _overlayController.hide();
+    } else if (!_overlayController.isShowing) {
+      _overlayController.show();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return OverlayPortal(
-      controller: _overlayController,
-      overlayLocation: OverlayChildLocation.rootOverlay,
-      overlayChildBuilder: _buildOverlay,
-      child: const SizedBox.shrink(),
+    ref.listen(viewerScopeProvider, (previous, next) {
+      if (previous == null || _active == null) return;
+      if (previous.session != next.session) {
+        _dismiss(focus: false);
+      } else {
+        _sync(force: true);
+      }
+    });
+    // 先订阅再允许发起请求，避免快速响应早于浮层首帧时被自动释放。
+    final state = widget.enabled && _thread.isNotEmpty
+        ? ref.watch(mentionCandidatesControllerProvider(_thread))
+        : null;
+    // 同一查询在正文中折行或随画布滚动时，只需刷新位置。
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        if (_active != null) ...[
+          widget.controller,
+          _rawEditor?.scrollController,
+        ],
+      ]),
+      builder: (context, _) => OverlayPortal.overlayChildLayoutBuilder(
+        controller: _overlayController,
+        overlayLocation: OverlayChildLocation.rootOverlay,
+        overlayChildBuilder: (context, info) =>
+            _buildOverlay(context, info, state),
+        child: const SizedBox.shrink(),
+      ),
     );
   }
 
-  Widget _buildOverlay(BuildContext context) {
+  // Quill 在文字重新排版时尚不能读取光标。帧末只缓存文档内坐标，
+  // 滚动中使用当帧的变换映射到根浮层，避免候选落后正文一帧。
+  void _measureAfterLayout() {
+    if (_measurementPending) return;
+    _measurementPending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measurementPending = false;
+      if (!mounted || _active == null) return;
+      final next = _measureCaret();
+      if (next != _localCaret) setState(() => _localCaret = next);
+    });
+  }
+
+  Rect? _measureCaret() {
+    final raw = _rawEditor;
+    final selection = widget.controller.selection;
+    if (raw == null ||
+        !raw.mounted ||
+        !selection.isValid ||
+        !selection.isCollapsed ||
+        selection.extentOffset >= widget.controller.document.length) {
+      return null;
+    }
+    final editor = raw.renderEditor;
+    if (!editor.attached || !editor.hasSize) return null;
+    return editor.getLocalRectForCaret(selection.extent);
+  }
+
+  Rect? _caretInOverlay(QuillRawEditorState raw) {
+    final local = _localCaret;
+    if (local == null || !raw.mounted) return null;
+    final editor = raw.renderEditor;
+    if (!editor.attached) return null;
+    final overlay = Overlay.of(
+      context,
+      rootOverlay: true,
+    ).context.findRenderObject();
+    final caret = MatrixUtils.transformRect(
+      editor.getTransformTo(overlay),
+      local,
+    );
+    return caret.isFinite ? caret : null;
+  }
+
+  Widget _buildOverlay(
+    BuildContext context,
+    OverlayChildLayoutInfo info,
+    MentionCandidatesState? state,
+  ) {
     final active = _active;
     if (active == null) return const SizedBox.shrink();
     final tokens = context.wenyouTokens;
     final media = MediaQuery.of(context);
-    final keepsFormatToolsClear =
-        media.size.width <= 400 && media.viewInsets.bottom > 0;
-    final bottom =
-        media.viewInsets.bottom +
-        (keepsFormatToolsClear
-            ? tokens.minimumTouchTarget + tokens.space16
-            : tokens.space8);
-    final availableHeight =
-        media.size.height - bottom - media.padding.top - tokens.space8;
-    final maxPanelHeight = availableHeight.clamp(
-      tokens.minimumTouchTarget * 2,
-      200.0,
+    // 在正文布局后读取实际光标。空间不足时先收紧列表，再改到光标上方。
+    final canvas = MatrixUtils.transformRect(
+      info.childPaintTransform,
+      Offset.zero & info.childSize,
     );
-    final threadId = widget.threadId?.trim();
-    final panel = threadId == null || threadId.isEmpty
+    final height = info.overlaySize.height;
+    final keyboardGap = media.size.width <= 400 && media.viewInsets.bottom > 0
+        ? tokens.minimumTouchTarget + tokens.space16
+        : tokens.space8;
+    final keyboard =
+        math.max(media.viewInsets.bottom, media.padding.bottom) + keyboardGap;
+    final lower = math.min(
+      height - keyboard,
+      canvas.bottom > 0 ? canvas.bottom - tokens.space8 : height,
+    );
+    final safeTop = media.padding.top + tokens.space8;
+    final top = math.max(safeTop, canvas.top);
+    final target = tokens.minimumTouchTarget;
+    final raw = canvas.isEmpty ? null : _rawEditor;
+    Rect? caret;
+    if (raw != null) {
+      _measureAfterLayout();
+      caret = _caretInOverlay(raw);
+      if (caret == null) return const SizedBox.shrink();
+    }
+    final below =
+        lower - math.max(top + target, (caret?.bottom ?? top) + tokens.space4);
+    final upper = math.min(lower, (caret?.top ?? top) - tokens.space4);
+    final above = upper - top;
+    final placeAbove = below < target * 2 && (above > below || below < target);
+    final bottom = height - (placeAbove ? upper : lower);
+    final space = placeAbove
+        ? (above >= target ? above : upper - safeTop)
+        : below;
+    if (space < target) return const SizedBox.shrink();
+    final maxPanelHeight = math.min(space, 200.0);
+    final panel = state == null
         ? _MentionPanel(
             key: const Key('mention-context-required'),
-            title: '提及需要主题上下文',
+            title: '提及',
             onDismiss: _dismiss,
             child: const Padding(
               padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text('请先保存到云端草稿，再继续输入 @ 选择可提及用户。'),
+              child: Text('请先保存到云端草稿'),
             ),
           )
-        : _buildCandidatesPanel(threadId, active);
-    return Positioned(
-      left: tokens.space8,
-      right: tokens.space8,
-      bottom: bottom,
+        : _buildCandidatesPanel(state, active);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(tokens.space8, 0, tokens.space8, bottom),
       child: SafeArea(
         top: false,
+        bottom: false,
         child: Align(
           alignment: Alignment.bottomCenter,
           child: ConstrainedBox(
@@ -278,15 +438,17 @@ class _MentionSuggestionsState extends ConsumerState<MentionSuggestions> {
               maxWidth: 600,
               maxHeight: maxPanelHeight,
             ),
-            child: panel,
+            child: TextFieldTapRegion(key: _visiblePanel, child: panel),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildCandidatesPanel(String threadId, ActiveMentionQuery active) {
-    final state = ref.watch(mentionCandidatesControllerProvider(threadId));
+  Widget _buildCandidatesPanel(
+    MentionCandidatesState state,
+    ActiveMentionQuery active,
+  ) {
     final matchesQuery = state.query == active.query;
     final loading =
         _debouncing ||
@@ -304,23 +466,43 @@ class _MentionSuggestionsState extends ConsumerState<MentionSuggestions> {
                 dimension: 18,
                 child: WenyouCircularProgressIndicator(strokeWidth: 2),
               ),
-              message: '正在查找可提及用户…',
+              message: '查找中…',
             )
           : switch (state.phase) {
               MentionCandidatesPhase.failed => _MentionFailure(
                 failure: state.failure!,
-                onRetry: () => ref
-                    .read(
-                      mentionCandidatesControllerProvider(threadId).notifier,
-                    )
-                    .retry(),
+                onRetry: () {
+                  if (!mounted ||
+                      !identical(active, _active) ||
+                      _thread.isEmpty) {
+                    return;
+                  }
+                  final provider = mentionCandidatesControllerProvider(_thread);
+                  if (identical(state, ref.read(provider))) {
+                    unawaited(ref.read(provider.notifier).retry());
+                  }
+                },
               ),
-              MentionCandidatesPhase.ready => _MentionResults(
-                result: state.result,
-                query: active.query,
-                onAllPlayers: _insertAllPlayers,
-                onUser: _insertUser,
-              ),
+              MentionCandidatesPhase.ready =>
+                state.result.visibleUsers.isEmpty &&
+                        !state.result.showAllPlayers(active.query)
+                    ? _MentionStatus(
+                        key: const Key('mention-empty'),
+                        icon: const WenyouIcon(WenyouIconIds.actionMention),
+                        message: state.result.identitiesUnavailable
+                            ? '暂时无法提及用户'
+                            : '暂无匹配用户',
+                      )
+                    : MentionResults(
+                        key: _results,
+                        result: state.result,
+                        showAllPlayers: state.result.showAllPlayers(
+                          active.query,
+                        ),
+                        onAllPlayers: () => _insert(active, state, null),
+                        onUser: (candidate) =>
+                            _insert(active, state, candidate),
+                      ),
               _ => const SizedBox.shrink(),
             },
     );
@@ -342,6 +524,15 @@ class _MentionPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
+    final close = IconButton(
+      key: const Key('mention-dismiss'),
+      tooltip: '关闭提及候选',
+      onPressed: onDismiss,
+      icon: const WenyouIcon(WenyouIconIds.actionClose),
+    );
+    final body = child is MentionResults
+        ? child
+        : SingleChildScrollView(primary: false, child: child);
     return RepaintBoundary(
       key: const Key('mention-floating-panel'),
       child: Semantics(
@@ -359,43 +550,56 @@ class _MentionPanel extends StatelessWidget {
             borderRadius: BorderRadius.circular(tokens.radiusPanel),
           ),
           clipBehavior: Clip.antiAlias,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              tokens.space8,
-              0,
-              tokens.space8,
-              tokens.space8,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: tokens.minimumTouchTarget,
-                  ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxHeight < tokens.minimumTouchTarget * 3) {
+                return Padding(
+                  padding: child is MentionResults
+                      ? EdgeInsets.zero
+                      : EdgeInsets.symmetric(horizontal: tokens.space8),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.wenyouLabel,
-                        ),
-                      ),
-                      IconButton(
-                        key: const Key('mention-dismiss'),
-                        tooltip: '关闭提及候选',
-                        onPressed: onDismiss,
-                        icon: const WenyouIcon(WenyouIconIds.actionClose),
-                      ),
+                      Expanded(child: body),
+                      close,
                     ],
                   ),
+                );
+              }
+              return Padding(
+                padding: EdgeInsets.fromLTRB(
+                  tokens.space8,
+                  0,
+                  tokens.space8,
+                  tokens.space8,
                 ),
-                Flexible(child: child),
-              ],
-            ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: tokens.minimumTouchTarget,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.wenyouLabel,
+                            ),
+                          ),
+                          close,
+                        ],
+                      ),
+                    ),
+                    Flexible(child: body),
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -455,97 +659,6 @@ class _MentionFailure extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _MentionResults extends StatelessWidget {
-  const _MentionResults({
-    required this.result,
-    required this.query,
-    required this.onAllPlayers,
-    required this.onUser,
-  });
-
-  final MentionCandidatesResult result;
-  final String query;
-  final VoidCallback onAllPlayers;
-  final ValueChanged<MentionCandidate> onUser;
-
-  @override
-  Widget build(BuildContext context) {
-    final showAllPlayers =
-        result.canMentionAllPlayers &&
-        (query.isEmpty || '全体玩家'.startsWith(query));
-    final count = result.users.length + (showAllPlayers ? 1 : 0);
-    if (count == 0) {
-      return _MentionStatus(
-        key: const Key('mention-empty'),
-        icon: const WenyouIcon(WenyouIconIds.actionMention),
-        message: result.identitiesUnavailable ? '暂时无法提及用户' : '暂无匹配的可提及用户。',
-      );
-    }
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 144),
-      child: ListView.builder(
-        key: const Key('mention-results'),
-        padding: EdgeInsets.zero,
-        primary: false,
-        shrinkWrap: true,
-        itemCount: count,
-        itemBuilder: (context, index) {
-          if (showAllPlayers && index == 0) {
-            return WenyouSelectionTile(
-              key: const Key('mention-all-players'),
-              selected: false,
-              leading: const SizedBox.square(
-                dimension: 40,
-                child: Center(child: WenyouIcon(WenyouIconIds.identityMembers)),
-              ),
-              label: '全体玩家',
-              supportingLabel: '仅楼主/协作者',
-              onTap: onAllPlayers,
-            );
-          }
-          final candidate = result.users[index - (showAllPlayers ? 1 : 0)];
-          final sameNames = result.users
-              .where(
-                (value) =>
-                    value.isRole &&
-                    value.id == candidate.id &&
-                    value.displayName == candidate.displayName,
-              )
-              .toList();
-          final sameVisual =
-              sameNames
-                  .where((value) => value.avatarUrl == candidate.avatarUrl)
-                  .length >
-              1;
-          final ordinal = sameNames.indexOf(candidate) + 1;
-          return Semantics(
-            label: candidate.isRole && sameNames.length > 1
-                ? '同名角色 $ordinal，共 ${sameNames.length} 个'
-                : null,
-            child: WenyouSelectionTile(
-              key: ValueKey('mention-user-${candidate.key}'),
-              selected: false,
-              maxLines: 1,
-              leading: WenyouAvatar(
-                username: candidate.displayName,
-                avatarUrl: candidate.avatarUrl,
-                size: 40,
-              ),
-              label: candidate.displayName,
-              supportingLabel: candidate.isRole
-                  ? '${candidate.supportingLabel}${sameVisual ? ' · $ordinal/${sameNames.length}' : ''}'
-                  : candidate.isExplicitAccount
-                  ? '站内身份'
-                  : candidate.relationLabel,
-              onTap: () => onUser(candidate),
-            ),
-          );
-        },
-      ),
     );
   }
 }

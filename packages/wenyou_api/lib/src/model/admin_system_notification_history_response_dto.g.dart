@@ -6,8 +6,83 @@ part of 'admin_system_notification_history_response_dto.dart';
 // BuiltValueGenerator
 // **************************************************************************
 
+const AdminSystemNotificationHistoryResponseDtoSource_Enum
+_$adminSystemNotificationHistoryResponseDtoSourceEnum_DIRECT =
+    const AdminSystemNotificationHistoryResponseDtoSource_Enum._('DIRECT');
+const AdminSystemNotificationHistoryResponseDtoSource_Enum
+_$adminSystemNotificationHistoryResponseDtoSourceEnum_unknownDefaultOpenApi =
+    const AdminSystemNotificationHistoryResponseDtoSource_Enum._(
+      'unknownDefaultOpenApi',
+    );
+
+AdminSystemNotificationHistoryResponseDtoSource_Enum
+_$adminSystemNotificationHistoryResponseDtoSourceEnumValueOf(String name) {
+  switch (name) {
+    case 'DIRECT':
+      return _$adminSystemNotificationHistoryResponseDtoSourceEnum_DIRECT;
+    case 'unknownDefaultOpenApi':
+      return _$adminSystemNotificationHistoryResponseDtoSourceEnum_unknownDefaultOpenApi;
+    default:
+      return _$adminSystemNotificationHistoryResponseDtoSourceEnum_unknownDefaultOpenApi;
+  }
+}
+
+final BuiltSet<AdminSystemNotificationHistoryResponseDtoSource_Enum>
+_$adminSystemNotificationHistoryResponseDtoSourceEnumValues =
+    BuiltSet<AdminSystemNotificationHistoryResponseDtoSource_Enum>(const <
+      AdminSystemNotificationHistoryResponseDtoSource_Enum
+    >[
+      _$adminSystemNotificationHistoryResponseDtoSourceEnum_DIRECT,
+      _$adminSystemNotificationHistoryResponseDtoSourceEnum_unknownDefaultOpenApi,
+    ]);
+
+Serializer<AdminSystemNotificationHistoryResponseDtoSource_Enum>
+_$adminSystemNotificationHistoryResponseDtoSourceEnumSerializer =
+    _$AdminSystemNotificationHistoryResponseDtoSource_EnumSerializer();
+
+class _$AdminSystemNotificationHistoryResponseDtoSource_EnumSerializer
+    implements
+        PrimitiveSerializer<
+          AdminSystemNotificationHistoryResponseDtoSource_Enum
+        > {
+  static const Map<String, Object> _toWire = const <String, Object>{
+    'DIRECT': 'DIRECT',
+    'unknownDefaultOpenApi': 'unknown_default_open_api',
+  };
+  static const Map<Object, String> _fromWire = const <Object, String>{
+    'DIRECT': 'DIRECT',
+    'unknown_default_open_api': 'unknownDefaultOpenApi',
+  };
+
+  @override
+  final Iterable<Type> types = const <Type>[
+    AdminSystemNotificationHistoryResponseDtoSource_Enum,
+  ];
+  @override
+  final String wireName =
+      'AdminSystemNotificationHistoryResponseDtoSource_Enum';
+
+  @override
+  Object serialize(
+    Serializers serializers,
+    AdminSystemNotificationHistoryResponseDtoSource_Enum object, {
+    FullType specifiedType = FullType.unspecified,
+  }) => _toWire[object.name] ?? object.name;
+
+  @override
+  AdminSystemNotificationHistoryResponseDtoSource_Enum deserialize(
+    Serializers serializers,
+    Object serialized, {
+    FullType specifiedType = FullType.unspecified,
+  }) => AdminSystemNotificationHistoryResponseDtoSource_Enum.valueOf(
+    _fromWire[serialized] ?? (serialized is String ? serialized : ''),
+  );
+}
+
 class _$AdminSystemNotificationHistoryResponseDto
     extends AdminSystemNotificationHistoryResponseDto {
+  @override
+  final AdminSystemNotificationHistoryResponseDtoSource_Enum? source_;
   @override
   final BuiltList<AdminSystemNotificationHistoryItemDto> data;
   @override
@@ -21,6 +96,7 @@ class _$AdminSystemNotificationHistoryResponseDto
       ._build();
 
   _$AdminSystemNotificationHistoryResponseDto._({
+    this.source_,
     required this.data,
     this.cursor,
     required this.hasMore,
@@ -38,6 +114,7 @@ class _$AdminSystemNotificationHistoryResponseDto
   bool operator ==(Object other) {
     if (identical(other, this)) return true;
     return other is AdminSystemNotificationHistoryResponseDto &&
+        source_ == other.source_ &&
         data == other.data &&
         cursor == other.cursor &&
         hasMore == other.hasMore;
@@ -46,6 +123,7 @@ class _$AdminSystemNotificationHistoryResponseDto
   @override
   int get hashCode {
     var _$hash = 0;
+    _$hash = $jc(_$hash, source_.hashCode);
     _$hash = $jc(_$hash, data.hashCode);
     _$hash = $jc(_$hash, cursor.hashCode);
     _$hash = $jc(_$hash, hasMore.hashCode);
@@ -58,6 +136,7 @@ class _$AdminSystemNotificationHistoryResponseDto
     return (newBuiltValueToStringHelper(
             r'AdminSystemNotificationHistoryResponseDto',
           )
+          ..add('source_', source_)
           ..add('data', data)
           ..add('cursor', cursor)
           ..add('hasMore', hasMore))
@@ -72,6 +151,12 @@ class AdminSystemNotificationHistoryResponseDtoBuilder
           AdminSystemNotificationHistoryResponseDtoBuilder
         > {
   _$AdminSystemNotificationHistoryResponseDto? _$v;
+
+  AdminSystemNotificationHistoryResponseDtoSource_Enum? _source_;
+  AdminSystemNotificationHistoryResponseDtoSource_Enum? get source_ =>
+      _$this._source_;
+  set source_(AdminSystemNotificationHistoryResponseDtoSource_Enum? source_) =>
+      _$this._source_ = source_;
 
   ListBuilder<AdminSystemNotificationHistoryItemDto>? _data;
   ListBuilder<AdminSystemNotificationHistoryItemDto> get data =>
@@ -94,6 +179,7 @@ class AdminSystemNotificationHistoryResponseDtoBuilder
   AdminSystemNotificationHistoryResponseDtoBuilder get _$this {
     final $v = _$v;
     if ($v != null) {
+      _source_ = $v.source_;
       _data = $v.data.toBuilder();
       _cursor = $v.cursor;
       _hasMore = $v.hasMore;
@@ -123,6 +209,7 @@ class AdminSystemNotificationHistoryResponseDtoBuilder
       _$result =
           _$v ??
           _$AdminSystemNotificationHistoryResponseDto._(
+            source_: source_,
             data: data.build(),
             cursor: cursor,
             hasMore: BuiltValueNullFieldError.checkNotNull(
