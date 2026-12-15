@@ -5,6 +5,8 @@ import 'package:wenyousite_mobile/features/threads/domain/thread_management_mode
 
 enum ThreadArchiveFormat { html, text, markdown, both }
 
+const unsupportedThreadArchiveFormatCode = 'threads.export.unsupported_format';
+
 class ThreadArchiveOptions {
   const ThreadArchiveOptions({
     this.format = ThreadArchiveFormat.both,

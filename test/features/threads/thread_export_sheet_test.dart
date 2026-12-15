@@ -146,6 +146,31 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
   });
 
+  testWidgets('格式不再支持时提示切换格式，用户可主动改选 TXT 保存', (tester) async {
+    final repository = _ExportRepository()
+      ..failure = const ApiFailure(
+        source: FailureSource.expected,
+        reason: FailureReason.validation,
+        recoveryAction: FailureRecoveryAction.none,
+        diagnosticCode: unsupportedThreadArchiveFormatCode,
+      );
+    final saver = _DocumentSaver();
+    await _pumpSheet(tester, repository, saver);
+    await tester.tap(find.text('导出'));
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const Key('thread-export-submit'));
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('暂不支持 HTML，请选择其他格式。'), findsOneWidget);
+    expect(saver.fileName, isNull);
+    repository.failure = null;
+    await tester.tap(find.text('TXT'));
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(repository.options?.format, ThreadArchiveFormat.text);
+    expect(saver.fileName, '星海.zip');
+  });
+
   testWidgets('图片超限后切换格式立即提交，仍按新格式附带图片', (tester) async {
     final repository = _ExportRepository()
       ..failure = const ApiFailure(httpStatus: 413, businessCode: 41301);

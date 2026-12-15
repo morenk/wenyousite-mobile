@@ -204,21 +204,27 @@ class ApiThreadManagementRepository implements ThreadManagementRepository {
     String threadId,
     ThreadArchiveOptions options,
   ) async {
+    final format = switch (options.format) {
+      ThreadArchiveFormat.html => _htmlFormat,
+      ThreadArchiveFormat.text => ThreadExportDtoFormatEnum.TXT,
+      ThreadArchiveFormat.markdown => ThreadExportDtoFormatEnum.MARKDOWN,
+      ThreadArchiveFormat.both => ThreadExportDtoFormatEnum.BOTH,
+    };
+    if (format == null) {
+      throw const ApiFailure(
+        source: FailureSource.expected,
+        reason: FailureReason.validation,
+        recoveryAction: FailureRecoveryAction.none,
+        diagnosticCode: unsupportedThreadArchiveFormatCode,
+      );
+    }
     try {
       final response = await _threadsApi.threadsExport(
         id: threadId,
         extra: ApiRequestPolicy.authenticatedNonReplayable.extra,
         threadExportDto: ThreadExportDto(
           (builder) => builder
-            ..format = switch (options.format) {
-              ThreadArchiveFormat.html =>
-                _htmlFormat ??
-                    (throw const ApiFailure(userMessage: '暂不支持 HTML，请选择其他格式。')),
-              ThreadArchiveFormat.text => ThreadExportDtoFormatEnum.TXT,
-              ThreadArchiveFormat.markdown =>
-                ThreadExportDtoFormatEnum.MARKDOWN,
-              ThreadArchiveFormat.both => ThreadExportDtoFormatEnum.BOTH,
-            }
+            ..format = format
             ..includeAuthors = options.includeAuthors
             ..includeTimestamps = options.includeTimestamps
             ..includeFloorNumbers = options.includeFloorNumbers

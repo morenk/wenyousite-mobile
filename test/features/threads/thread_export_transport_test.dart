@@ -70,11 +70,22 @@ void main() {
             const ThreadArchiveOptions(format: ThreadArchiveFormat.html),
           ),
           throwsA(
-            isA<ApiFailure>().having(
-              (error) => error.userMessage,
-              'message',
-              contains('HTML'),
-            ),
+            isA<ApiFailure>()
+                .having(
+                  (error) => error.reason,
+                  'reason',
+                  FailureReason.validation,
+                )
+                .having(
+                  (error) => error.recoveryAction,
+                  'recovery',
+                  FailureRecoveryAction.none,
+                )
+                .having(
+                  (error) => error.diagnosticCode,
+                  'code',
+                  unsupportedThreadArchiveFormatCode,
+                ),
           ),
         );
         expect(adapter.requests, isEmpty);

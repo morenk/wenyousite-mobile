@@ -5,6 +5,7 @@ import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/application/document_saver.dart';
 import 'package:wenyousite_mobile/core/application/failure_mapping.dart';
+import 'package:wenyousite_mobile/core/application/user_facing_failure.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_sheet.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
@@ -116,7 +117,11 @@ class _ThreadExportSheetState extends ConsumerState<ThreadExportSheet> {
                   413 when _imageLimit => '帖子图片超过导出上限。',
                   413 => '帖子内容超过导出上限。',
                   429 => '导出请求过于频繁，请稍后重试。',
-                  _ => failure.userMessage,
+                  _
+                      when failure.diagnosticCode ==
+                          unsupportedThreadArchiveFormatCode =>
+                    '暂不支持 HTML，请选择其他格式。',
+                  _ => UserFacingFailure.fromApi(failure).message,
                 },
                 detail: wenyouFailureDetail(failure),
               ),
