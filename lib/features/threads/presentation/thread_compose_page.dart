@@ -358,87 +358,75 @@ class _ThreadComposePageState extends ConsumerState<ThreadComposePage>
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Expanded(
-                              child: Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  Semantics(
-                                    textField: true,
-                                    label: '主题正文编辑器',
-                                    child: TextFontQuillEditor(
-                                      editorKey: const Key('compose-body'),
-                                      controller: _editorSession.controller,
-                                      focusNode: _editorSession.focusNode,
-                                      scrollController:
-                                          _editorSession.scrollController,
-                                      config: QuillEditorConfig(
-                                        onTapUp: (details, _) =>
-                                            editorAudioOwnsPointer(
-                                              context,
-                                              details.globalPosition,
-                                            ),
-                                        onSingleLongTapStart: (details, _) =>
-                                            editorAudioOwnsPointer(
-                                              context,
-                                              details.globalPosition,
-                                            ),
-                                        onSingleLongTapEnd: (details, _) =>
-                                            editorAudioOwnsPointer(
-                                              context,
-                                              details.globalPosition,
-                                            ),
-                                        scrollable: true,
-                                        expands: true,
-                                        paintCursorAboveText: true,
-                                        padding: EdgeInsets.fromLTRB(
-                                          horizontalPadding,
-                                          tokens.space16,
-                                          horizontalPadding,
-                                          tokens.space16,
+                              child: Semantics(
+                                textField: true,
+                                label: '主题正文编辑器',
+                                child: TextFontQuillEditor(
+                                  mentionsEnabled: enabled,
+                                  mentionThreadId: state.remoteDraft?.id,
+                                  editorKey: const Key('compose-body'),
+                                  controller: _editorSession.controller,
+                                  focusNode: _editorSession.focusNode,
+                                  scrollController:
+                                      _editorSession.scrollController,
+                                  config: QuillEditorConfig(
+                                    onTapUp: (details, _) =>
+                                        editorAudioOwnsPointer(
+                                          context,
+                                          details.globalPosition,
                                         ),
-                                        placeholder: '从这里开始写正文…',
-                                        customStyles: wenyouEditorTextStyles(
+                                    onSingleLongTapStart: (details, _) =>
+                                        editorAudioOwnsPointer(
+                                          context,
+                                          details.globalPosition,
+                                        ),
+                                    onSingleLongTapEnd: (details, _) =>
+                                        editorAudioOwnsPointer(
+                                          context,
+                                          details.globalPosition,
+                                        ),
+                                    scrollable: true,
+                                    expands: true,
+                                    paintCursorAboveText: true,
+                                    padding: EdgeInsets.fromLTRB(
+                                      horizontalPadding,
+                                      tokens.space16,
+                                      horizontalPadding,
+                                      tokens.space16,
+                                    ),
+                                    placeholder: '从这里开始写正文…',
+                                    customStyles: wenyouEditorTextStyles(
+                                      context,
+                                      bodyFontSize: ref.watch(
+                                        threadBodyFontSizeProvider,
+                                      ),
+                                    ),
+                                    // Flutter Quill 尚未稳定开放自定义块前导渲染入口。
+                                    // ignore: experimental_member_use
+                                    customLeadingBlockBuilder:
+                                        wenyouEditorLeadingBlockBuilder(
                                           context,
                                           bodyFontSize: ref.watch(
                                             threadBodyFontSizeProvider,
                                           ),
                                         ),
-                                        // Flutter Quill 尚未稳定开放自定义块前导渲染入口。
-                                        // ignore: experimental_member_use
-                                        customLeadingBlockBuilder:
-                                            wenyouEditorLeadingBlockBuilder(
-                                              context,
-                                              bodyFontSize: ref.watch(
-                                                threadBodyFontSizeProvider,
-                                              ),
-                                            ),
-                                        embedBuilders:
-                                            wenyouEditorEmbedBuilders(
-                                              mentionLabels:
-                                                  _editorSession.mentionLabels,
-                                              mediaDisplays:
-                                                  _editorSession.mediaDisplays,
-                                              mediaAudios:
-                                                  _editorSession.mediaAudios,
-                                              editorFocusNode:
-                                                  _editorSession.focusNode,
-                                              pendingImages: _pendingImages,
-                                            ),
-                                        customShortcuts:
-                                            _editorSession.clipboardShortcuts,
-                                        customActions:
-                                            _editorSession.clipboardActions,
-                                        contextMenuBuilder:
-                                            _editorSession.buildContextMenu,
-                                      ),
+                                    embedBuilders: wenyouEditorEmbedBuilders(
+                                      mentionLabels:
+                                          _editorSession.mentionLabels,
+                                      mediaDisplays:
+                                          _editorSession.mediaDisplays,
+                                      mediaAudios: _editorSession.mediaAudios,
+                                      editorFocusNode: _editorSession.focusNode,
+                                      pendingImages: _pendingImages,
                                     ),
+                                    customShortcuts:
+                                        _editorSession.clipboardShortcuts,
+                                    customActions:
+                                        _editorSession.clipboardActions,
+                                    contextMenuBuilder:
+                                        _editorSession.buildContextMenu,
                                   ),
-                                  MentionSuggestions(
-                                    controller: _editorSession.controller,
-                                    focusNode: _editorSession.focusNode,
-                                    threadId: state.remoteDraft?.id,
-                                    enabled: enabled,
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
                             Visibility(

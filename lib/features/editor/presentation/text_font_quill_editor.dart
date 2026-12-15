@@ -7,6 +7,7 @@ import 'package:wenyousite_mobile/core/text_fonts/text_font_runtime.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_scope.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_font_download_progress.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/literal_text_quill_controller.dart';
+import 'package:wenyousite_mobile/features/editor/presentation/mention_suggestions.dart';
 
 class TextFontQuillEditor extends StatefulWidget {
   const TextFontQuillEditor({
@@ -15,6 +16,8 @@ class TextFontQuillEditor extends StatefulWidget {
     required this.scrollController,
     required this.config,
     this.editorKey,
+    this.mentionsEnabled = false,
+    this.mentionThreadId,
     super.key,
   });
   final QuillController controller;
@@ -22,12 +25,15 @@ class TextFontQuillEditor extends StatefulWidget {
   final ScrollController scrollController;
   final QuillEditorConfig config;
   final Key? editorKey;
+  final bool mentionsEnabled;
+  final String? mentionThreadId;
 
   @override
   State<TextFontQuillEditor> createState() => _TextFontQuillEditorState();
 }
 
 class _TextFontQuillEditorState extends State<TextFontQuillEditor> {
+  final _mentions = GlobalKey<MentionSuggestionsState>();
   Map<String, String> _texts = {};
   int _applicationGeneration = -1;
   String? _applicationFont;
@@ -142,31 +148,49 @@ class _TextFontQuillEditorState extends State<TextFontQuillEditor> {
     return Column(
       children: [
         Expanded(
-          child: QuillEditor(
-            key: widget.editorKey,
-            controller: widget.controller,
-            focusNode: widget.focusNode,
-            scrollController: widget.scrollController,
-            config: widget.config.copyWith(
-              customStyleBuilder: (attribute) {
-                if (attribute.key != 'font') {
-                  return widget.config.customStyleBuilder?.call(attribute) ??
-                      const TextStyle();
-                }
-                // 空家族让未加载/未知 ID 使用平台回退，绝不把协议 ID 当家族名。
-                final id = attribute.value as String;
-                return styles.putIfAbsent(
-                  id,
-                  () =>
-                      runtime?.style(
-                        id,
-                        const TextStyle(fontFamily: ''),
-                        text: _texts[id] ?? '',
-                      ) ??
-                      const TextStyle(fontFamily: ''),
-                );
-              },
-            ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              QuillEditor(
+                key: widget.editorKey,
+                controller: widget.controller,
+                focusNode: widget.focusNode,
+                scrollController: widget.scrollController,
+                config: widget.config.copyWith(
+                  onKeyPressed: widget.mentionsEnabled
+                      ? (event, _) => _mentions.currentState?.handleKey(event)
+                      : null,
+                  customStyleBuilder: (attribute) {
+                    if (attribute.key != 'font') {
+                      return widget.config.customStyleBuilder?.call(
+                            attribute,
+                          ) ??
+                          const TextStyle();
+                    }
+                    // 空家族让未加载/未知 ID 使用平台回退，绝不把协议 ID 当家族名。
+                    final id = attribute.value as String;
+                    return styles.putIfAbsent(
+                      id,
+                      () =>
+                          runtime?.style(
+                            id,
+                            const TextStyle(fontFamily: ''),
+                            text: _texts[id] ?? '',
+                          ) ??
+                          const TextStyle(fontFamily: ''),
+                    );
+                  },
+                ),
+              ),
+              if (widget.mentionsEnabled)
+                MentionSuggestions(
+                  key: _mentions,
+                  controller: widget.controller,
+                  focusNode: widget.focusNode,
+                  threadId: widget.mentionThreadId,
+                  enabled: true,
+                ),
+            ],
           ),
         ),
         if (widget.controller case final LiteralTextQuillController controller)
