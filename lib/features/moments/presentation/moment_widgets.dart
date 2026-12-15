@@ -181,21 +181,44 @@ class MomentTextCover extends StatelessWidget {
       MomentTextCoverTheme.mint => (tokens.successSoft, tokens.success),
       MomentTextCoverTheme.amber => (tokens.warningSoft, tokens.warning),
     };
+    final style = Theme.of(
+      context,
+    ).textTheme.wenyouPageTitle.copyWith(color: foreground);
+    final em = MediaQuery.textScalerOf(context).scale(style.fontSize!);
+    final lineHeight = (em * (style.height ?? 1)).ceilToDouble();
     return ColoredBox(
       color: background,
-      child: Padding(
-        padding: EdgeInsets.all(tokens.space24),
-        child: Center(
-          child: Text(
-            title,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.wenyouPageTitle.copyWith(color: foreground),
-          ),
-        ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // 文字封面沿用图片比例。先让出留白，再按完整行数省略，避免放大字号后只画出半行。
+          final horizontal = ((constraints.maxWidth - 3 * em) / 2)
+              .clamp(tokens.space4, tokens.space24)
+              .toDouble();
+          final vertical =
+              constraints.maxHeight >= 3 * lineHeight + 2 * tokens.space24
+              ? tokens.space24
+              : tokens.space8;
+          final lines = constraints.hasBoundedHeight
+              ? ((constraints.maxHeight - 2 * vertical) / lineHeight)
+                    .floor()
+                    .clamp(1, 3)
+              : 3;
+          return Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: horizontal,
+              vertical: vertical,
+            ),
+            child: Center(
+              child: Text(
+                title,
+                maxLines: lines,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: style,
+              ),
+            ),
+          );
+        },
       ),
     );
   }

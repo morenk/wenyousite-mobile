@@ -41,6 +41,8 @@ void main() {
       subthreadRepository: ThreadManagementTestSubthreadRepository(),
     );
     expect(find.byType(WenyouSettingsTypography), findsOneWidget);
+    final create = find.byKey(const Key('subthread-management-create'));
+    expect(create, findsNothing);
 
     await tester.tap(
       find.byKey(
@@ -53,9 +55,10 @@ void main() {
 
     expect(find.text('子贴管理'), findsOneWidget);
     expect(
-      find.byKey(const Key('subthread-management-create')),
+      find.ancestor(of: create, matching: find.byType(AppBar)),
       findsOneWidget,
     );
+    expect(create.hitTestable(), findsOneWidget);
   });
 
   testWidgets('主题标签完成编辑后关闭面板并更新表单', (tester) async {

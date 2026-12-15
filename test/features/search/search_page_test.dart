@@ -13,9 +13,97 @@ import 'package:wenyousite_mobile/features/search/presentation/search_page.dart'
 import 'package:wenyousite_mobile/features/thread_feed/thread_feed_catalog.dart';
 import 'package:wenyousite_mobile/features/thread_feed/thread_feed_models.dart';
 
+import '../../support/deterministic_test_fonts.dart';
 import '../../support/fake_thread_category_catalog.dart';
 
 void main() {
+  setUpAll(loadDeterministicTestFonts);
+
+  testWidgets('从首页推入搜索，返回键与双倍字号查询栏同时可用', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final repository = _FakeSearchRepository();
+    final router = GoRouter(
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (context, _) => Scaffold(
+            body: TextButton(
+              onPressed: () => context.push('/search'),
+              child: const Text('进入搜索'),
+            ),
+          ),
+        ),
+        GoRoute(path: '/search', builder: (_, _) => const SearchPage()),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          searchControllerProvider.overrideWith(
+            (ref) => SearchController(repository),
+          ),
+          threadCategoryCatalogRepositoryProvider.overrideWithValue(
+            FakeThreadCategoryCatalogRepository(),
+          ),
+        ],
+        child: MaterialApp.router(theme: AppTheme.dark, routerConfig: router),
+      ),
+    );
+    await tester.tap(find.text('进入搜索'));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const Key('search-query-input'));
+    final back = find.byTooltip(
+      MaterialLocalizations.of(tester.element(field)).backButtonTooltip,
+    );
+    expect(back.hitTestable(), findsOneWidget);
+    for (final label in ['动态', '主题', '楼层', '用户']) {
+      expect(find.text(label).hitTestable(), findsOneWidget);
+    }
+    await tester.enterText(field, '星海');
+    await tester.tap(find.byKey(const Key('search-submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('星海旅团'), findsOneWidget);
+    await expectLater(
+      find.byType(SearchPage),
+      matchesGoldenFile('goldens/search_results_320_2x_dark.png'),
+    );
+    await tester.tap(find.byKey(const Key('search-clear')));
+    await tester.pumpAndSettle();
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    expect(find.text('进入搜索'), findsOneWidget);
+    expect(repository.threadCalls, 1);
+  });
+
+  testWidgets('窄屏大字下从顶栏用键盘提交并清空，不再请求旧词', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 740);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final repository = _FakeSearchRepository();
+    await tester.pumpWidget(_searchApp(repository));
+    final input = find.byKey(const Key('search-query-input'));
+    expect(tester.getTopLeft(input).dy, lessThanOrEqualTo(20));
+    await tester.enterText(input, '星海');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('星海旅团'), findsOneWidget);
+    final clear = find.byKey(const Key('search-clear'));
+    expect(tester.getSize(clear).shortestSide, greaterThanOrEqualTo(48));
+    await tester.tap(clear);
+    await tester.pumpAndSettle();
+    expect(find.text('星海旅团'), findsNothing);
+    expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+    expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+    expect(repository.threadCalls, 1);
+  });
+
   testWidgets('长列表滚动后查询输入和分类保持可操作', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 700);

@@ -343,6 +343,7 @@ Future<void> copyToolText(BuildContext context, String text) async {
 class ToolResult extends StatelessWidget {
   const ToolResult({
     required this.text,
+    this.actions,
     this.fixedLayout = false,
     this.fromRight = false,
     this.revision,
@@ -350,12 +351,15 @@ class ToolResult extends StatelessWidget {
     super.key,
   });
   final String text;
+  final Widget? actions;
   final bool fixedLayout;
   final bool fromRight;
   final int? revision;
   final bool protectCombiningMarks;
   @override
   Widget build(BuildContext context) {
+    if (text.isEmpty) return actions ?? const SizedBox.shrink();
+    final tokens = context.wenyouTokens;
     final content = Text(
       text,
       key: const Key('tool-result-text'),
@@ -364,34 +368,57 @@ class ToolResult extends StatelessWidget {
         height: protectCombiningMarks ? 2 : null,
       ),
     );
-    return ToolSection(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            key: const Key('tool-copy'),
-            style: TextButton.styleFrom(
-              minimumSize: Size(0, context.wenyouTokens.minimumTouchTarget),
-            ),
-            onPressed: () => copyToolText(context, text),
-            child: const Text('复制结果'),
-          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            if (actions != null) ...[
+              Expanded(child: actions!),
+              SizedBox(width: tokens.space8),
+            ],
+            if (actions != null &&
+                MediaQuery.textScalerOf(context).scale(14) > 20)
+              IconButton(
+                key: const Key('tool-copy'),
+                tooltip: '复制结果',
+                onPressed: () => copyToolText(context, text),
+                icon: const WenyouIcon(WenyouIconIds.actionCopy),
+              )
+            else
+              TextButton.icon(
+                key: const Key('tool-copy'),
+                style: TextButton.styleFrom(
+                  minimumSize: Size.square(tokens.minimumTouchTarget),
+                  foregroundColor: tokens.brandForeground,
+                ),
+                onPressed: () => copyToolText(context, text),
+                icon: const WenyouIcon(WenyouIconIds.actionCopy),
+                label: const Text('复制结果'),
+              ),
+          ],
         ),
-        // 选择区域放在滚动视口外，让触屏横向拖动优先交给滚动器。
-        SelectionArea(
-          child: ToolResultViewport(
-            resetToken: revision ?? text,
-            horizontal: fixedLayout,
-            fromRight: fromRight,
-            child: protectCombiningMarks
-                ? Padding(
-                    padding: EdgeInsets.symmetric(
-                      vertical: context.wenyouTokens.space8,
-                    ),
-                    child: content,
-                  )
-                : content,
-          ),
+        SizedBox(height: tokens.space12),
+        ToolSection(
+          children: [
+            // 选择区域放在滚动视口外，让触屏横向拖动优先交给滚动器。
+            SelectionArea(
+              child: ToolResultViewport(
+                resetToken: revision ?? text,
+                horizontal: fixedLayout,
+                fromRight: fromRight,
+                child: protectCombiningMarks
+                    ? Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: context.wenyouTokens.space8,
+                        ),
+                        child: content,
+                      )
+                    : content,
+              ),
+            ),
+          ],
         ),
       ],
     );

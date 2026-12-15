@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_capabilities.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
-import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/application/editor_toolbar_preference.dart';
 import 'package:wenyousite_mobile/core/application/thread_font_preference.dart';
@@ -150,6 +149,11 @@ class _ThreadComposePageState extends ConsumerState<ThreadComposePage>
         _pendingImages.restoring ||
         !_pendingImages.isCurrent;
     _editorSession.readOnly = locked;
+    final visibleHeight =
+        MediaQuery.sizeOf(context).height -
+        MediaQuery.viewInsetsOf(context).bottom -
+        MediaQuery.paddingOf(context).vertical;
+    final target = context.wenyouTokens.minimumTouchTarget;
 
     return PopScope<Object?>(
       canPop: _allowPop && !_toolbarController.trayOpen,
@@ -160,6 +164,10 @@ class _ThreadComposePageState extends ConsumerState<ThreadComposePage>
       },
       child: Scaffold(
         appBar: AppBar(
+          // 取色时标题与发布栏已收起，沿用取色面板原有的可见高度和滚动位置。
+          toolbarHeight: !_colorPickerOpen && visibleHeight < target * 6
+              ? target
+              : null,
           title: const Text('写主题'),
           actions: [
             if (state.phase == ThreadComposePhase.ready ||
@@ -252,14 +260,13 @@ class _ThreadComposePageState extends ConsumerState<ThreadComposePage>
                   _colorPickerOpen ||
                   pageConstraints.maxHeight <
                       WenyouEditorTextColorContract.minimumTarget * 7;
+              final headerMaxHeight = pageConstraints.maxHeight * .55;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   EditorPublishWaiting(images: _pendingImages),
                   ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: pageConstraints.maxHeight * .55,
-                    ),
+                    constraints: BoxConstraints(maxHeight: headerMaxHeight),
                     child: SingleChildScrollView(
                       key: const Key('compose-header-scroll'),
                       child: Column(
@@ -283,55 +290,18 @@ class _ThreadComposePageState extends ConsumerState<ThreadComposePage>
                                   padding: EdgeInsets.symmetric(
                                     horizontal: horizontalPadding,
                                   ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '主题标题',
-                                        key: const Key('compose-title-label'),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .wenyouCaptionEmphasis
-                                            .copyWith(color: tokens.mutedText),
-                                      ),
-                                      TextField(
-                                        key: const Key('compose-title'),
-                                        controller: _titleController,
-                                        enabled: !locked,
-                                        maxLength: 100,
-                                        maxLines:
-                                            compact || _editorSession.hasFocus
-                                            ? 1
-                                            : 3,
-                                        minLines: 1,
-                                        textInputAction: TextInputAction.next,
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.wenyouPageTitle,
-                                        decoration: const InputDecoration(
-                                          hintText: '一句话说明这个主题',
-                                          counterText: '',
-                                          filled: false,
-                                          border: InputBorder.none,
-                                          enabledBorder: InputBorder.none,
-                                          disabledBorder: InputBorder.none,
-                                          focusedBorder: InputBorder.none,
-                                          contentPadding: EdgeInsets.symmetric(
-                                            vertical: 4,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                                  child: ThreadComposeTitleField(
+                                    controller: _titleController,
+                                    enabled: !locked,
+                                    singleLine:
+                                        compact || _editorSession.hasFocus,
+                                    headerMaxHeight: headerMaxHeight,
                                   ),
                                 ),
                                 ThreadComposeMetadataBar(
-                                  categoryValue:
-                                      selectedCategory?.name ?? '未选择',
-                                  visibilityValue: state.visibility.label,
-                                  tagsValue: state.tags.isEmpty
-                                      ? '未添加'
-                                      : '${state.tags.length} 个',
+                                  category: selectedCategory?.name,
+                                  visibility: state.visibility,
+                                  tagCount: state.tags.length,
                                   activePanel: _metadataPanel,
                                   enabled: !locked,
                                   onPanelChanged: (panel) {
@@ -390,7 +360,10 @@ class _ThreadComposePageState extends ConsumerState<ThreadComposePage>
                                     paintCursorAboveText: true,
                                     padding: EdgeInsets.fromLTRB(
                                       horizontalPadding,
-                                      tokens.space16,
+                                      constraints.maxHeight <
+                                              tokens.minimumTouchTarget * 3
+                                          ? 0
+                                          : tokens.space16,
                                       horizontalPadding,
                                       tokens.space16,
                                     ),

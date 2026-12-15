@@ -110,23 +110,20 @@ class _VerticalToolPanelState extends State<VerticalToolPanel> {
       SizedBox(height: context.wenyouTokens.space12),
       if (_error != null && _input.text.length <= toolTextLimit)
         ToolError(_error),
-      ToolActions(
-        onGenerate: _generate,
-        onClear: () => setState(() {
-          _input.clear();
-          _result = null;
-          _error = null;
-        }),
-      ),
-      if (_result != null && _result!.isNotEmpty) ...[
-        SizedBox(height: context.wenyouTokens.space12),
-        ToolResult(
-          text: _result!,
-          revision: _resultRevision,
-          fixedLayout: true,
-          fromRight: _resultDirection == ReadingDirection.right,
+      ToolResult(
+        actions: ToolActions(
+          onGenerate: _generate,
+          onClear: () => setState(() {
+            _input.clear();
+            _result = null;
+            _error = null;
+          }),
         ),
-      ],
+        text: _result ?? '',
+        revision: _resultRevision,
+        fixedLayout: true,
+        fromRight: _resultDirection == ReadingDirection.right,
+      ),
     ],
   );
 }

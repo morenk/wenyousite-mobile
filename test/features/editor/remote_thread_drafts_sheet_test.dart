@@ -101,6 +101,13 @@ void main() {
     expect(find.textContaining('演绎'), findsNWidgets(2));
     expect(find.textContaining('DEDUCTION'), findsNothing);
     expect(find.text('正在编辑'), findsOneWidget);
+    final current = find.byKey(const Key('remote-draft-open-draft-current'));
+    expect(tester.getSize(current).height, greaterThanOrEqualTo(48));
+    expect(
+      tester.getCenter(find.textContaining('更新于').first).dy,
+      closeTo(tester.getCenter(current).dy, 1),
+    );
+    expect(find.text('#跑团'), findsNWidgets(2));
     expect(
       tester
           .widget<IconButton>(

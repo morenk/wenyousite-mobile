@@ -30,6 +30,8 @@
 
 个人中心的收藏夹入口位于私人工具区，仍导航到统一主题／动态收藏目录。收藏目录失败操作统一为“重试”；底部导航和发布选择器保持。
 
+主栏布局候选，待负责人真机验收。首页、动态和消息将各自最常用的操作放在安全区内的首行，页面名称保留在底部导航和读屏名称中。“我的”在资料就绪后从资料头开始。需要返回上一级时，共享浏览页顶栏会保留返回按钮。底部的四个分支和中央发布动作保持原位。覆盖场景与首屏位置见[主栏与功能页布局候选](../architecture/mobile-ui-space-candidate.md)。
+
 启动门禁包裹 `/home`、`/moments`、`/notifications`、`/me` 四个保状态分支，底栏固定为“首页 / 动态 / 发布 / 消息 / 我的”；中央粉色“发布”是动作而非分支，`/search` 由首页和动态顶栏进入，公开 `/appearance` 由游客“我的”和登录后的账号设置进入。系统启动层只承担 Flutter 第一帧之前不可避免的过渡，Android 与 iOS 均保持纯白底色，不显示标识或文案；从 Flutter 首帧开始使用已恢复或跟随系统解析后的主题，品牌加载页、系统状态栏和导航栏同步采用当前语义色。Android 冷启动的零尺寸预热帧只保留空白，拿到有效 viewport 后才构建品牌内容。四个分支与壳容器间瞬时切换并保留状态；Android 真实业务页入栈和返回由应用主题统一提供 180ms 水平位移，不缩放或淡化当前页。门禁结合构建策略、契约兼容性与安装包实际可用性决定继续进入、推荐更新、强制更新或等待新版；Android 先用 `/meta.mobileCompatibility` 的 HTTPS 地址校验下载响应元数据，确认包名、构建、版本名、大小和 SHA-256 后才显示更新动作，下载验证后唤起系统安装器，iOS 外跳 TestFlight。任一主导航分支点击发布都会在按钮上方打开“发布主题帖 / 发布动态”两项锚点气泡，选择后进入受保护的 `/compose/thread` 或 `/compose/moment`；外部点击只关闭气泡，不触发底栏后方页面。入口统一朗读“发布内容”；游客登录或注册成功后恢复创建目标。登录用户的消息图标展示“通知未读 + 私聊未读/请求”的合计角标，进入分支与回前台时分别校准两类服务端事实；该角标使用 Foundation `destructive / onDestructive`，高 16dp、10sp 粗体等宽数字，超过 99 显示 `99+`，零值隐藏。消息中心的“通知 / 私聊”使用共享等宽内容页签，支持点按或在内容区左右滑动切换并通过规范 URL 保存栏目；横滑只作用于页面内部栏目，不切换底部主分支。
 
 首页、动态与消息的相邻栏目内容统一按 Foundation standard 180ms 沿切换方向轻量入场，减少动态效果时瞬时完成；页签保持稳定，动态与消息按需构建并保留已访问栏目，避免切换时整页闪烁或重复读取。
@@ -146,6 +148,8 @@ Android 的 Debug、Profile 和 Release 均仅支持 `arm64-v8a`，使用 ARM64 
 遵循[导航](../architecture/navigation.md)、[网络与会话](../architecture/networking.md)、[依赖边界与架构门禁](../architecture/dependencies.md)和[Foundation v6.9.0 Flutter profile](https://github.com/morenk/wenyousite-foundation/blob/v6.9.0/docs/platforms/mobile.md)。app 组合层只连接 capability、全局外观与跨 feature 缓存失效等接口，不持有业务页面状态。亮色与黑夜只使用中央 `WenyouThemeTokens`、Foundation 语义色/等级/图标及全局 `ColorScheme`；图片内容与布局结构保持一致。原生图标与启动图只同步 Foundation 平台资产，Flutter 页面只消费 `WenyouBrandContract` 和 `WenyouBrandMark`；更新页复用中央 Token、语义图标、共享面板、状态横幅和 Foundation 最小触控目标的主按钮，以“当前构建 → 可用构建”作为版本识别元素。Android 竖屏优先；iOS 不下载 IPA，只交给 TestFlight。
 
 ## 11. 测试场景与验收条件
+
+- [ ] 候选待真机复验。带顶部和底部安全区依次打开首页、动态、消息、我的，确认发布入口始终可用，返回首页仍是原分类。见 `test/features/app_shell/main_tabs_layout_test.dart`。
 
 - [ ] 候选待负责人复验。检查首页展开、关闭与到期，下拉刷新和恢复前台无重复提示，旧版及公告异常时仍可启动。Android 站务提醒在账号匹配前不跳转关联主题，详见[通知模块](notifications.md)。
 

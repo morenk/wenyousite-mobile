@@ -8,25 +8,96 @@ import 'package:wenyousite_mobile/core/markdown/markdown_delta_codec.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/threads/application/thread_compose_controller.dart';
+import 'package:wenyousite_mobile/features/threads/domain/thread_compose_models.dart';
 
 enum ThreadRemoteDraftAction { save, open }
 
 enum ThreadComposeMetadataPanel { category, visibility, tags }
 
+class ThreadComposeTitleField extends StatelessWidget {
+  const ThreadComposeTitleField({
+    required this.controller,
+    required this.enabled,
+    required this.singleLine,
+    required this.headerMaxHeight,
+    super.key,
+  });
+
+  final TextEditingController controller;
+  final bool enabled;
+  final bool singleLine;
+  final double headerMaxHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.wenyouTokens;
+    final text = Theme.of(context).textTheme;
+    final caption = text.wenyouCaptionEmphasis;
+    final captionHeight =
+        MediaQuery.textScalerOf(context).scale(caption.fontSize!) *
+        (caption.height ?? 1);
+    // 高键盘下先让出说明行，保留标题、发布设置的点按空间和同一个输入焦点。
+    final tight =
+        headerMaxHeight <
+        tokens.minimumTouchTarget * 2 + captionHeight + tokens.space4;
+    const label = '主题标题';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Visibility(
+          visible: !tight,
+          child: ExcludeSemantics(
+            child: Text(
+              label,
+              key: const Key('compose-title-label'),
+              style: caption.copyWith(color: tokens.mutedText),
+            ),
+          ),
+        ),
+        Semantics(
+          label: label,
+          child: TextField(
+            key: const Key('compose-title'),
+            controller: controller,
+            enabled: enabled,
+            maxLength: 100,
+            maxLines: singleLine ? 1 : 3,
+            minLines: 1,
+            textInputAction: TextInputAction.next,
+            style: tight ? text.wenyouSubsectionTitle : text.wenyouPageTitle,
+            decoration: InputDecoration(
+              hintText: '一句话说明这个主题',
+              counterText: '',
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              disabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              contentPadding: EdgeInsets.symmetric(
+                vertical: tight ? 0 : tokens.space4,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class ThreadComposeMetadataBar extends StatelessWidget {
   const ThreadComposeMetadataBar({
-    required this.categoryValue,
-    required this.visibilityValue,
-    required this.tagsValue,
+    required this.category,
+    required this.visibility,
+    required this.tagCount,
     required this.activePanel,
     required this.enabled,
     required this.onPanelChanged,
     super.key,
   });
 
-  final String categoryValue;
-  final String visibilityValue;
-  final String tagsValue;
+  final String? category;
+  final ThreadComposeVisibility visibility;
+  final int tagCount;
   final ThreadComposeMetadataPanel? activePanel;
   final bool enabled;
   final ValueChanged<ThreadComposeMetadataPanel> onPanelChanged;
@@ -36,9 +107,9 @@ class ThreadComposeMetadataBar extends StatelessWidget {
     final tokens = context.wenyouTokens;
     return Container(
       key: const Key('compose-publish-settings'),
-      height: tokens.minimumTouchTarget,
+      constraints: BoxConstraints(minHeight: tokens.minimumTouchTarget),
       padding: EdgeInsets.symmetric(horizontal: tokens.space8),
-      decoration: BoxDecoration(
+      foregroundDecoration: BoxDecoration(
         border: Border.symmetric(horizontal: BorderSide(color: tokens.border)),
       ),
       child: Row(
@@ -48,7 +119,8 @@ class ThreadComposeMetadataBar extends StatelessWidget {
               key: const Key('compose-category'),
               icon: WenyouIconIds.contentCategory,
               title: '分类',
-              value: categoryValue,
+              value: category ?? '未选择',
+              label: category ?? '选分类',
               selected: activePanel == ThreadComposeMetadataPanel.category,
               enabled: enabled,
               onPressed: () =>
@@ -58,9 +130,12 @@ class ThreadComposeMetadataBar extends StatelessWidget {
           Expanded(
             child: _MetadataButton(
               key: const Key('compose-visibility'),
-              icon: WenyouIconIds.actionShow,
+              icon: visibility == ThreadComposeVisibility.private
+                  ? WenyouIconIds.actionHide
+                  : WenyouIconIds.actionShow,
               title: '可见性',
-              value: visibilityValue,
+              value: visibility.label,
+              label: visibility.label,
               selected: activePanel == ThreadComposeMetadataPanel.visibility,
               enabled: enabled,
               onPressed: () =>
@@ -69,9 +144,11 @@ class ThreadComposeMetadataBar extends StatelessWidget {
           ),
           Expanded(
             child: _MetadataButton(
+              key: const Key('compose-tag-count'),
               icon: WenyouIconIds.contentTag,
               title: '标签',
-              value: tagsValue,
+              value: tagCount == 0 ? '未添加' : '$tagCount 个',
+              label: tagCount == 0 ? '加标签' : '标签 $tagCount',
               selected: activePanel == ThreadComposeMetadataPanel.tags,
               enabled: enabled,
               onPressed: () => onPanelChanged(ThreadComposeMetadataPanel.tags),
@@ -88,6 +165,7 @@ class _MetadataButton extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.value,
+    required this.label,
     required this.selected,
     required this.enabled,
     required this.onPressed,
@@ -97,6 +175,7 @@ class _MetadataButton extends StatelessWidget {
   final String icon;
   final String title;
   final String value;
+  final String label;
   final bool selected;
   final bool enabled;
   final VoidCallback onPressed;
@@ -107,14 +186,18 @@ class _MetadataButton extends StatelessWidget {
     final semanticLabel = '$title：$value';
     return Semantics(
       button: true,
+      selected: selected,
+      enabled: enabled,
+      onTap: enabled ? onPressed : null,
+      excludeSemantics: true,
       label: semanticLabel,
       child: Tooltip(
         message: title,
-        child: TextButton.icon(
+        child: TextButton(
           onPressed: enabled ? onPressed : null,
           style: ButtonStyle(
             minimumSize: WidgetStatePropertyAll(
-              Size(0, tokens.minimumTouchTarget),
+              Size.square(tokens.minimumTouchTarget),
             ),
             padding: WidgetStatePropertyAll(
               EdgeInsets.symmetric(horizontal: tokens.space4),
@@ -132,12 +215,41 @@ class _MetadataButton extends StatelessWidget {
                   : tokens.text,
             ),
           ),
-          icon: WenyouIcon(icon, size: 18),
-          label: Text(
-            '$title · $value',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.wenyouCaptionEmphasis,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final style = Theme.of(context).textTheme.wenyouCompactTitle
+                  .copyWith(
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    color: !enabled
+                        ? tokens.mutedText
+                        : selected
+                        ? tokens.brandForeground
+                        : tokens.text,
+                  );
+              final width = TextPainter.computeWidth(
+                text: TextSpan(text: label, style: style),
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context),
+              );
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (width + tokens.space20 + tokens.space4 <=
+                      constraints.maxWidth) ...[
+                    WenyouIcon(icon, size: tokens.space20),
+                    SizedBox(width: tokens.space4),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: style,
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),

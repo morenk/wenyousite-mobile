@@ -21,6 +21,25 @@ import 'moment_pages_test_support.dart';
 
 void registerMomentPagesFeedBookmarksCases() {
   setUpAll(loadDeterministicTestFonts);
+  testWidgets('320dp 双倍字号的文字封面只展示完整行', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 800);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      momentPagesTestFeedApp(MomentPagesTestPageRepository()),
+    );
+    await tester.pumpAndSettle();
+    final label = find.textContaining('这是一个足够长');
+    final block = tester.renderObject<RenderParagraph>(label);
+    expect(
+      block.size.height,
+      greaterThanOrEqualTo(block.getMaxIntrinsicHeight(block.size.width) - 0.1),
+    );
+    expect(tester.widget<Text>(label).overflow, TextOverflow.ellipsis);
+    expect(find.bySemanticsLabel(RegExp('查看动态：这是一个足够长.*动态标题')), findsOneWidget);
+  });
   for (final deleting in [false, true]) {
     testWidgets('动态${deleting ? '删除' : '保存'}成功后本机清理失败只重试清理', (tester) async {
       final repository = MomentPagesTestCleanupPageRepository();
@@ -240,6 +259,14 @@ void registerMomentPagesFeedBookmarksCases() {
     final firstTopLeft = tester.getTopLeft(first);
     final secondTopLeft = tester.getTopLeft(second);
     final thirdTopLeft = tester.getTopLeft(third);
+    expect(firstTopLeft.dy, lessThanOrEqualTo(56));
+    expect(
+      tester.getCenter(find.byKey(const Key('moment-open-search'))).dy,
+      closeTo(
+        tester.getCenter(find.byKey(const Key('moment-feed-filter'))).dy,
+        1,
+      ),
+    );
     expect(firstTopLeft.dx, lessThan(secondTopLeft.dx));
     expect(thirdTopLeft.dx, closeTo(firstTopLeft.dx, 0.1));
     expect(thirdTopLeft.dy, greaterThan(firstTopLeft.dy));

@@ -322,7 +322,7 @@ void registerAppShellAuthNavigationCases() {
 
     expect(sessionRemote.logoutCalls, 1);
     expect(tokenStore.value, isNull);
-    expect(find.text('当前以游客身份浏览'), findsOneWidget);
+    expect(find.text('游客'), findsOneWidget);
     expect(find.text('已安全退出当前账号。'), findsOneWidget);
   });
 

@@ -178,12 +178,9 @@ class _ThreadManagementTags extends StatelessWidget {
         key: const Key('thread-management-edit-tags'),
         onTap: enabled ? onEdit : null,
         child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            tokens.space16,
-            0,
-            tokens.space16,
-            tokens.space12,
-          ),
+          padding: wenyouSettingsIconRowPadding(
+            context,
+          ).copyWith(bottom: tokens.space12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -210,7 +207,9 @@ class _ThreadManagementTags extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: EdgeInsets.only(left: tokens.space32 + tokens.space12),
+                padding: EdgeInsetsDirectional.only(
+                  start: tokens.space32 + tokens.space12,
+                ),
                 child: Wrap(
                   key: const Key('thread-management-tag-summary'),
                   spacing: tokens.space12,

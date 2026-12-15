@@ -70,6 +70,7 @@ void main() {
       expect(find.byKey(const Key('me-open-edit-profile')), findsNothing);
       final tools = find.byKey(const Key('me-personal-tools'));
       final header = tester.getRect(find.byKey(const Key('me-profile-header')));
+      expect(header.top, 0);
       final toolsRect = tester.getRect(tools);
       final toolbox = find.byKey(const Key('me-open-toolbox'));
       expect(find.descendant(of: tools, matching: toolbox), findsOneWidget);
@@ -86,6 +87,13 @@ void main() {
       expect(toolsRect.left, closeTo(header.left, 1));
       expect(toolsRect.right, closeTo(header.right, 1));
       expect(toolsRect.top, closeTo(header.bottom, 1));
+      for (final label in ['主题', '动态', '参与', '回复']) {
+        final tab = find.descendant(
+          of: find.byKey(const Key('me-content-tabs')),
+          matching: find.text(label),
+        );
+        expect(tab.hitTestable(), findsOneWidget);
+      }
       expect(
         tester.getRect(find.byKey(const Key('me-content-tabs'))).top,
         closeTo(toolsRect.bottom, 1),
@@ -97,9 +105,13 @@ void main() {
       await tester.drag(find.byType(NestedScrollView), const Offset(0, -800));
       await tester.pumpAndSettle();
       expect(find.text('主题').hitTestable(), findsOneWidget);
+      final settings = find.byKey(const Key('me-open-settings'));
+      expect(settings.hitTestable(), findsOneWidget);
+      expect(tester.getSize(settings).shortestSide, greaterThanOrEqualTo(48));
+      expect(tester.getRect(settings).top, closeTo(0, 0.1));
       expect(
         tester.getRect(find.byKey(const Key('me-content-tabs'))).top,
-        closeTo(tester.getRect(find.byType(AppBar)).bottom, 0.1),
+        closeTo(tester.getRect(settings).top, 0.1),
       );
       expect(tester.takeException(), isNull);
     });

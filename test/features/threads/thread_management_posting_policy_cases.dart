@@ -181,6 +181,11 @@ void registerThreadManagementPostingPolicyCases() {
     );
     await tester.ensureVisible(find.byKey(rowKey));
     expect(tester.takeException(), isNull);
+    expect(
+      tester.getSize(find.text('主贴发言权限')).height,
+      tester.getSize(find.text('可见范围')).height,
+      reason: '两倍字号下六字标题仍能完整排在一行',
+    );
     await tester.tap(find.byKey(rowKey));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

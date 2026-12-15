@@ -160,6 +160,13 @@ void main() {
       await _tap(tester, find.byKey(const Key('tool-generate')));
       await tester.ensureVisible(find.byKey(const Key('tool-result-text')));
       await tester.pumpAndSettle();
+      final copy = find.byKey(const Key('tool-copy'));
+      final generate = find.byKey(const Key('tool-generate'));
+      expect(
+        tester.getCenter(copy).dy,
+        closeTo(tester.getCenter(generate).dy, 1),
+      );
+      expect(tester.getSize(copy).shortestSide, greaterThanOrEqualTo(48));
       expect(tester.takeException(), isNull);
       await expectLater(
         find.byType(Overlay).first,

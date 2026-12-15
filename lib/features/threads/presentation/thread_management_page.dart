@@ -133,6 +133,9 @@ class _ThreadManagementPageState extends ConsumerState<ThreadManagementPage> {
           actions: [
             if (_section == ThreadManagementSection.settings)
               _ThreadManagementAutosaveIndicator(coordinator: _autosave),
+            if (_section == ThreadManagementSection.subthreads &&
+                state.phase == ThreadManagementPhase.ready)
+              SubthreadCreateButton(threadId: widget.threadId),
           ],
         ),
         body: Column(

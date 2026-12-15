@@ -24,6 +24,74 @@ import '../../support/deterministic_test_fonts.dart';
 void main() {
   setUpAll(loadDeterministicTestFonts);
 
+  testWidgets('消息首行直接切栏目、筛选或全部已读，首条通知紧接操作栏', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 760);
+    addTearDown(tester.view.reset);
+    final repository = _FakeRepository(items: [_item('first')]);
+    final router = _router();
+    final container = await _authenticatedContainer(
+      repository,
+      directMessagesEnabled: true,
+      directUnread: 2,
+    );
+    addTearDown(router.dispose);
+    addTearDown(container.dispose);
+    await _pumpAuthenticated(tester, container, router);
+    final tabs = find.byKey(const Key('message-section-tabs'));
+    for (final key in [
+      'notification-filter-menu',
+      'notification-mark-all-read',
+    ]) {
+      final rect = tester.getRect(find.byKey(Key(key)).hitTestable());
+      expect(rect.shortestSide, greaterThanOrEqualTo(48));
+      expect(rect.center.dy, closeTo(tester.getCenter(tabs).dy, 1));
+    }
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('notification-first'))).dy,
+      lessThanOrEqualTo(56),
+    );
+    final position = tester.getRect(tabs);
+    await tester.tap(find.text('私聊 2'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(tabs), position);
+    expect(
+      find.byKey(const Key('direct-message-view-menu')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('notification-mark-all-read')), findsNothing);
+  });
+
+  testWidgets('同一会话切回私聊保留筛选，新会话重新从会话列表开始', (tester) async {
+    final router = _router(
+      initialLocation: '/notifications?section=directMessages',
+    );
+    final container = await _authenticatedContainer(
+      _FakeRepository(),
+      directMessagesEnabled: true,
+    );
+    addTearDown(router.dispose);
+    addTearDown(container.dispose);
+    await _pumpAuthenticated(tester, container, router);
+    await tester.tap(find.byKey(const Key('direct-message-view-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('归档').last);
+    await tester.pumpAndSettle();
+    expect(find.text('暂无归档会话'), findsOneWidget);
+    await tester.tap(find.text('通知'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('私聊'));
+    await tester.pumpAndSettle();
+    expect(find.text('暂无归档会话'), findsOneWidget);
+
+    await container
+        .read(sessionControllerProvider.notifier)
+        .authenticate(_tokens);
+    await tester.pumpAndSettle();
+    expect(find.text('暂无私聊会话'), findsOneWidget);
+    expect(find.text('暂无归档会话'), findsNothing);
+  });
+
   testWidgets('删空当前页但还有下一页时保留加载更多入口', (tester) async {
     final repository = _FakeRepository(items: [_item('only')], hasMore: true);
     final router = _router();
@@ -83,21 +151,57 @@ void main() {
   });
 
   testWidgets('游客看到安全登录引导且保留通知回跳', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final router = _router();
     addTearDown(router.dispose);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [directMessagesEnabledProvider.overrideWithValue(false)],
-        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+        child: MaterialApp.router(
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light,
+          routerConfig: router,
+        ),
       ),
     );
     await tester.pumpAndSettle();
 
     expect(find.text('登录后查看消息'), findsOneWidget);
-    expect(find.text('登录后查看消息'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('notification-login')));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/message_guest_320_2x.png'),
+    );
+    expect(find.text('消息'), findsNothing);
+    expect(find.bySemanticsLabel('消息'), findsOneWidget);
+    final login = find.byKey(const Key('notification-login')).hitTestable();
+    expect(tester.getSize(login).shortestSide, greaterThanOrEqualTo(48));
+    expect(tester.getBottomLeft(login).dy, lessThanOrEqualTo(568 - 16));
+    await tester.tap(login);
     await tester.pumpAndSettle();
     expect(find.text('登录回跳=/notifications'), findsOneWidget);
+  });
+
+  testWidgets('游客从主题另行进入消息仍可点按返回上一级', (tester) async {
+    final router = _router(initialLocation: '/threads/guest');
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [directMessagesEnabledProvider.overrideWithValue(false)],
+        child: MaterialApp.router(theme: AppTheme.dark, routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    unawaited(router.push<void>('/notifications'));
+    await tester.pumpAndSettle();
+    expect(find.text('登录后查看消息'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('主题=guest'), findsOneWidget);
   });
 
   testWidgets('Foundation 分类和结构化层级生效，并精确进入主楼层', (tester) async {

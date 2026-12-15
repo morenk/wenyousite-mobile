@@ -102,23 +102,20 @@ class _TransformToolPanelState extends State<TransformToolPanel> {
       if (_decode) const Text('空格分隔字符，/ 分隔单词'),
       if (_error != null && _input.text.length <= toolTextLimit)
         ToolError(_error),
-      ToolActions(
-        label: '转换',
-        onGenerate: _generate,
-        onClear: () => setState(() {
-          _input.clear();
-          _result = null;
-          _error = null;
-        }),
-      ),
-      if (_result != null && _result!.isNotEmpty) ...[
-        SizedBox(height: context.wenyouTokens.space12),
-        ToolResult(
-          text: _result!,
-          revision: _resultRevision,
-          protectCombiningMarks: widget.tool == TextTool.fancy,
+      ToolResult(
+        actions: ToolActions(
+          label: '转换',
+          onGenerate: _generate,
+          onClear: () => setState(() {
+            _input.clear();
+            _result = null;
+            _error = null;
+          }),
         ),
-      ],
+        text: _result ?? '',
+        revision: _resultRevision,
+        protectCombiningMarks: widget.tool == TextTool.fancy,
+      ),
     ],
   );
 }

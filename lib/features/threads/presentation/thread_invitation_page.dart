@@ -77,37 +77,27 @@ class _InvitationReady extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const WenyouSectionHeader(
-                  title: '有人邀请你加入私密主题',
-                  subtitle: '加入后才能阅读主题内容；是否标记为玩家仍由主题管理者决定。',
-                ),
-                SizedBox(height: tokens.space20),
                 Text(
                   preview.title,
                   key: const Key('thread-invite-preview-title'),
                   style: Theme.of(context).textTheme.wenyouPageTitle,
                 ),
-                SizedBox(height: tokens.space12),
-                Wrap(
-                  spacing: tokens.space8,
-                  runSpacing: tokens.space8,
-                  children: [
-                    if (category != null)
-                      _InviteFact(
-                        icon: WenyouIconIds.contentFolderOpen,
-                        label: category.label,
-                      ),
-                    _InviteFact(
-                      icon: WenyouIconIds.actionReport,
-                      label: preview.status.label,
-                    ),
-                    _InviteFact(
-                      icon: WenyouIconIds.identityMembers,
-                      label: '${preview.memberCount} 位参与人',
-                    ),
-                  ],
+                SizedBox(height: tokens.space8),
+                DefaultTextStyle(
+                  style: Theme.of(context).textTheme.wenyouCompactBody.copyWith(
+                    color: tokens.mutedText,
+                  ),
+                  child: Wrap(
+                    spacing: tokens.space12,
+                    runSpacing: tokens.space4,
+                    children: [
+                      if (category != null) Text(category.label),
+                      Text(preview.status.label),
+                      Text('${preview.memberCount} 位参与人'),
+                    ],
+                  ),
                 ),
-                SizedBox(height: tokens.space16),
+                SizedBox(height: tokens.space8),
                 ListTile(
                   key: const Key('thread-invite-owner'),
                   contentPadding: EdgeInsets.zero,
@@ -120,6 +110,13 @@ class _InvitationReady extends ConsumerWidget {
                 ),
               ],
             ),
+          ),
+          SizedBox(height: tokens.space12),
+          Text(
+            '加入后即可阅读主题内容。玩家身份由主题管理者设置。',
+            style: Theme.of(
+              context,
+            ).textTheme.wenyouCompactBody.copyWith(color: tokens.mutedText),
           ),
           if (state.joinFailure != null) ...[
             SizedBox(height: tokens.space12),
@@ -167,42 +164,6 @@ class _InvitationReady extends ConsumerWidget {
     if (result == null || !context.mounted) return;
     showWenyouSnackBar(context, '已加入私密主题。', tone: WenyouSnackBarTone.success);
     context.go(AppRouteLocations.thread(result.threadId));
-  }
-}
-
-class _InviteFact extends StatelessWidget {
-  const _InviteFact({required this.icon, required this.label});
-
-  final String icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.wenyouTokens;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: tokens.softPanel,
-        borderRadius: BorderRadius.circular(tokens.radiusCompact),
-        border: Border.all(color: tokens.border),
-      ),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: tokens.space8,
-          vertical: tokens.space4,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            WenyouIcon(icon, size: 16),
-            SizedBox(width: tokens.space4),
-            Text(
-              label,
-              style: Theme.of(context).textTheme.wenyouCaptionEmphasis,
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
 

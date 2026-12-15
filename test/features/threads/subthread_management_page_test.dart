@@ -31,6 +31,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('添加子贴'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byKey(const Key('subthread-management-list'))).dy,
+      lessThanOrEqualTo(tester.getBottomLeft(find.byType(AppBar)).dy + 24),
+    );
     expect(find.text('添加子贴并填写正文'), findsNothing);
     expect(find.textContaining('主正文位于'), findsNothing);
   });
@@ -314,6 +318,12 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('剧情区'), findsOneWidget);
+      final create = find.byKey(const Key('subthread-management-create'));
+      expect(create.hitTestable(), findsOneWidget);
+      expect(tester.getSize(create).shortestSide, greaterThanOrEqualTo(48));
+      if (width == 320) {
+        expect(find.byTooltip('添加子贴'), findsOneWidget);
+      }
     });
   }
 

@@ -24,6 +24,100 @@ import '../../support/foundation_icon_finder.dart';
 
 void main() {
   setUpAll(loadDeterministicTestFonts);
+  testWidgets('首页品牌、筛选与搜索共用一行，四个分类都能直接点按', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.padding = const FakeViewPadding(top: 32);
+    addTearDown(tester.view.reset);
+    final repository = _FakeHomeRepository(
+      categories: const [
+        ThreadCategory(id: 'a', slug: 'DEDUCTION', name: '演绎', sortOrder: 1),
+        ThreadCategory(id: 'b', slug: 'NATION', name: '国策', sortOrder: 2),
+        ThreadCategory(id: 'c', slug: 'ANKE', name: '安科', sortOrder: 3),
+      ],
+    );
+    await tester.pumpWidget(_homeApp(repository));
+    await tester.pumpAndSettle();
+
+    final mark = tester.getRect(find.byKey(const Key('home-brand-mark')));
+    for (final key in [
+      'home-sort-menu',
+      'home-status-menu',
+      'home-open-search',
+    ]) {
+      final target = tester.getRect(find.byKey(Key(key)).hitTestable());
+      expect(target.top, greaterThanOrEqualTo(32));
+      expect(target.center.dy, closeTo(mark.center.dy, 1));
+      expect(target.shortestSide, greaterThanOrEqualTo(48));
+    }
+    final first = tester.getRect(find.byKey(const Key('home-thread-thread-1')));
+    expect(first.top - 32, lessThanOrEqualTo(104));
+    for (final label in ['全部', '演绎', '国策', '安科']) {
+      expect(find.text(label).hitTestable(), findsOneWidget);
+    }
+    await tester.tap(find.text('安科'));
+    await tester.pumpAndSettle();
+    expect(repository.lastQuery?.categorySlug, 'ANKE');
+    await tester.tap(find.byKey(const Key('home-sort-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('最近活跃').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('home-status-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('招募中').last);
+    await tester.pumpAndSettle();
+    _expectTextFits(tester, find.text('最近活跃'));
+    _expectTextFits(tester, find.text('招募中'));
+    expect(
+      tester.getTopLeft(find.byKey(const Key('home-thread-thread-1'))).dy,
+      first.top,
+    );
+  });
+
+  testWidgets('长列表中途更改排序或状态后回到第一页首卡', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 600);
+    addTearDown(tester.view.reset);
+    final repository = _FakeHomeRepository(
+      items: [
+        _thread,
+        for (var i = 0; i < 12; i++)
+          ThreadFeedCardModel(
+            id: 'other-$i',
+            title: '另一个故事 $i',
+            categorySlug: 'RPG',
+            status: ThreadFeedStatus.closed,
+            ownerId: 'owner',
+            ownerName: '楼主',
+            ownerLevel: 1,
+            preview: '摘要',
+            memberCount: 1,
+            postCount: 1,
+            lastActivityAt: DateTime.utc(2026, 8, 10),
+          ),
+      ],
+    );
+    await tester.pumpWidget(_homeApp(repository));
+    await tester.pumpAndSettle();
+    final first = find.byKey(const Key('home-thread-thread-1'));
+    final top = tester.getTopLeft(first).dy;
+    for (final (key, label) in [
+      ('home-sort-menu', '最新发布'),
+      ('home-status-menu', '已停招'),
+    ]) {
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -520));
+      await tester.pumpAndSettle();
+      expect(first.hitTestable(), findsNothing);
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(first).dy, top);
+    }
+    expect(repository.lastQuery?.sort, HomeFeedSort.newest);
+    expect(repository.lastQuery?.status, HomeThreadStatusFilter.closed);
+  });
+
   testWidgets('慢分类期间可以打开主题，返回后保留首页', (tester) async {
     final pending = Completer<List<ThreadCategory>>();
     final repository = _FakeHomeRepository(firstCategories: pending);
@@ -698,8 +792,8 @@ Future<void> _settleHomeBrandMark(WidgetTester tester) async {
   final image = tester.widget<Image>(
     find.descendant(of: mark, matching: find.byType(Image)),
   );
-  await precacheImage(image.image, tester.element(mark));
-  await tester.pump();
+  await tester.runAsync(() => precacheImage(image.image, tester.element(mark)));
+  await tester.pump(const Duration(milliseconds: 100));
 }
 
 void _expectTextFits(WidgetTester tester, Finder finder) {
@@ -714,6 +808,7 @@ void _expectTextFits(WidgetTester tester, Finder finder) {
     tester.getSize(finder).width,
     greaterThanOrEqualTo(painter.width - 0.01),
   );
+  painter.dispose();
 }
 
 class _FakeHomeRepository implements HomeRepository {

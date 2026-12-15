@@ -52,7 +52,7 @@ class MePersonalTools extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.symmetric(
             horizontal: tokens.space16,
-            vertical: tokens.space8,
+            vertical: tokens.space4,
           ),
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -74,12 +74,15 @@ class MePersonalTools extends StatelessWidget {
               final columns = (constraints.maxWidth / minimumWidth)
                   .floor()
                   .clamp(1, entries.length);
+              final cellWidth = constraints.maxWidth / columns;
+              final inline =
+                  cellWidth >= minimumWidth + tokens.space32 + tokens.space8;
               return Wrap(
                 children: [
                   for (final entry in entries)
                     SizedBox(
-                      width: constraints.maxWidth / columns,
-                      child: entry,
+                      width: cellWidth,
+                      child: entry.buildButton(context, inline: inline),
                     ),
                 ],
               );
@@ -91,22 +94,29 @@ class MePersonalTools extends StatelessWidget {
   }
 }
 
-class _ToolEntry extends StatelessWidget {
+class _ToolEntry {
   const _ToolEntry({
     required this.icon,
     required this.label,
     required this.onPressed,
-    super.key,
+    required this.key,
   });
 
   final String icon;
+  final Key key;
   final String label;
   final VoidCallback onPressed;
 
-  @override
-  Widget build(BuildContext context) {
+  Widget buildButton(BuildContext context, {required bool inline}) {
     final tokens = context.wenyouTokens;
+    final iconBox = WenyouSettingsIcon(icon, color: tokens.brandForeground);
+    final text = Text(
+      label,
+      textAlign: TextAlign.center,
+      style: Theme.of(context).textTheme.wenyouCompactBody,
+    );
     return Semantics(
+      key: key,
       label: label,
       button: true,
       onTap: onPressed,
@@ -119,20 +129,28 @@ class _ToolEntry extends StatelessWidget {
             tokens.minimumTouchTarget,
             tokens.minimumTouchTarget,
           ),
-          padding: EdgeInsets.all(tokens.space8),
+          padding: EdgeInsets.symmetric(
+            horizontal: tokens.space8,
+            vertical: tokens.space4,
+          ),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            WenyouSettingsIcon(icon, color: tokens.text),
-            SizedBox(height: tokens.space4),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.wenyouCompactBody,
-            ),
-          ],
-        ),
+        child: inline
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  iconBox,
+                  SizedBox(width: tokens.space8),
+                  Flexible(child: text),
+                ],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  iconBox,
+                  SizedBox(height: tokens.space4),
+                  text,
+                ],
+              ),
       ),
     );
   }

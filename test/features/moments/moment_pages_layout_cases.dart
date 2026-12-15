@@ -100,35 +100,41 @@ void registerMomentPagesLayoutCases() {
     );
   });
 
+  testWidgets('320dp 短屏双倍字号加键盘，多图编辑可滚动到标题并输入正文', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _pumpComposeWithImages(tester);
+    final title = find.byKey(const Key('moment-compose-title'));
+    final content = find.byKey(const Key('moment-compose-content'));
+    await tester.ensureVisible(title);
+    await tester.pumpAndSettle();
+    expect(title.hitTestable(), findsOneWidget);
+    expect(content.hitTestable(), findsOneWidget);
+    expect(tester.getSize(content).height, greaterThanOrEqualTo(48));
+    expect(
+      find.byKey(const Key('moment-compose-submit')).hitTestable(),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(
+      find.byKey(const Key('moment-compose-add-image')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('moment-compose-add-image')).hitTestable(),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('360dp 多图动态编辑页保持 Foundation 视觉基线', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 760);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          momentRepositoryProvider.overrideWithValue(
-            MomentPagesTestPageRepository(
-              detail: momentPagesTestEditableDetailWithImages(),
-            ),
-          ),
-          momentComposerOwnerResolverProvider.overrideWithValue(
-            () async => 'user-1',
-          ),
-          momentDraftStoreProvider.overrideWithValue(MemoryMomentDraftStore()),
-        ],
-        child: MaterialApp(
-          theme: AppTheme.light,
-          home: const RepaintBoundary(
-            key: Key('moment-compose-images-visual'),
-            child: MomentComposePage(momentId: 'moment-1'),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
+    await _pumpComposeWithImages(tester);
     expect(
       tester.getBottomRight(find.byKey(const Key('moment-compose-submit'))).dy,
       lessThanOrEqualTo(760),
@@ -192,4 +198,30 @@ void registerMomentPagesLayoutCases() {
       expect(tester.takeException(), isNull);
     });
   }
+}
+
+Future<void> _pumpComposeWithImages(WidgetTester tester) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        momentRepositoryProvider.overrideWithValue(
+          MomentPagesTestPageRepository(
+            detail: momentPagesTestEditableDetailWithImages(),
+          ),
+        ),
+        momentComposerOwnerResolverProvider.overrideWithValue(
+          () async => 'user-1',
+        ),
+        momentDraftStoreProvider.overrideWithValue(MemoryMomentDraftStore()),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.light,
+        home: const RepaintBoundary(
+          key: Key('moment-compose-images-visual'),
+          child: MomentComposePage(momentId: 'moment-1'),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
 }
