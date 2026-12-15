@@ -95,9 +95,13 @@ class _BackgroundNotificationNavigationState
     final session = ref.read(sessionControllerProvider);
     if (pending == null || session.status == SessionStatus.restoring) return;
     if (!session.isAuthenticated) {
-      // 保留点击意图，登录恢复后才能确认接收账号并提交单条已读。
+      // 带收件账号的提醒须先登录，避免向其他账号暴露通知关联的主题。
       _waitingForLogin = true;
-      ref.read(appRouterProvider).go(pending.location);
+      ref
+          .read(appRouterProvider)
+          .go(
+            pending.recipientId == null ? pending.location : '/notifications',
+          );
       return;
     }
     _pending = null;

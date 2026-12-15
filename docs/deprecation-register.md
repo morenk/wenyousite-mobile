@@ -1,5 +1,11 @@
 # 兼容与弃用登记
 
+## 站务通知与维护公告（兼容增量，待负责人验收）
+
+- API `5.45.0-dev.20261215.2` 在系统通知增加可选、可空的 `payload.title` 和 `payload.campaignId`。旧通知保留 `content`，目标仍由 `target` 决定。来源标识不参与路由，不解析事件键。
+- `GET /meta` 可选携带有效期内的 `maintenanceNotice`。缺失或损坏时不显示公告，原启动和版本检查仍执行。保留既有 Android 本地提醒设置、旧点击载荷和推送协议。
+- 兼容 Backend 先行，Web 与 Mobile 随后接入。移动端回退可恢复原收件及首页展示，无本地数据迁移，无弃用或删除。契约来源见[同步登记](../contracts/deprecation-register.md)，回归见[通知](modules/notifications.md)与[应用外壳](modules/app-shell.md)。
+
 ## 主题详情真实互动总数（兼容增量）
 
 - 最终合并来源为 Backend `6e00c4031a8f970609eef8cbf6fdefe3e6b12126`（PR #55），与下述候选契约字节一致；保留全部旧响应兼容，不清理协议。

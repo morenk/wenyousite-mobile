@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wenyousite_mobile/core/application/background_online_reminders.dart';
@@ -49,6 +50,36 @@ void main() {
       BackgroundNotificationPayload.tryParse('{"v":2,"type":"notification"}'),
       isNull,
     );
+  });
+
+  test('系统提醒只打开约定的阅读坐标，不能借主题前缀打开管理页或越过路径', () {
+    String location(String value) => BackgroundNotificationPayload.tryParse(
+      jsonEncode({'v': 1, 'type': 'notification', 'value': value}),
+    )!.location;
+    for (final value in [
+      '/threads/thread-1',
+      '/threads/t1?post=p1',
+      '/threads/t1?subthread=s1',
+      '/threads/t1/posts/p1/replies?post=r1',
+      '/users/u1',
+      '/moments/m1?comment=c1',
+      '/notifications?section=directMessages',
+    ]) {
+      expect(location(value), value);
+    }
+    for (final value in [
+      '/threads/t1/manage',
+      '/threads/../me/settings',
+      '/threads/%2e%2e/auth/login',
+      '/threads/t1?post=p1&post=p2',
+      '/threads/t1?redirect=/auth/login',
+      '/threads/t1#fragment',
+      '/notifications-copy',
+      '/moments/bookmarks',
+      'https://example.invalid/threads/t1',
+    ]) {
+      expect(location(value), '/notifications', reason: value);
+    }
   });
 
   test('登录与重复恢复只读取权限，用户点击才请求', () async {

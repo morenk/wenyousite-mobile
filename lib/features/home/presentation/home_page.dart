@@ -13,7 +13,10 @@ import 'package:wenyousite_mobile/features/home/domain/home_models.dart';
 import 'package:wenyousite_mobile/features/thread_feed/thread_feed_widgets.dart';
 
 class HomePage extends ConsumerStatefulWidget {
-  const HomePage({super.key});
+  const HomePage({this.announcement, this.onRefreshAnnouncement, super.key});
+
+  final Widget? announcement;
+  final VoidCallback? onRefreshAnnouncement;
 
   @override
   ConsumerState<HomePage> createState() => _HomePageState();
@@ -93,13 +96,21 @@ class _HomePageState extends ConsumerState<HomePage> {
                   .read(homeFeedControllerProvider.notifier)
                   .selectCategory(slug),
               child: WenyouRefreshIndicator(
-                onRefresh: () =>
-                    ref.read(homeFeedControllerProvider.notifier).refresh(),
+                onRefresh: () {
+                  widget.onRefreshAnnouncement?.call();
+                  return ref
+                      .read(homeFeedControllerProvider.notifier)
+                      .refresh();
+                },
                 child: CustomScrollView(
                   key: const PageStorageKey('home-feed-scroll'),
                   controller: _scrollController,
                   physics: const AlwaysScrollableScrollPhysics(),
-                  slivers: _buildSlivers(context, state),
+                  slivers: [
+                    if (widget.announcement case final announcement?)
+                      SliverToBoxAdapter(child: announcement),
+                    ..._buildSlivers(context, state),
+                  ],
                 ),
               ),
             ),

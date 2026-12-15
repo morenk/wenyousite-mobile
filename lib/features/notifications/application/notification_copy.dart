@@ -2,12 +2,14 @@ import 'package:wenyousite_mobile/features/notifications/domain/notification_mod
 
 class NotificationCopy {
   const NotificationCopy({
+    this.title,
     required this.actorName,
     required this.actionText,
     required this.preview,
     required this.fallbackText,
   });
 
+  final String? title;
   final String? actorName;
   final String? actionText;
   final String? preview;
@@ -16,6 +18,9 @@ class NotificationCopy {
   bool get isStructured => actorName != null && actionText != null;
 
   String get plainText {
+    if (title case final heading?) {
+      return fallbackText.isEmpty ? heading : '$heading\n$fallbackText';
+    }
     if (!isStructured) return fallbackText;
     final suffix = preview == null ? '' : '：$preview';
     return '$actorName $actionText$suffix';
@@ -24,6 +29,20 @@ class NotificationCopy {
 
 NotificationCopy formatNotificationCopy(NotificationListItem item) {
   final payload = item.payload;
+  if (item.kind == NotificationKind.system) {
+    // 新旧站务正文都是纯文本，标题缺失也不能按帖子摘要清理。
+    final title = payload?.title?.trim() ?? '';
+    final body = item.content.trim();
+    if (title.isNotEmpty || body.isNotEmpty) {
+      return NotificationCopy(
+        title: title.isEmpty ? null : title,
+        actorName: null,
+        actionText: null,
+        preview: null,
+        fallbackText: body == title ? '' : body,
+      );
+    }
+  }
   final actorName = (payload?.actorName ?? item.actor?.username)?.trim();
   final subthreadTitle = payload?.subthreadTitle?.trim() ?? '';
   final actionText = switch (payload?.action) {

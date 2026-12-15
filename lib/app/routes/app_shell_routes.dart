@@ -3,7 +3,9 @@ import 'package:go_router/go_router.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/core/navigation/wenyou_feedback_visibility.dart';
 import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
+import 'package:wenyousite_mobile/features/app_shell/application/maintenance_notice_controller.dart';
 import 'package:wenyousite_mobile/features/app_shell/presentation/app_scaffold.dart';
+import 'package:wenyousite_mobile/features/app_shell/presentation/maintenance_notice_banner.dart';
 import 'package:wenyousite_mobile/features/app_shell/presentation/message_center_page.dart';
 import 'package:wenyousite_mobile/features/app_shell/presentation/mobile_update_settings_link.dart';
 import 'package:wenyousite_mobile/features/home/presentation/home_page.dart';
@@ -29,7 +31,12 @@ RouteBase buildAppShellRoute(
           GoRoute(
             path: AppRoutePaths.home,
             name: AppRouteNames.home,
-            builder: (context, state) => const HomePage(),
+            builder: (context, state) => HomePage(
+              announcement: const MaintenanceNoticeBanner(),
+              onRefreshAnnouncement: () => ref
+                  .read(maintenanceNoticeControllerProvider.notifier)
+                  .refresh(),
+            ),
           ),
         ],
       ),

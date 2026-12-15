@@ -277,7 +277,17 @@ class BackgroundOnlinePoller implements BackgroundOnlinePollingSession {
   }
 
   BackgroundLocalAlert _notificationAlert(NotificationListItem item) {
-    final summary = _truncate(formatNotificationCopy(item).plainText, 160);
+    final copy = formatNotificationCopy(item);
+    // 站内保留原文，系统栏只显示过滤图片地址后的摘要。
+    final title = sanitizeNotificationText(copy.title ?? '');
+    var summary = copy.plainText;
+    if (item.kind == NotificationKind.system) {
+      summary = sanitizeNotificationText(copy.fallbackText);
+      if (summary.isEmpty && copy.fallbackText.isNotEmpty) {
+        summary = '（图片内容）';
+      }
+      if (summary == title) summary = '';
+    }
     final payload = BackgroundNotificationPayload.notification(
       notificationTargetLocation(item.target),
       notificationId: item.id,
@@ -285,8 +295,8 @@ class BackgroundOnlinePoller implements BackgroundOnlinePollingSession {
     );
     return BackgroundLocalAlert(
       id: _stableId('notification:${item.id}'),
-      title: '温油站',
-      body: summary,
+      title: _truncate(title.isEmpty ? '温油站' : title, 60),
+      body: _truncate(summary, 160),
       payload: payload.encode(),
     );
   }
@@ -335,6 +345,7 @@ final backgroundOnlinePollerProvider = Provider<BackgroundOnlinePoller>((ref) {
 
 String _notificationFingerprint(NotificationListItem item) => [
   item.isRead,
+  if (item.kind == NotificationKind.system) item.payload?.title?.trim(),
   item.content,
   item.payload?.action,
   item.payload?.actorName,
