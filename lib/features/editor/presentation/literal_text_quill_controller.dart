@@ -15,6 +15,25 @@ import 'package:wenyousite_mobile/features/editor/presentation/editor_document_a
 import 'package:wenyousite_mobile/features/editor/presentation/editor_link_source.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_selection_history.dart';
 
+/// 只包裹用户明确执行的同步命令。普通输入和 IME 继续沿用 Quill 的时间合并。
+extension EditorCommandHistory on QuillController {
+  void runExplicitEdit(void Function() edit) {
+    if (readOnly) return;
+    final history = document.history;
+    history.lastRecorded = 0;
+    try {
+      final controller = this;
+      if (controller is LiteralTextQuillController) {
+        controller.runEditCommand(edit);
+      } else {
+        edit();
+      }
+    } finally {
+      history.lastRecorded = 0;
+    }
+  }
+}
+
 typedef EditorTypingStyleSnapshot = ({
   Document document,
   Style style,
@@ -264,6 +283,28 @@ class LiteralTextQuillController extends QuillController {
   void runEditCommand(void Function() command) =>
       _withTypingStyleState(() => _selectionHistory.record(this, command));
 
+  /// 只拆分用户直接删除整个选区的操作。组词、连续退格和复合命令内部的
+  /// 删除仍归原操作，音频投影也要和触发它的替换留在同一步。
+  void runTextReplacement(
+    int index,
+    int length,
+    Object? data,
+    void Function() replace,
+  ) {
+    if (_editDepth == 0 &&
+        data == '' &&
+        length > 0 &&
+        selection.start == index &&
+        selection.end == index + length) {
+      final composing = readComposingRange?.call() ?? TextRange.empty;
+      if (!composing.isValid || composing.isCollapsed) {
+        runExplicitEdit(replace);
+        return;
+      }
+    }
+    runEditCommand(replace);
+  }
+
   void projectDocumentView(Delta Function(Delta) project) =>
       _withTypingStyleState(() => _selectionHistory.projectView(this, project));
 
@@ -368,7 +409,7 @@ class LiteralTextQuillController extends QuillController {
       includeTerminalNewline: true,
     );
     if (selectedText == null) return;
-    runEditCommand(() {
+    runTextReplacement(index, len, data, () {
       _replaceLiteralText(
         index,
         len,

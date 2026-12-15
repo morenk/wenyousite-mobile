@@ -89,7 +89,7 @@ class AudioProjectedQuillController extends LiteralTextQuillController {
     )) {
       return;
     }
-    runEditCommand(() {
+    runTextReplacement(index, len, data, () {
       super.replaceText(
         index,
         len,
