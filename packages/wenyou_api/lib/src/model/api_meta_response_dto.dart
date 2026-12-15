@@ -5,6 +5,7 @@
 // ignore_for_file: unused_element
 import 'package:wenyou_api/src/model/audio_upload_capability_dto.dart';
 import 'package:wenyou_api/src/model/mobile_compatibility_dto.dart';
+import 'package:wenyou_api/src/model/maintenance_notice_response_dto.dart';
 import 'package:wenyou_api/src/model/api_capabilities_response_dto.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
@@ -14,6 +15,7 @@ part 'api_meta_response_dto.g.dart';
 /// ApiMetaResponseDto
 ///
 /// Properties:
+/// * [maintenanceNotice] - 仅当前展示窗口内有效的维护公告
 /// * [audioUpload] - 仅明确启用且转码运行依赖就绪时返回；缺失时隐藏上传入口
 /// * [contractVersion]
 /// * [buildSha]
@@ -22,6 +24,10 @@ part 'api_meta_response_dto.g.dart';
 /// * [mobileCompatibility]
 @BuiltValue()
 abstract class ApiMetaResponseDto implements Built<ApiMetaResponseDto, ApiMetaResponseDtoBuilder> {
+  /// 仅当前展示窗口内有效的维护公告
+  @BuiltValueField(wireName: r'maintenanceNotice')
+  MaintenanceNoticeResponseDto? get maintenanceNotice;
+
   /// 仅明确启用且转码运行依赖就绪时返回；缺失时隐藏上传入口
   @BuiltValueField(wireName: r'audioUpload')
   AudioUploadCapabilityDto? get audioUpload;
@@ -64,6 +70,13 @@ class _$ApiMetaResponseDtoSerializer implements PrimitiveSerializer<ApiMetaRespo
     ApiMetaResponseDto object, {
     FullType specifiedType = FullType.unspecified,
   }) sync* {
+    if (object.maintenanceNotice != null) {
+      yield r'maintenanceNotice';
+      yield serializers.serialize(
+        object.maintenanceNotice,
+        specifiedType: const FullType(MaintenanceNoticeResponseDto),
+      );
+    }
     if (object.audioUpload != null) {
       yield r'audioUpload';
       yield serializers.serialize(
@@ -119,6 +132,13 @@ class _$ApiMetaResponseDtoSerializer implements PrimitiveSerializer<ApiMetaRespo
       final key = serializedList[i] as String;
       final value = serializedList[i + 1];
       switch (key) {
+        case r'maintenanceNotice':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(MaintenanceNoticeResponseDto),
+          ) as MaintenanceNoticeResponseDto;
+          result.maintenanceNotice.replace(valueDes);
+          break;
         case r'audioUpload':
           final valueDes = serializers.deserialize(
             value,

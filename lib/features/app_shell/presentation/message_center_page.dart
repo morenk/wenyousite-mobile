@@ -70,7 +70,7 @@ class _MessageCenterPageState extends ConsumerState<MessageCenterPage> {
               isLoading:
                   notificationState!.pendingAction ==
                   NotificationPendingAction.markAllRead,
-              onPressed: notificationState.isMutating
+              onPressed: notificationState.isBusy
                   ? null
                   : _markAllNotificationsRead,
               icon: WenyouIconIds.actionMarkRead,
@@ -102,7 +102,10 @@ class _MessageCenterPageState extends ConsumerState<MessageCenterPage> {
                 index: selected == MessageCenterSections.directMessages ? 1 : 0,
                 children: [
                   _visitedSections.contains(MessageCenterSections.notifications)
-                      ? const NotificationSection()
+                      ? NotificationSection(
+                          active:
+                              selected == MessageCenterSections.notifications,
+                        )
                       : const SizedBox.expand(),
                   messagesEnabled &&
                           _visitedSections.contains(

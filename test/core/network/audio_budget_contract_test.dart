@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wenyou_api/wenyou_api.dart';
 
 void main() {
-  test('5.44管理字体契约保留公开字体、音频、颜色与旧42900错误', () {
+  test('5.45站务通知契约保留公开字体、音频、颜色与旧42900错误', () {
     final expected = {
       40016: BusinessErrorCode.TEXT_COLOR_CAPABILITY_REQUIRED,
       40017: BusinessErrorCode.TEXT_COLOR_DISABLED,
@@ -27,13 +27,13 @@ void main() {
     }
     final contract =
         jsonDecode(File('contracts/openapi.json').readAsStringSync()) as Map;
-    expect((contract['info'] as Map)['version'], '5.44.0-dev.20261024.3');
+    expect((contract['info'] as Map)['version'], '5.45.0-dev.20261215.2');
     final manifest = File(
       'contracts/backend-contract.properties',
     ).readAsStringSync();
     expect(
       manifest,
-      contains('backendRevision=c60c45bc2192b4b33270ef7be7f32e2bbd1b80f7'),
+      contains('backendRevision=937c4a28d305f0866115f69b6fbbb855932ab40d'),
     );
   });
 }

@@ -1,11 +1,19 @@
 import 'package:wenyousite_mobile/core/media/audio_upload_policy.dart';
 import 'package:wenyousite_mobile/features/app_shell/domain/mobile_update.dart';
 
+typedef MaintenanceNotice = ({
+  String title,
+  String content,
+  DateTime startsAt,
+  DateTime endsAt,
+});
+
 class ContractInfo {
   const ContractInfo({
     required this.contractVersion,
     required this.markdownContractVersion,
     this.buildSha,
+    this.maintenanceNotice,
     this.audioUpload,
     this.android = const MobilePlatformPolicy(),
     this.ios = const MobilePlatformPolicy(),
@@ -26,6 +34,7 @@ class ContractInfo {
   final String contractVersion;
   final int markdownContractVersion;
   final String? buildSha;
+  final MaintenanceNotice? maintenanceNotice;
   final AudioUploadPolicy? audioUpload;
   final MobilePlatformPolicy android;
   final MobilePlatformPolicy ios;

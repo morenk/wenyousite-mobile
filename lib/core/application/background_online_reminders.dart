@@ -310,13 +310,38 @@ bool _validReceiptId(Object? value) =>
 
 String? _safeNotificationLocation(String? location) {
   final value = location?.trim();
-  if (value == null || value.isEmpty || !value.startsWith('/')) return null;
-  if (value.startsWith('//') || value.startsWith('/auth/')) return null;
-  const allowedPrefixes = [
-    '/notifications',
-    '/threads/',
-    '/moments/',
-    '/users/',
-  ];
-  return allowedPrefixes.any(value.startsWith) ? value : null;
+  if (value == null || !value.startsWith('/')) return null;
+  final uri = Uri.tryParse(value);
+  if (uri == null ||
+      uri.hasAuthority ||
+      uri.hasFragment ||
+      uri.toString() != value) {
+    return null;
+  }
+
+  bool validQuery(Set<String> names) {
+    if (!uri.hasQuery) return true;
+    final query = uri.queryParametersAll;
+    if (query.length != 1 || !names.contains(query.keys.single)) return false;
+    final values = query.values.single;
+    return values.length == 1 && _validReceiptId(values.single);
+  }
+
+  // 只接受通知实际使用的阅读坐标。主题管理页和详情页共用路由前缀。
+  final allowed = switch (uri.pathSegments) {
+    ['notifications'] => validQuery(const {'section'}),
+    ['threads', final thread] =>
+      _validReceiptId(thread) && validQuery(const {'post', 'subthread'}),
+    ['threads', final thread, 'posts', final post, 'replies'] =>
+      _validReceiptId(thread) &&
+          _validReceiptId(post) &&
+          validQuery(const {'post'}),
+    ['moments', final moment] =>
+      moment != 'bookmarks' &&
+          _validReceiptId(moment) &&
+          validQuery(const {'comment'}),
+    ['users', final user] => _validReceiptId(user) && !uri.hasQuery,
+    _ => false,
+  };
+  return allowed ? value : null;
 }

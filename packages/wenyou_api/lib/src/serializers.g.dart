@@ -85,6 +85,7 @@ Serializers _$serializers =
           ..add(AdminModerationRevokeSanction200Response.serializer)
           ..add(AdminModerationSanctionUser201Response.serializer)
           ..add(AdminModerationUpdateRole200Response.serializer)
+          ..add(AdminNotificationThreadResponseDto.serializer)
           ..add(AdminNotificationUserResponseDto.serializer)
           ..add(AdminPreviewRecipients201Response.serializer)
           ..add(AdminRecipientCountResponseDto.serializer)
@@ -102,6 +103,7 @@ Serializers _$serializers =
           ..add(AdminStepUpResponseDto.serializer)
           ..add(AdminSystemNotificationHistoryItemDto.serializer)
           ..add(AdminSystemNotificationHistoryResponseDto.serializer)
+          ..add(AdminSystemNotificationHistoryResponseDtoSource_Enum.serializer)
           ..add(AdminTaxonomyCreateCategory201Response.serializer)
           ..add(AdminTaxonomyCreateTag201Response.serializer)
           ..add(AdminTaxonomyListCategories200Response.serializer)
@@ -412,6 +414,7 @@ Serializers _$serializers =
           ..add(LatestThreadPostResponseDto.serializer)
           ..add(LoginDto.serializer)
           ..add(LogoutDto.serializer)
+          ..add(MaintenanceNoticeResponseDto.serializer)
           ..add(MarkDirectConversationReadDto.serializer)
           ..add(MarkdownMediaDisplayResponseDto.serializer)
           ..add(MediaConfirmUpload200Response.serializer)
@@ -506,8 +509,10 @@ Serializers _$serializers =
           ..add(NotificationCampaignCreate201Response.serializer)
           ..add(NotificationCampaignList200Response.serializer)
           ..add(NotificationCampaignPreview200Response.serializer)
+          ..add(NotificationCampaignPreview201Response.serializer)
           ..add(NotificationCampaignResponseDto.serializer)
           ..add(NotificationCampaignResponseDtoAudienceRoleEnum.serializer)
+          ..add(NotificationCampaignResponseDtoDestinationTypeEnum.serializer)
           ..add(NotificationCampaignResponseDtoStatusEnum.serializer)
           ..add(NotificationFromUserResponseDto.serializer)
           ..add(NotificationLikerResponseDto.serializer)
@@ -560,6 +565,9 @@ Serializers _$serializers =
           ..add(PostsUnpin200Response.serializer)
           ..add(PostsUpdate200Response.serializer)
           ..add(PostsUpsertBody200Response.serializer)
+          ..add(PreviewNotificationCampaignDto.serializer)
+          ..add(PreviewNotificationCampaignDtoDestinationTypeEnum.serializer)
+          ..add(PreviewNotificationCampaignDtoRolesEnum.serializer)
           ..add(PrivateUserResponseDto.serializer)
           ..add(PrivateUserResponseDtoRoleEnum.serializer)
           ..add(ProcessFontSubmissionDto.serializer)
@@ -1390,6 +1398,12 @@ Serializers _$serializers =
           )
           ..addBuilderFactory(
             const FullType(BuiltList, const [
+              const FullType(PreviewNotificationCampaignDtoRolesEnum),
+            ]),
+            () => ListBuilder<PreviewNotificationCampaignDtoRolesEnum>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [
               const FullType(PublicMobileReleaseDto),
             ]),
             () => ListBuilder<PublicMobileReleaseDto>(),
@@ -1471,10 +1485,6 @@ Serializers _$serializers =
               const FullType(SessionResponseDto),
             ]),
             () => ListBuilder<SessionResponseDto>(),
-          )
-          ..addBuilderFactory(
-            const FullType(BuiltList, const [const FullType(String)]),
-            () => ListBuilder<String>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltList, const [const FullType(String)]),
@@ -1819,6 +1829,17 @@ Serializers _$serializers =
               const FullType.nullable(JsonObject),
             ]),
             () => MapBuilder<String, JsonObject?>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltMap, const [
+              const FullType(String),
+              const FullType.nullable(JsonObject),
+            ]),
+            () => MapBuilder<String, JsonObject?>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [const FullType(String)]),
+            () => ListBuilder<String>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltMap, const [

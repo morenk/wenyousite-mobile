@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_avatar_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_confirmation_dialog.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
@@ -20,13 +21,58 @@ import 'package:wenyousite_mobile/features/notifications/domain/notification_mod
 import 'package:wenyousite_mobile/features/notifications/presentation/notification_copy.dart';
 import 'package:wenyousite_mobile/features/notifications/presentation/notification_navigation.dart';
 
-class NotificationSection extends ConsumerWidget {
-  const NotificationSection({super.key});
+class NotificationSection extends ConsumerStatefulWidget {
+  const NotificationSection({this.active = true, super.key});
+
+  final bool active;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NotificationSection> createState() =>
+      _NotificationSectionState();
+}
+
+class _NotificationSectionState extends ConsumerState<NotificationSection> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  bool _isVisibleAtTop() {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    return mounted &&
+        widget.active &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
+        TickerMode.getValuesNotifier(context).value.enabled &&
+        ModalRoute.isCurrentOf(context) != false &&
+        _scroll.hasClients &&
+        _scroll.position.hasContentDimensions &&
+        !_scroll.position.isScrollingNotifier.value &&
+        _scroll.position.pixels == _scroll.position.minScrollExtent;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(notificationListControllerProvider);
     final notifier = ref.read(notificationListControllerProvider.notifier);
+    // 复用前台角标轮询。删除回滚、已读扣减和失败结果不能触发列表刷新。
+    ref.listen(notificationUnreadControllerProvider, (previous, next) {
+      if (previous == null ||
+          !previous.isLoading ||
+          next.isLoading ||
+          next.failure != null) {
+        return;
+      }
+      unawaited(
+        notifier.refreshAfterUnreadPoll(
+          previous.count,
+          next.count,
+          () => !previous.isReconciling && _isVisibleAtTop(),
+        ),
+      );
+    });
     return Column(
       children: [
         Padding(
@@ -66,6 +112,7 @@ class NotificationSection extends ConsumerWidget {
             ),
             NotificationListPhase.ready => _ReadyNotificationList(
               state: state,
+              scrollController: _scroll,
               onRefresh: () async {
                 await Future.wait([
                   notifier.load(),
@@ -76,6 +123,7 @@ class NotificationSection extends ConsumerWidget {
               },
               onLoadMore: notifier.loadMore,
               onOpen: (item) => _openNotification(context, notifier, item),
+              onRead: (id) => unawaited(notifier.markRead(id)),
               onRemove: (id) => _confirmRemove(context, notifier, id),
               onDismissFailure: notifier.clearActionFailure,
             ),
@@ -145,17 +193,21 @@ class _NotificationListFailure extends StatelessWidget {
 class _ReadyNotificationList extends StatelessWidget {
   const _ReadyNotificationList({
     required this.state,
+    required this.scrollController,
     required this.onRefresh,
     required this.onLoadMore,
     required this.onOpen,
+    required this.onRead,
     required this.onRemove,
     required this.onDismissFailure,
   });
 
   final NotificationListState state;
+  final ScrollController scrollController;
   final Future<void> Function() onRefresh;
   final Future<void> Function() onLoadMore;
   final ValueChanged<NotificationListItem> onOpen;
+  final ValueChanged<String> onRead;
   final Future<void> Function(String id) onRemove;
   final VoidCallback onDismissFailure;
 
@@ -166,6 +218,7 @@ class _ReadyNotificationList extends StatelessWidget {
     return WenyouRefreshIndicator(
       onRefresh: state.isBusy ? () async {} : onRefresh,
       child: CustomScrollView(
+        controller: scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverPadding(
@@ -234,8 +287,9 @@ class _ReadyNotificationList extends StatelessWidget {
                           ),
                           isPending: state.pendingId == item.id,
                           actionsDisabled:
-                              state.isMutating && state.pendingId != item.id,
+                              state.isBusy && state.pendingId != item.id,
                           onOpen: () => onOpen(item),
+                          onRead: () => onRead(item.id),
                           onRemove: () => onRemove(item.id),
                         ),
                       );
@@ -267,13 +321,16 @@ class _ReadyNotificationList extends StatelessWidget {
   }
 }
 
-class _NotificationCard extends StatelessWidget {
+const _openThreadLabel = '查看主题帖';
+
+class _NotificationCard extends StatefulWidget {
   const _NotificationCard({
     required this.item,
     required this.borderRadius,
     required this.isPending,
     required this.actionsDisabled,
     required this.onOpen,
+    required this.onRead,
     required this.onRemove,
   });
 
@@ -282,39 +339,79 @@ class _NotificationCard extends StatelessWidget {
   final bool isPending;
   final bool actionsDisabled;
   final VoidCallback onOpen;
+  final VoidCallback onRead;
   final VoidCallback onRemove;
+
+  @override
+  State<_NotificationCard> createState() => _NotificationCardState();
+}
+
+class _NotificationCardState extends State<_NotificationCard> {
+  bool _expanded = false;
+
+  void _toggleExpansion() {
+    setState(() => _expanded = !_expanded);
+    if (!widget.item.isRead) widget.onRead();
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
+    final item = widget.item;
     final copy = formatNotificationCopy(item);
+    final system = item.kind == NotificationKind.system && !copy.isStructured;
+    final standalone =
+        item.kind == NotificationKind.system && !item.target.canOpen;
+    final opensThread =
+        item.kind == NotificationKind.system &&
+        item.target.kind == NotificationTargetKind.thread &&
+        item.target.canOpen;
+    // 窄屏大字优先保留通知正文和操作，真实发送者的头像不折叠。
+    final hideDecoration =
+        item.kind == NotificationKind.system &&
+        item.actor == null &&
+        MediaQuery.sizeOf(context).width < 380 &&
+        MediaQuery.textScalerOf(context).scale(16) > 20;
     return Semantics(
       button: true,
+      hint: opensThread ? _openThreadLabel : null,
       label: [
         '${item.isRead ? '已读' : '未读'}通知：${copy.plainText}',
         ?item.target.deletedHint,
-      ].join('，'),
+      ].join('\n'),
       child: Material(
         key: ValueKey('notification-${item.id}'),
         color: tokens.panel,
-        borderRadius: borderRadius,
+        borderRadius: widget.borderRadius,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: actionsDisabled ? null : onOpen,
+          onTap: widget.actionsDisabled
+              ? null
+              : standalone
+              ? _toggleExpansion
+              : widget.onOpen,
           child: Padding(
             padding: EdgeInsets.fromLTRB(
               tokens.space12,
               tokens.space12,
               tokens.space4,
-              tokens.space12,
+              system ? tokens.space4 : tokens.space12,
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _NotificationLeading(item: item),
-                SizedBox(width: tokens.space12),
+                if (!hideDecoration) ...[
+                  _NotificationLeading(item: item),
+                  SizedBox(width: tokens.space12),
+                ],
                 Expanded(
-                  child: _NotificationBody(item: item, copy: copy),
+                  child: _NotificationBody(
+                    item: item,
+                    copy: copy,
+                    expanded: _expanded,
+                    opensThread: opensThread,
+                    onToggle: widget.actionsDisabled ? null : _toggleExpansion,
+                  ),
                 ),
                 if (!item.isRead)
                   Padding(
@@ -323,13 +420,24 @@ class _NotificationCard extends StatelessWidget {
                       key: ValueKey('notification-unread-${item.id}'),
                     ),
                   ),
-                WenyouAsyncIconButton(
-                  key: ValueKey('notification-remove-${item.id}'),
-                  label: '删除通知',
-                  isLoading: isPending,
-                  onPressed: isPending || actionsDisabled ? null : onRemove,
-                  icon: WenyouIconIds.actionDelete,
-                  tone: WenyouAsyncButtonTone.destructive,
+                IconButtonTheme(
+                  data: IconButtonThemeData(
+                    style: IconButtonTheme.of(context).style?.copyWith(
+                      foregroundColor: WidgetStateProperty.resolveWith(
+                        (states) => states.contains(WidgetState.disabled)
+                            ? null
+                            : tokens.mutedText,
+                      ),
+                    ),
+                  ),
+                  child: WenyouAsyncIconButton(
+                    key: ValueKey('notification-remove-${item.id}'),
+                    label: '删除通知',
+                    onPressed: widget.isPending || widget.actionsDisabled
+                        ? null
+                        : widget.onRemove,
+                    icon: WenyouIconIds.actionDelete,
+                  ),
                 ),
               ],
             ),
@@ -341,78 +449,191 @@ class _NotificationCard extends StatelessWidget {
 }
 
 class _NotificationBody extends StatelessWidget {
-  const _NotificationBody({required this.item, required this.copy});
+  const _NotificationBody({
+    required this.item,
+    required this.copy,
+    required this.expanded,
+    required this.opensThread,
+    required this.onToggle,
+  });
 
   final NotificationListItem item;
   final NotificationCopy copy;
+  final bool expanded;
+  final bool opensThread;
+  final VoidCallback? onToggle;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
-    final bodyStyle = Theme.of(context).textTheme.wenyouCompactBody;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (copy.isStructured) ...[
-          Text.rich(
-            key: ValueKey('notification-copy-${item.id}'),
-            TextSpan(
-              style: bodyStyle,
-              children: [
-                TextSpan(
-                  text: copy.actorName,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                TextSpan(text: ' ${copy.actionText}'),
-                if (copy.preview != null)
+    final text = Theme.of(context).textTheme;
+    final bodyStyle = text.wenyouCompactBody;
+    final system = item.kind == NotificationKind.system && !copy.isStructured;
+    final titleStyle = text.wenyouRowTitle.copyWith(
+      fontWeight: item.isRead ? FontWeight.w600 : FontWeight.w700,
+    );
+    final fallbackStyle = bodyStyle.copyWith(
+      fontWeight: item.isRead || copy.title != null
+          ? FontWeight.w400
+          : FontWeight.w600,
+    );
+    final bodyLines = copy.title == null ? 4 : 3;
+    Widget content(bool canExpand) {
+      final showAll = canExpand && expanded;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (copy.title case final title?) ...[
+            ExcludeSemantics(
+              child: Text(
+                title,
+                key: ValueKey('notification-title-${item.id}'),
+                maxLines: showAll ? null : 2,
+                overflow: showAll ? null : TextOverflow.ellipsis,
+                style: titleStyle,
+              ),
+            ),
+            if (copy.fallbackText.isNotEmpty) SizedBox(height: tokens.space4),
+          ],
+          if (copy.isStructured) ...[
+            Text.rich(
+              key: ValueKey('notification-copy-${item.id}'),
+              TextSpan(
+                style: bodyStyle,
+                children: [
                   TextSpan(
-                    text: '\n${copy.preview}',
-                    style: bodyStyle.copyWith(color: tokens.mutedText),
+                    text: copy.actorName,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
-              ],
+                  TextSpan(text: ' ${copy.actionText}'),
+                  if (copy.preview != null)
+                    TextSpan(
+                      text: '\n${copy.preview}',
+                      style: bodyStyle.copyWith(color: tokens.mutedText),
+                    ),
+                ],
+              ),
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
             ),
-            maxLines: 4,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ] else
-          Text(
-            key: ValueKey('notification-copy-${item.id}'),
-            copy.fallbackText,
-            maxLines: 4,
-            overflow: TextOverflow.ellipsis,
-            style: bodyStyle.copyWith(
-              fontWeight: item.isRead ? FontWeight.w400 : FontWeight.w600,
+          ] else if (copy.fallbackText.isNotEmpty)
+            ExcludeSemantics(
+              child: Text(
+                key: ValueKey('notification-copy-${item.id}'),
+                copy.fallbackText,
+                maxLines: showAll ? null : bodyLines,
+                overflow: showAll ? null : TextOverflow.ellipsis,
+                style: fallbackStyle,
+              ),
             ),
-          ),
-        if (item.target.deletedHint != null) ...[
-          SizedBox(height: tokens.space4),
-          Text(
-            item.target.deletedHint!,
-            style: Theme.of(context).textTheme.wenyouCaption.copyWith(
-              color: Theme.of(context).colorScheme.error,
-              fontWeight: FontWeight.w600,
+          if (item.target.deletedHint != null) ...[
+            SizedBox(height: tokens.space4),
+            ExcludeSemantics(
+              child: Text(
+                item.target.deletedHint!,
+                style: text.wenyouCaption.copyWith(
+                  color: system
+                      ? tokens.mutedText
+                      : Theme.of(context).colorScheme.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
-          ),
+          ],
+          if (item.payload?.rpIdentity case final identity?) ...[
+            SizedBox(height: tokens.space4),
+            Text(
+              '帖内身份：${identity.nickname}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(
+                context,
+              ).textTheme.wenyouCaption.copyWith(color: tokens.mutedText),
+            ),
+          ],
+          if (!canExpand) SizedBox(height: tokens.space4),
+          _footer(context, canExpand: canExpand),
+          // 展开按钮自带最小触控高度，避免再叠加一层行尾留白。
+          if (system && !canExpand) SizedBox(height: tokens.space8),
         ],
-        if (item.payload?.rpIdentity case final identity?) ...[
-          SizedBox(height: tokens.space4),
-          Text(
-            '帖内身份：${identity.nickname}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(
-              context,
-            ).textTheme.wenyouCaption.copyWith(color: tokens.mutedText),
-          ),
-        ],
-        SizedBox(height: tokens.space4),
+      );
+    }
+
+    if (!system) return content(false);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        bool overflows(String value, TextStyle style, int lines) {
+          final painter = TextPainter(
+            text: TextSpan(text: value, style: style),
+            maxLines: lines,
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            locale: Localizations.maybeLocaleOf(context),
+          )..layout(maxWidth: constraints.maxWidth);
+          final result = painter.didExceedMaxLines;
+          painter.dispose();
+          return result;
+        }
+
+        final canExpand =
+            (copy.title != null && overflows(copy.title!, titleStyle, 2)) ||
+            overflows(copy.fallbackText, fallbackStyle, bodyLines);
+        return AnimatedSize(
+          duration: wenyouMotionDuration(context, WenyouFoundationMotion.fast),
+          curve: wenyouStandardMotionCurve,
+          alignment: Alignment.topLeft,
+          child: content(canExpand),
+        );
+      },
+    );
+  }
+
+  Widget _footer(BuildContext context, {required bool canExpand}) {
+    final tokens = context.wenyouTokens;
+    final text = Theme.of(context).textTheme;
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: tokens.space8,
+      children: [
         WenyouTimeText(
           value: item.createdAt,
           semanticsPrefix: '通知时间：',
-          style: Theme.of(
-            context,
-          ).textTheme.wenyouUtilityCaption.copyWith(color: tokens.mutedText),
+          style: text.wenyouUtilityCaption.copyWith(color: tokens.mutedText),
         ),
+        if (canExpand)
+          TextButton(
+            key: ValueKey('notification-expand-${item.id}'),
+            style: TextButton.styleFrom(
+              minimumSize: Size.square(tokens.minimumTouchTarget),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: EdgeInsets.symmetric(horizontal: tokens.space4),
+              foregroundColor: tokens.focus,
+              textStyle: text.wenyouCaptionEmphasis,
+            ),
+            onPressed: onToggle,
+            child: Text(expanded ? '收起' : '展开'),
+          ),
+        if (opensThread)
+          ExcludeSemantics(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    _openThreadLabel,
+                    style: text.wenyouCaptionEmphasis.copyWith(
+                      color: tokens.focus,
+                    ),
+                  ),
+                ),
+                WenyouIcon(
+                  WenyouIconIds.navigationNext,
+                  size: 14,
+                  color: tokens.focus,
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -428,7 +649,7 @@ class _NotificationLeading extends StatelessWidget {
     final tokens = context.wenyouTokens;
     final actor = item.actor;
     final notificationFallback = ColoredBox(
-      color: item.isRead ? tokens.softPanel : tokens.panel,
+      color: tokens.softPanel,
       child: WenyouIcon(
         _kindIcon(item.kind),
         size: 21,
@@ -444,7 +665,7 @@ class _NotificationLeading extends StatelessWidget {
       username: actor.username,
       avatarUrl: actor.avatarUrl,
       size: 40,
-      fallbackBackgroundColor: item.isRead ? tokens.softPanel : tokens.panel,
+      fallbackBackgroundColor: tokens.softPanel,
       fallbackForegroundColor: item.isRead ? tokens.mutedText : tokens.focus,
     );
   }

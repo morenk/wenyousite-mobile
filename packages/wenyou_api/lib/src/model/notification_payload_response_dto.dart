@@ -16,6 +16,8 @@ part 'notification_payload_response_dto.g.dart';
 /// Properties:
 /// * [rpIdentity] - 有权限查看的帖内历史身份；通知账号名称不变
 /// * [schemaVersion]
+/// * [title] - 站务系统通知标题；旧通知可以无标题
+/// * [campaignId] - 发送计划 ID，仅标识来源；导航使用 target
 /// * [action]
 /// * [actorId]
 /// * [actorName]
@@ -45,6 +47,14 @@ abstract class NotificationPayloadResponseDto implements Built<NotificationPaylo
   @BuiltValueField(wireName: r'schemaVersion')
   NotificationPayloadResponseDtoSchemaVersionEnum get schemaVersion;
   // enum schemaVersionEnum {  1,  };
+
+  /// 站务系统通知标题；旧通知可以无标题
+  @BuiltValueField(wireName: r'title')
+  String? get title;
+
+  /// 发送计划 ID，仅标识来源；导航使用 target
+  @BuiltValueField(wireName: r'campaignId')
+  String? get campaignId;
 
   @BuiltValueField(wireName: r'action')
   String? get action;
@@ -143,6 +153,20 @@ class _$NotificationPayloadResponseDtoSerializer implements PrimitiveSerializer<
       object.schemaVersion,
       specifiedType: const FullType(NotificationPayloadResponseDtoSchemaVersionEnum),
     );
+    if (object.title != null) {
+      yield r'title';
+      yield serializers.serialize(
+        object.title,
+        specifiedType: const FullType.nullable(String),
+      );
+    }
+    if (object.campaignId != null) {
+      yield r'campaignId';
+      yield serializers.serialize(
+        object.campaignId,
+        specifiedType: const FullType.nullable(String),
+      );
+    }
     if (object.action != null) {
       yield r'action';
       yield serializers.serialize(
@@ -320,6 +344,22 @@ class _$NotificationPayloadResponseDtoSerializer implements PrimitiveSerializer<
             specifiedType: const FullType(NotificationPayloadResponseDtoSchemaVersionEnum),
           ) as NotificationPayloadResponseDtoSchemaVersionEnum;
           result.schemaVersion = valueDes;
+          break;
+        case r'title':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
+          result.title = valueDes;
+          break;
+        case r'campaignId':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
+          result.campaignId = valueDes;
           break;
         case r'action':
           final valueDes = serializers.deserialize(

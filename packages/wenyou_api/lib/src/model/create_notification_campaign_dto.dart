@@ -13,14 +13,22 @@ part 'create_notification_campaign_dto.g.dart';
 /// CreateNotificationCampaignDto
 ///
 /// Properties:
+/// * [destinationType]
+/// * [destinationId] - 已发布的公开主题帖 CUID，与 destinationType 同时提供
 /// * [title]
 /// * [content]
 /// * [scheduledAt]
 /// * [audience]
-/// * [destinationType]
-/// * [destinationId]
 @BuiltValue()
 abstract class CreateNotificationCampaignDto implements Built<CreateNotificationCampaignDto, CreateNotificationCampaignDtoBuilder> {
+  @BuiltValueField(wireName: r'destinationType')
+  CreateNotificationCampaignDtoDestinationTypeEnum? get destinationType;
+  // enum destinationTypeEnum {  THREAD,  };
+
+  /// 已发布的公开主题帖 CUID，与 destinationType 同时提供
+  @BuiltValueField(wireName: r'destinationId')
+  String? get destinationId;
+
   @BuiltValueField(wireName: r'title')
   String get title;
 
@@ -32,13 +40,6 @@ abstract class CreateNotificationCampaignDto implements Built<CreateNotification
 
   @BuiltValueField(wireName: r'audience')
   NotificationAudienceDto? get audience;
-
-  @BuiltValueField(wireName: r'destinationType')
-  CreateNotificationCampaignDtoDestinationTypeEnum? get destinationType;
-  // enum destinationTypeEnum {  THREAD,  };
-
-  @BuiltValueField(wireName: r'destinationId')
-  String? get destinationId;
 
   CreateNotificationCampaignDto._();
 
@@ -63,6 +64,20 @@ class _$CreateNotificationCampaignDtoSerializer implements PrimitiveSerializer<C
     CreateNotificationCampaignDto object, {
     FullType specifiedType = FullType.unspecified,
   }) sync* {
+    if (object.destinationType != null) {
+      yield r'destinationType';
+      yield serializers.serialize(
+        object.destinationType,
+        specifiedType: const FullType(CreateNotificationCampaignDtoDestinationTypeEnum),
+      );
+    }
+    if (object.destinationId != null) {
+      yield r'destinationId';
+      yield serializers.serialize(
+        object.destinationId,
+        specifiedType: const FullType(String),
+      );
+    }
     yield r'title';
     yield serializers.serialize(
       object.title,
@@ -83,20 +98,6 @@ class _$CreateNotificationCampaignDtoSerializer implements PrimitiveSerializer<C
       yield serializers.serialize(
         object.audience,
         specifiedType: const FullType(NotificationAudienceDto),
-      );
-    }
-    if (object.destinationType != null) {
-      yield r'destinationType';
-      yield serializers.serialize(
-        object.destinationType,
-        specifiedType: const FullType(CreateNotificationCampaignDtoDestinationTypeEnum),
-      );
-    }
-    if (object.destinationId != null) {
-      yield r'destinationId';
-      yield serializers.serialize(
-        object.destinationId,
-        specifiedType: const FullType(String),
       );
     }
   }
@@ -122,6 +123,20 @@ class _$CreateNotificationCampaignDtoSerializer implements PrimitiveSerializer<C
       final key = serializedList[i] as String;
       final value = serializedList[i + 1];
       switch (key) {
+        case r'destinationType':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(CreateNotificationCampaignDtoDestinationTypeEnum),
+          ) as CreateNotificationCampaignDtoDestinationTypeEnum;
+          result.destinationType = valueDes;
+          break;
+        case r'destinationId':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(String),
+          ) as String;
+          result.destinationId = valueDes;
+          break;
         case r'title':
           final valueDes = serializers.deserialize(
             value,
@@ -149,20 +164,6 @@ class _$CreateNotificationCampaignDtoSerializer implements PrimitiveSerializer<C
             specifiedType: const FullType(NotificationAudienceDto),
           ) as NotificationAudienceDto;
           result.audience.replace(valueDes);
-          break;
-        case r'destinationType':
-          final valueDes = serializers.deserialize(
-            value,
-            specifiedType: const FullType(CreateNotificationCampaignDtoDestinationTypeEnum),
-          ) as CreateNotificationCampaignDtoDestinationTypeEnum;
-          result.destinationType = valueDes;
-          break;
-        case r'destinationId':
-          final valueDes = serializers.deserialize(
-            value,
-            specifiedType: const FullType(String),
-          ) as String;
-          result.destinationId = valueDes;
           break;
         default:
           unhandled.add(key);

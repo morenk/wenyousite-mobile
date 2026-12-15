@@ -100,12 +100,45 @@ _$notificationCampaignResponseDtoAudienceRoleEnumValues =
       ],
     );
 
+const NotificationCampaignResponseDtoDestinationTypeEnum
+_$notificationCampaignResponseDtoDestinationTypeEnum_THREAD =
+    const NotificationCampaignResponseDtoDestinationTypeEnum._('THREAD');
+const NotificationCampaignResponseDtoDestinationTypeEnum
+_$notificationCampaignResponseDtoDestinationTypeEnum_unknownDefaultOpenApi =
+    const NotificationCampaignResponseDtoDestinationTypeEnum._(
+      'unknownDefaultOpenApi',
+    );
+
+NotificationCampaignResponseDtoDestinationTypeEnum
+_$notificationCampaignResponseDtoDestinationTypeEnumValueOf(String name) {
+  switch (name) {
+    case 'THREAD':
+      return _$notificationCampaignResponseDtoDestinationTypeEnum_THREAD;
+    case 'unknownDefaultOpenApi':
+      return _$notificationCampaignResponseDtoDestinationTypeEnum_unknownDefaultOpenApi;
+    default:
+      return _$notificationCampaignResponseDtoDestinationTypeEnum_unknownDefaultOpenApi;
+  }
+}
+
+final BuiltSet<NotificationCampaignResponseDtoDestinationTypeEnum>
+_$notificationCampaignResponseDtoDestinationTypeEnumValues =
+    BuiltSet<NotificationCampaignResponseDtoDestinationTypeEnum>(const <
+      NotificationCampaignResponseDtoDestinationTypeEnum
+    >[
+      _$notificationCampaignResponseDtoDestinationTypeEnum_THREAD,
+      _$notificationCampaignResponseDtoDestinationTypeEnum_unknownDefaultOpenApi,
+    ]);
+
 Serializer<NotificationCampaignResponseDtoStatusEnum>
 _$notificationCampaignResponseDtoStatusEnumSerializer =
     _$NotificationCampaignResponseDtoStatusEnumSerializer();
 Serializer<NotificationCampaignResponseDtoAudienceRoleEnum>
 _$notificationCampaignResponseDtoAudienceRoleEnumSerializer =
     _$NotificationCampaignResponseDtoAudienceRoleEnumSerializer();
+Serializer<NotificationCampaignResponseDtoDestinationTypeEnum>
+_$notificationCampaignResponseDtoDestinationTypeEnumSerializer =
+    _$NotificationCampaignResponseDtoDestinationTypeEnumSerializer();
 
 class _$NotificationCampaignResponseDtoStatusEnumSerializer
     implements PrimitiveSerializer<NotificationCampaignResponseDtoStatusEnum> {
@@ -190,6 +223,44 @@ class _$NotificationCampaignResponseDtoAudienceRoleEnumSerializer
   );
 }
 
+class _$NotificationCampaignResponseDtoDestinationTypeEnumSerializer
+    implements
+        PrimitiveSerializer<
+          NotificationCampaignResponseDtoDestinationTypeEnum
+        > {
+  static const Map<String, Object> _toWire = const <String, Object>{
+    'THREAD': 'THREAD',
+    'unknownDefaultOpenApi': 'unknown_default_open_api',
+  };
+  static const Map<Object, String> _fromWire = const <Object, String>{
+    'THREAD': 'THREAD',
+    'unknown_default_open_api': 'unknownDefaultOpenApi',
+  };
+
+  @override
+  final Iterable<Type> types = const <Type>[
+    NotificationCampaignResponseDtoDestinationTypeEnum,
+  ];
+  @override
+  final String wireName = 'NotificationCampaignResponseDtoDestinationTypeEnum';
+
+  @override
+  Object serialize(
+    Serializers serializers,
+    NotificationCampaignResponseDtoDestinationTypeEnum object, {
+    FullType specifiedType = FullType.unspecified,
+  }) => _toWire[object.name] ?? object.name;
+
+  @override
+  NotificationCampaignResponseDtoDestinationTypeEnum deserialize(
+    Serializers serializers,
+    Object serialized, {
+    FullType specifiedType = FullType.unspecified,
+  }) => NotificationCampaignResponseDtoDestinationTypeEnum.valueOf(
+    _fromWire[serialized] ?? (serialized is String ? serialized : ''),
+  );
+}
+
 class _$NotificationCampaignResponseDto
     extends NotificationCampaignResponseDto {
   @override
@@ -209,6 +280,24 @@ class _$NotificationCampaignResponseDto
   @override
   final NotificationCampaignResponseDtoAudienceRoleEnum? audienceRole;
   @override
+  final String? createdById;
+  @override
+  final DateTime? updatedAt;
+  @override
+  final NotificationAudienceDto? audience;
+  @override
+  final NotificationCampaignResponseDtoDestinationTypeEnum? destinationType;
+  @override
+  final String? destinationId;
+  @override
+  final DateTime? startedAt;
+  @override
+  final DateTime? sentAt;
+  @override
+  final DateTime? canceledAt;
+  @override
+  final String? failureMessage;
+  @override
   final BuiltMap<String, JsonObject?>? createdBy;
   @override
   final DateTime createdAt;
@@ -226,6 +315,15 @@ class _$NotificationCampaignResponseDto
     required this.estimatedCount,
     required this.recipientCount,
     this.audienceRole,
+    this.createdById,
+    this.updatedAt,
+    this.audience,
+    this.destinationType,
+    this.destinationId,
+    this.startedAt,
+    this.sentAt,
+    this.canceledAt,
+    this.failureMessage,
     this.createdBy,
     required this.createdAt,
   }) : super._();
@@ -250,6 +348,15 @@ class _$NotificationCampaignResponseDto
         estimatedCount == other.estimatedCount &&
         recipientCount == other.recipientCount &&
         audienceRole == other.audienceRole &&
+        createdById == other.createdById &&
+        updatedAt == other.updatedAt &&
+        audience == other.audience &&
+        destinationType == other.destinationType &&
+        destinationId == other.destinationId &&
+        startedAt == other.startedAt &&
+        sentAt == other.sentAt &&
+        canceledAt == other.canceledAt &&
+        failureMessage == other.failureMessage &&
         createdBy == other.createdBy &&
         createdAt == other.createdAt;
   }
@@ -265,6 +372,15 @@ class _$NotificationCampaignResponseDto
     _$hash = $jc(_$hash, estimatedCount.hashCode);
     _$hash = $jc(_$hash, recipientCount.hashCode);
     _$hash = $jc(_$hash, audienceRole.hashCode);
+    _$hash = $jc(_$hash, createdById.hashCode);
+    _$hash = $jc(_$hash, updatedAt.hashCode);
+    _$hash = $jc(_$hash, audience.hashCode);
+    _$hash = $jc(_$hash, destinationType.hashCode);
+    _$hash = $jc(_$hash, destinationId.hashCode);
+    _$hash = $jc(_$hash, startedAt.hashCode);
+    _$hash = $jc(_$hash, sentAt.hashCode);
+    _$hash = $jc(_$hash, canceledAt.hashCode);
+    _$hash = $jc(_$hash, failureMessage.hashCode);
     _$hash = $jc(_$hash, createdBy.hashCode);
     _$hash = $jc(_$hash, createdAt.hashCode);
     _$hash = $jf(_$hash);
@@ -282,6 +398,15 @@ class _$NotificationCampaignResponseDto
           ..add('estimatedCount', estimatedCount)
           ..add('recipientCount', recipientCount)
           ..add('audienceRole', audienceRole)
+          ..add('createdById', createdById)
+          ..add('updatedAt', updatedAt)
+          ..add('audience', audience)
+          ..add('destinationType', destinationType)
+          ..add('destinationId', destinationId)
+          ..add('startedAt', startedAt)
+          ..add('sentAt', sentAt)
+          ..add('canceledAt', canceledAt)
+          ..add('failureMessage', failureMessage)
           ..add('createdBy', createdBy)
           ..add('createdAt', createdAt))
         .toString();
@@ -334,6 +459,49 @@ class NotificationCampaignResponseDtoBuilder
     NotificationCampaignResponseDtoAudienceRoleEnum? audienceRole,
   ) => _$this._audienceRole = audienceRole;
 
+  String? _createdById;
+  String? get createdById => _$this._createdById;
+  set createdById(String? createdById) => _$this._createdById = createdById;
+
+  DateTime? _updatedAt;
+  DateTime? get updatedAt => _$this._updatedAt;
+  set updatedAt(DateTime? updatedAt) => _$this._updatedAt = updatedAt;
+
+  NotificationAudienceDtoBuilder? _audience;
+  NotificationAudienceDtoBuilder get audience =>
+      _$this._audience ??= NotificationAudienceDtoBuilder();
+  set audience(NotificationAudienceDtoBuilder? audience) =>
+      _$this._audience = audience;
+
+  NotificationCampaignResponseDtoDestinationTypeEnum? _destinationType;
+  NotificationCampaignResponseDtoDestinationTypeEnum? get destinationType =>
+      _$this._destinationType;
+  set destinationType(
+    NotificationCampaignResponseDtoDestinationTypeEnum? destinationType,
+  ) => _$this._destinationType = destinationType;
+
+  String? _destinationId;
+  String? get destinationId => _$this._destinationId;
+  set destinationId(String? destinationId) =>
+      _$this._destinationId = destinationId;
+
+  DateTime? _startedAt;
+  DateTime? get startedAt => _$this._startedAt;
+  set startedAt(DateTime? startedAt) => _$this._startedAt = startedAt;
+
+  DateTime? _sentAt;
+  DateTime? get sentAt => _$this._sentAt;
+  set sentAt(DateTime? sentAt) => _$this._sentAt = sentAt;
+
+  DateTime? _canceledAt;
+  DateTime? get canceledAt => _$this._canceledAt;
+  set canceledAt(DateTime? canceledAt) => _$this._canceledAt = canceledAt;
+
+  String? _failureMessage;
+  String? get failureMessage => _$this._failureMessage;
+  set failureMessage(String? failureMessage) =>
+      _$this._failureMessage = failureMessage;
+
   MapBuilder<String, JsonObject?>? _createdBy;
   MapBuilder<String, JsonObject?> get createdBy =>
       _$this._createdBy ??= MapBuilder<String, JsonObject?>();
@@ -359,6 +527,15 @@ class NotificationCampaignResponseDtoBuilder
       _estimatedCount = $v.estimatedCount;
       _recipientCount = $v.recipientCount;
       _audienceRole = $v.audienceRole;
+      _createdById = $v.createdById;
+      _updatedAt = $v.updatedAt;
+      _audience = $v.audience?.toBuilder();
+      _destinationType = $v.destinationType;
+      _destinationId = $v.destinationId;
+      _startedAt = $v.startedAt;
+      _sentAt = $v.sentAt;
+      _canceledAt = $v.canceledAt;
+      _failureMessage = $v.failureMessage;
       _createdBy = $v.createdBy?.toBuilder();
       _createdAt = $v.createdAt;
       _$v = null;
@@ -421,6 +598,15 @@ class NotificationCampaignResponseDtoBuilder
               'recipientCount',
             ),
             audienceRole: audienceRole,
+            createdById: createdById,
+            updatedAt: updatedAt,
+            audience: _audience?.build(),
+            destinationType: destinationType,
+            destinationId: destinationId,
+            startedAt: startedAt,
+            sentAt: sentAt,
+            canceledAt: canceledAt,
+            failureMessage: failureMessage,
             createdBy: _createdBy?.build(),
             createdAt: BuiltValueNullFieldError.checkNotNull(
               createdAt,
@@ -431,6 +617,9 @@ class NotificationCampaignResponseDtoBuilder
     } catch (_) {
       late String _$failedField;
       try {
+        _$failedField = 'audience';
+        _audience?.build();
+
         _$failedField = 'createdBy';
         _createdBy?.build();
       } catch (e) {

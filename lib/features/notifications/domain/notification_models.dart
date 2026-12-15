@@ -41,6 +41,7 @@ class NotificationActor {
 
 class NotificationPayload {
   const NotificationPayload({
+    this.title,
     this.action,
     this.actorName,
     this.rpIdentity,
@@ -53,6 +54,7 @@ class NotificationPayload {
     this.totalCount,
   });
 
+  final String? title;
   final String? action;
   final String? actorName;
   final RpIdentity? rpIdentity;
@@ -88,12 +90,14 @@ class NotificationTarget {
   final String? userId;
   final String? deletedHint;
 
+  static final _threadId = RegExp(r'^[a-zA-Z0-9_-]{1,200}$');
+
   bool get canOpen =>
       state == NotificationTargetState.active &&
       deletedHint == null &&
       switch (kind) {
         NotificationTargetKind.post => threadId != null && postId != null,
-        NotificationTargetKind.thread => threadId != null,
+        NotificationTargetKind.thread => _threadId.hasMatch(threadId ?? ''),
         NotificationTargetKind.user => userId != null,
         NotificationTargetKind.moment => momentId != null,
         _ => false,

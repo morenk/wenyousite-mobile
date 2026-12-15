@@ -11,6 +11,7 @@ part 'update_site_settings_dto.g.dart';
 /// UpdateSiteSettingsDto
 ///
 /// Properties:
+/// * [expectedUpdatedAt] - 读取设置时的 updatedAt，不匹配则返回 409
 /// * [registrationPausedUntil]
 /// * [contentWritesPausedUntil]
 /// * [maintenanceTitle]
@@ -19,6 +20,10 @@ part 'update_site_settings_dto.g.dart';
 /// * [maintenanceEndsAt]
 @BuiltValue()
 abstract class UpdateSiteSettingsDto implements Built<UpdateSiteSettingsDto, UpdateSiteSettingsDtoBuilder> {
+  /// 读取设置时的 updatedAt，不匹配则返回 409
+  @BuiltValueField(wireName: r'expectedUpdatedAt')
+  DateTime? get expectedUpdatedAt;
+
   @BuiltValueField(wireName: r'registrationPausedUntil')
   DateTime? get registrationPausedUntil;
 
@@ -60,6 +65,13 @@ class _$UpdateSiteSettingsDtoSerializer implements PrimitiveSerializer<UpdateSit
     UpdateSiteSettingsDto object, {
     FullType specifiedType = FullType.unspecified,
   }) sync* {
+    if (object.expectedUpdatedAt != null) {
+      yield r'expectedUpdatedAt';
+      yield serializers.serialize(
+        object.expectedUpdatedAt,
+        specifiedType: const FullType(DateTime),
+      );
+    }
     if (object.registrationPausedUntil != null) {
       yield r'registrationPausedUntil';
       yield serializers.serialize(
@@ -125,6 +137,13 @@ class _$UpdateSiteSettingsDtoSerializer implements PrimitiveSerializer<UpdateSit
       final key = serializedList[i] as String;
       final value = serializedList[i + 1];
       switch (key) {
+        case r'expectedUpdatedAt':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(DateTime),
+          ) as DateTime;
+          result.expectedUpdatedAt = valueDes;
+          break;
         case r'registrationPausedUntil':
           final valueDes = serializers.deserialize(
             value,

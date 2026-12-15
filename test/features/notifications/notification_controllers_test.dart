@@ -3,12 +3,119 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wenyousite_mobile/core/models/cursor_page.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
+import 'package:wenyousite_mobile/core/network/network_recovery.dart';
 import 'package:wenyousite_mobile/features/notifications/application/notification_controllers.dart';
 import 'package:wenyousite_mobile/features/notifications/application/notification_filters.dart';
 import 'package:wenyousite_mobile/features/notifications/data/notification_repository.dart';
 import 'package:wenyousite_mobile/features/notifications/domain/notification_models.dart';
 
 void main() {
+  test('首屏和回读期间收到的未读增量随下次成功轮询各补读一次', () async {
+    final first = Completer<CursorPage<NotificationListItem>>();
+    final second = Completer<CursorPage<NotificationListItem>>();
+    var reads = 0;
+    final repository = _FakeRepository(
+      fetchPageOperation: (filter, cursor) async => switch (++reads) {
+        1 => first.future,
+        2 => second.future,
+        _ => CursorPage(items: [_item('two'), _item('one')], hasMore: false),
+      },
+    );
+    final unread = NotificationUnreadController(repository);
+    final controller = NotificationListController(repository, unread);
+    addTearDown(controller.dispose);
+    addTearDown(unread.dispose);
+    await controller.refreshAfterUnreadPoll(0, 1, () => true);
+    expect(reads, 1);
+    first.complete(const CursorPage(items: [], hasMore: false));
+    await _settle();
+    final pending = controller.refreshAfterUnreadPoll(1, 1, () => true);
+    await controller.refreshAfterUnreadPoll(1, 2, () => true);
+    expect(reads, 2);
+    second.complete(CursorPage(items: [_item('one')], hasMore: false));
+    await pending;
+    await controller.refreshAfterUnreadPoll(2, 2, () => true);
+    await controller.refreshAfterUnreadPoll(2, 2, () => true);
+    expect(reads, 3);
+    expect(controller.state.items.map((item) => item.id), ['two', 'one']);
+    await controller.refreshAfterUnreadPoll(2, 3, () => false);
+    await controller.refreshAfterUnreadPoll(3, 0, () => true);
+    expect(reads, 3);
+    await controller.refreshAfterUnreadPoll(0, 1, () => false);
+    await controller.selectFilter(NotificationFilters.byId('system'));
+    await controller.refreshAfterUnreadPoll(1, 1, () => true);
+    expect(reads, 4);
+  });
+
+  test('前台回读期间允许已读，迟到的新列表不能回滚用户操作', () async {
+    final delayed = Completer<CursorPage<NotificationListItem>>();
+    final first = CursorPage(items: [_item('old')], hasMore: false);
+    var reads = 0;
+    var automatic = false;
+    final repository = _FakeRepository(
+      unreadCount: 1,
+      fetchPageOperation: (filter, cursor) async {
+        if (++reads == 1) return first;
+        automatic = isAutomaticNetworkRequest;
+        return delayed.future;
+      },
+    );
+    final unread = NotificationUnreadController(repository);
+    final controller = NotificationListController(repository, unread);
+    addTearDown(controller.dispose);
+    addTearDown(unread.dispose);
+    await _settle();
+    final inflight = controller.refreshAfterUnreadPoll(0, 1, () => true);
+    await controller.refreshAfterUnreadPoll(0, 1, () => true);
+    expect(reads, 2);
+    expect(automatic, isTrue);
+    expect(controller.state.items.single.id, 'old');
+    expect(await controller.markRead('old'), isTrue);
+    delayed.complete(first);
+    await inflight;
+    expect(controller.state.items.single.isRead, isTrue);
+    expect(controller.state.isBusy, isFalse);
+  });
+
+  test('前台回读失败保留列表，错误未处理或已经翻页时不重新读第一页', () async {
+    var fail = false;
+    final repository = _FakeRepository(
+      fetchPageOperation: (filter, cursor) async {
+        if (fail) throw const ApiFailure(userMessage: '网络不可用');
+        return CursorPage(
+          items: [_item(cursor == null ? 'one' : 'two')],
+          cursor: cursor == null ? 'next' : null,
+          hasMore: cursor == null,
+        );
+      },
+    );
+    final unread = NotificationUnreadController(repository);
+    final controller = NotificationListController(repository, unread);
+    addTearDown(controller.dispose);
+    addTearDown(unread.dispose);
+    await _settle();
+    fail = true;
+    await controller.refreshAfterUnreadPoll(0, 1, () => true);
+    expect(controller.state.items.single.id, 'one');
+    expect(controller.state.cursor, 'next');
+    expect(controller.state.actionFailure, isNotNull);
+    await controller.refreshAfterUnreadPoll(0, 1, () => true);
+    expect(repository.requests, hasLength(2));
+    controller.clearActionFailure();
+    await controller.loadMore();
+    expect(controller.state.loadMoreFailure, isNotNull);
+    await controller.refreshAfterUnreadPoll(0, 1, () => true);
+    expect(repository.requests, hasLength(3));
+    fail = false;
+    await controller.loadMore();
+    await controller.refreshAfterUnreadPoll(0, 1, () => true);
+    expect(repository.requests, hasLength(4));
+    expect(controller.state.items.map((item) => item.id), ['one', 'two']);
+    await controller.load();
+    await controller.refreshAfterUnreadPoll(0, 1, () => true);
+    expect(repository.requests, hasLength(6));
+  });
+
   test('通知删除期间不回读旧计数，结算回调只恢复一次', () async {
     final repository = _FakeRepository(unreadCount: 2);
     final unread = NotificationUnreadController(repository, autoStart: false);
