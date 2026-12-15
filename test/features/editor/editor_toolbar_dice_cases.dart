@@ -472,8 +472,9 @@ void registerEditorToolbarDiceCases() {
       await tester.pump();
 
       final trayScroll = find.byKey(const Key('editor-task-tray-scroll'));
-      final scrollable = find.descendant(
-        of: trayScroll,
+      // 用面数栏定位外层托盘，避免把可换行数字输入框的内部滚动区也算进来。
+      final scrollable = find.ancestor(
+        of: find.byKey(const Key('editor-dice-quick-sides')),
         matching: find.byWidgetPredicate(
           (widget) =>
               widget is Scrollable &&
