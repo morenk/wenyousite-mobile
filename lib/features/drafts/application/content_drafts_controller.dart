@@ -33,6 +33,8 @@ class ContentDraftsController extends StateNotifier<ContentDraftsState> {
   var _autoSaveRevision = 0;
   Timer? _autoSaveTimer;
   String _latestContent = '';
+  // 开启时本地正文可以与草稿 1 不同。只有确认写入或恢复后才推进基线。
+  String? _autoSaveBaseline;
   bool _localAttachmentsPending = false;
 
   void pauseForLocalAttachments(bool paused) {
@@ -129,6 +131,7 @@ class ContentDraftsController extends StateNotifier<ContentDraftsState> {
 
   Future<bool> _create(String content, {required int? slot}) async {
     if (state.phase != ContentDraftsPhase.ready || state.isBusy) return false;
+    final revision = _autoSaveRevision;
     state = state.copyWith(
       pendingSlot: slot ?? 0,
       actionFailure: null,
@@ -151,7 +154,11 @@ class ContentDraftsController extends StateNotifier<ContentDraftsState> {
       _pendingManualCreateId = null;
       _pendingManualCreateContent = null;
       _pendingManualCreateSlot = null;
-      _applySaved(saved, message: '正文已保存到草稿位 ${saved.slot}。');
+      _applySaved(
+        saved,
+        revision: revision,
+        message: '正文已保存到草稿位 ${saved.slot}。',
+      );
       return true;
     } on Object catch (error) {
       if (!mounted) return false;
@@ -172,6 +179,7 @@ class ContentDraftsController extends StateNotifier<ContentDraftsState> {
         state.isBusy) {
       return false;
     }
+    final revision = _autoSaveRevision;
     if (draft.slot == 1 && state.autoSaveEnabled) _autoSaveTimer?.cancel();
     state = state.copyWith(
       pendingSlot: draft.slot,
@@ -187,7 +195,7 @@ class ContentDraftsController extends StateNotifier<ContentDraftsState> {
         version: draft.version,
       );
       if (!mounted) return false;
-      _applySaved(saved, message: '草稿位 ${saved.slot} 已更新。');
+      _applySaved(saved, revision: revision, message: '草稿位 ${saved.slot} 已更新。');
       return true;
     } on Object catch (error) {
       if (!mounted) return false;
@@ -307,10 +315,16 @@ class ContentDraftsController extends StateNotifier<ContentDraftsState> {
     }
   }
 
+  bool willRetryAutoSave(String currentContent) =>
+      state.autoSaveStatus == ContentDraftAutoSaveStatus.error &&
+      !_localAttachmentsPending &&
+      state.draftAt(1)?.content != currentContent &&
+      _contentValidationFailure(currentContent, allowEmpty: false) == null;
+
   bool enableAutoSave(String currentContent) {
     if (state.phase != ContentDraftsPhase.ready || state.isBusy) return false;
-    final retryAfterFailure =
-        state.autoSaveStatus == ContentDraftAutoSaveStatus.error;
+    final retryAfterFailure = willRetryAutoSave(currentContent);
+    _autoSaveBaseline = retryAfterFailure ? null : currentContent;
     _latestContent = currentContent;
     _autoSaveDraft = state.draftAt(1);
     if (_autoSaveDraft != null) {
@@ -334,6 +348,7 @@ class ContentDraftsController extends StateNotifier<ContentDraftsState> {
     _autoSaveTimer?.cancel();
     _autoSaveRevision += 1;
     _autoSaveDraft = null;
+    _autoSaveBaseline = null;
     state = state.copyWith(
       autoSaveEnabled: false,
       autoSaveStatus: preserveFailure
@@ -351,30 +366,42 @@ class ContentDraftsController extends StateNotifier<ContentDraftsState> {
     _scheduleAutoSave();
   }
 
-  void _scheduleAutoSave() {
-    _autoSaveTimer?.cancel();
-    if (!state.autoSaveEnabled || _localAttachmentsPending) return;
-    final content = _latestContent;
-    final writeInFlight =
-        state.autoSaveStatus == ContentDraftAutoSaveStatus.saving;
-    if (!MarkdownContent.hasVisibleContent(content)) {
-      state = state.copyWith(
-        autoSaveStatus: writeInFlight
-            ? ContentDraftAutoSaveStatus.saving
-            : ContentDraftAutoSaveStatus.waiting,
-      );
+  void acceptRestoredDraft(ContentDraft fresh) {
+    // 仅确认恢复草稿 1 后接纳其版本。取消、其它槽位以及等待确认期间
+    // 已有更新的版本，都不能改变当前自动保存的依据。
+    if (!mounted || !state.autoSaveEnabled || state.isBusy) return;
+    final current = state.draftAt(1);
+    if (fresh.slot != 1 ||
+        current?.id != fresh.id ||
+        current?.version != fresh.version ||
+        _latestContent != fresh.content) {
       return;
     }
-    if (!writeInFlight && _autoSaveDraft?.content == content) {
+    _autoSaveTimer?.cancel();
+    _autoSaveDraft = fresh;
+    _autoSaveBaseline = fresh.content;
+    state = state.copyWith(autoSaveStatus: ContentDraftAutoSaveStatus.saved);
+  }
+
+  void _scheduleAutoSave() {
+    _autoSaveTimer?.cancel();
+    // 已发出的写入先等响应，再按新版本判断其间的修改或撤销。
+    if (!state.autoSaveEnabled ||
+        _localAttachmentsPending ||
+        state.autoSaveStatus == ContentDraftAutoSaveStatus.saving) {
+      return;
+    }
+    final content = _latestContent;
+    if (_autoSaveDraft?.content == content) {
       state = state.copyWith(autoSaveStatus: ContentDraftAutoSaveStatus.saved);
       return;
     }
+    state = state.copyWith(autoSaveStatus: ContentDraftAutoSaveStatus.waiting);
+    if (content == _autoSaveBaseline ||
+        !MarkdownContent.hasVisibleContent(content)) {
+      return;
+    }
     final revision = _autoSaveRevision;
-    state = state.copyWith(
-      autoSaveStatus: writeInFlight
-          ? ContentDraftAutoSaveStatus.saving
-          : ContentDraftAutoSaveStatus.waiting,
-    );
     _autoSaveTimer = Timer(
       _autoSaveDebounce,
       () => unawaited(_saveAutomatically(content, revision)),
@@ -432,18 +459,7 @@ class ContentDraftsController extends StateNotifier<ContentDraftsState> {
         );
       }
       if (!mounted) return;
-      _pendingAutoCreateId = null;
-      _pendingAutoCreateContent = null;
-      _autoSaveDraft = saved;
-      final drafts = _upsert(state.drafts, saved);
-      state = state.copyWith(
-        drafts: drafts,
-        usage: _usageFor(drafts, state.usage.maxSlots),
-        autoSaveStatus: state.autoSaveEnabled && revision == _autoSaveRevision
-            ? ContentDraftAutoSaveStatus.saved
-            : ContentDraftAutoSaveStatus.waiting,
-        autoSaveFailure: null,
-      );
+      _applySaved(saved, revision: revision);
     } on Object catch (error) {
       if (!mounted) return;
       final failure = _asFailure(error, '正文草稿自动保存失败，请重新开启。');
@@ -542,9 +558,11 @@ class ContentDraftsController extends StateNotifier<ContentDraftsState> {
   }
 
   Future<void> _refreshAfterActionFailure() async {
+    final failedState = state;
     try {
       final collection = await _repository.fetchCollection();
-      if (!mounted || state.phase != ContentDraftsPhase.ready) return;
+      // 用户可能已刷新并重新开启，迟到的旧快照不能覆盖新结果。
+      if (!mounted || !identical(state, failedState)) return;
       state = state.copyWith(
         drafts: _sorted(collection.drafts),
         usage: collection.usage,
@@ -554,26 +572,38 @@ class ContentDraftsController extends StateNotifier<ContentDraftsState> {
     }
   }
 
-  void _applySaved(ContentDraft saved, {required String message}) {
+  void _applySaved(
+    ContentDraft saved, {
+    required int revision,
+    String? message,
+  }) {
     final drafts = _upsert(state.drafts, saved);
-    if (saved.slot == 1 && state.autoSaveEnabled) {
+    final updateAutoSave = saved.slot == 1 && state.autoSaveEnabled;
+    if (updateAutoSave) {
+      _autoSaveTimer?.cancel();
+      _pendingAutoCreateId = null;
+      _pendingAutoCreateContent = null;
       _autoSaveDraft = saved;
+      _autoSaveBaseline = saved.content;
+      if (revision == _autoSaveRevision) _latestContent = saved.content;
     }
+    final needsSave = updateAutoSave && _latestContent != saved.content;
     state = state.copyWith(
       drafts: drafts,
       usage: _usageFor(drafts, state.usage.maxSlots),
       pendingSlot: null,
       pendingDraftId: null,
-      actionFailure: null,
-      successMessage: message,
-      conflict: null,
-      autoSaveStatus: saved.slot == 1 && state.autoSaveEnabled
-          ? ContentDraftAutoSaveStatus.saved
-          : state.autoSaveStatus,
-      autoSaveFailure: saved.slot == 1 && state.autoSaveEnabled
-          ? null
-          : state.autoSaveFailure,
+      actionFailure: message == null ? state.actionFailure : null,
+      successMessage: message ?? state.successMessage,
+      conflict: message == null ? state.conflict : null,
+      autoSaveStatus: !updateAutoSave
+          ? state.autoSaveStatus
+          : needsSave
+          ? ContentDraftAutoSaveStatus.waiting
+          : ContentDraftAutoSaveStatus.saved,
+      autoSaveFailure: updateAutoSave ? null : state.autoSaveFailure,
     );
+    if (needsSave) _scheduleAutoSave();
   }
 
   void _setActionFailure(String message) {
