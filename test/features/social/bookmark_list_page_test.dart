@@ -20,8 +20,58 @@ import 'package:wenyousite_mobile/features/thread_feed/thread_feed_models.dart';
 import '../../support/cover_playback_test_support.dart';
 import '../../support/deterministic_test_fonts.dart';
 import '../../support/fake_thread_category_catalog.dart';
+import 'recording_list.dart';
 
 void main() {
+  testWidgets('长列表按需读取收藏，末行管理和翻页仍绑定正确条目', (tester) async {
+    tester.view.physicalSize = const Size(360, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = _RecordingBookmarks();
+    final router = _router(
+      initialLocation: '/bookmarks/threads/folders/folder-default',
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(_app(repository, router));
+    await tester.pumpAndSettle();
+    final rows = repository.rows;
+    expect(rows.indices, contains(0));
+    expect(rows.indices, isNot(contains(rows.length - 1)));
+    final more = find.byKey(const Key('bookmark-list-load-more'));
+    await tester.dragUntilVisible(
+      more,
+      find.byType(ListView),
+      const Offset(0, -440),
+    );
+    await tester.pumpAndSettle();
+    expect(rows.indices, contains(rows.length - 1));
+    expect(repository.requestedFolders.length, 1);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(repository.requestedFolders.length, 2);
+    expect(
+      find.byKey(const Key('bookmark-list-load-more-retry')),
+      findsOneWidget,
+    );
+    final manage = find.byKey(const Key('bookmark-manage-bookmark-20'));
+    await tester.ensureVisible(manage);
+    await tester.pumpAndSettle();
+    await tester.tap(manage);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('默认收藏夹'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('bookmark-remove-bookmark-20')));
+    await tester.pumpAndSettle();
+    expect(repository.removedIds, ['bookmark-20']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('真实收藏列表多封面同时可见即播，轻滑和卸载保持生命周期', (tester) async {
     tester.view.physicalSize = const Size(400, 1200);
     tester.view.devicePixelRatio = 1;
@@ -577,6 +627,35 @@ Widget _app(
   );
 }
 
+class _RecordingBookmarks extends _FakeRepository {
+  _RecordingBookmarks()
+    : super(
+        items: List.generate(
+          20,
+          (i) => _item('bookmark-${i + 1}', threadId: 'thread-${i + 1}'),
+        ),
+        hasMore: true,
+        failLoadMore: true,
+      );
+
+  late RecordingList<BookmarkListItem> rows;
+
+  @override
+  Future<CursorPage<BookmarkListItem>> fetchPage({
+    String? cursor,
+    String? folderId,
+    int limit = 20,
+  }) async {
+    final page = await super.fetchPage(
+      cursor: cursor,
+      folderId: folderId,
+      limit: limit,
+    );
+    rows = RecordingList(page.items);
+    return CursorPage(items: rows, hasMore: page.hasMore, cursor: page.cursor);
+  }
+}
+
 class _FakeRepository implements BookmarkListRepository {
   _FakeRepository({
     List<BookmarkListItem> items = const [],
@@ -764,6 +843,7 @@ BookmarkFolderItem _folder(
 BookmarkListItem _item(
   String bookmarkId, {
   String? folderId = 'folder-default',
+  String? threadId,
   bool animation = false,
   String? title,
   String? preview,
@@ -771,11 +851,13 @@ BookmarkListItem _item(
   return BookmarkListItem(
     bookmarkId: bookmarkId,
     folderId: folderId,
-    threadId: animation
-        ? bookmarkId
-        : bookmarkId == 'bookmark-1'
-        ? 'thread-1'
-        : 'thread-2',
+    threadId:
+        threadId ??
+        (animation
+            ? bookmarkId
+            : bookmarkId == 'bookmark-1'
+            ? 'thread-1'
+            : 'thread-2'),
     coverMedia: animation
         ? ThreadFeedCoverMedia(
             url: 'https://cdn.example/$bookmarkId.gif',

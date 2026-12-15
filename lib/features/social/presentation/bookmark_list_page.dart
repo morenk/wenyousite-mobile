@@ -14,6 +14,7 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/social/application/bookmark_list_controller.dart';
 import 'package:wenyousite_mobile/features/social/application/bookmark_list_repository_ports.dart';
 import 'package:wenyousite_mobile/features/social/domain/bookmark_list_models.dart';
+import 'package:wenyousite_mobile/features/social/presentation/social_list_rows.dart';
 import 'package:wenyousite_mobile/features/thread_feed/thread_feed_catalog.dart';
 import 'package:wenyousite_mobile/features/thread_feed/thread_feed_models.dart';
 import 'package:wenyousite_mobile/features/thread_feed/thread_feed_widgets.dart';
@@ -179,15 +180,16 @@ class _ReadyBookmarkList extends StatelessWidget {
     );
     return WenyouRefreshIndicator(
       onRefresh: state.isBusy ? () async {} : onRefresh,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
+      child: buildSocialList(
         padding: EdgeInsets.fromLTRB(
           horizontal,
           tokens.space8,
           horizontal,
           tokens.space32,
         ),
-        children: [
+        items: state.items,
+        gap: tokens.cardGap,
+        leading: [
           if (state.folderFailure != null) ...[
             SizedBox(height: tokens.space12),
             _CenteredContent(
@@ -261,46 +263,35 @@ class _ReadyBookmarkList extends StatelessWidget {
                     message: '收藏主题时可以直接选择这个收藏夹。',
                   ),
                 ),
-              )
-            else
-              for (var index = 0; index < state.items.length; index++) ...[
-                if (index > 0) SizedBox(height: tokens.cardGap),
-                _CenteredContent(
-                  child: _BookmarkThreadListItem(
-                    item: state.items[index],
-                    category: categoryCatalog.resolve(
-                      state.items[index].categorySlug,
-                    ),
-                    folderName: state
-                        .folderById(state.items[index].folderId)
-                        ?.name,
-                    canMove: state.folders.isNotEmpty,
-                    pendingAction:
-                        state.pendingBookmarkId == state.items[index].bookmarkId
-                        ? state.pendingAction
-                        : null,
-                    disableActions:
-                        state.isBusy &&
-                        state.pendingBookmarkId !=
-                            state.items[index].bookmarkId,
-                    onMove: () => onMove(state.items[index]),
-                    onRemove: () => onRemove(state.items[index].bookmarkId),
-                  ),
-                ),
-              ],
+              ),
           ],
-          _CenteredContent(
-            child: WenyouPaginationFooter(
-              hasMore: state.hasMore,
-              isLoading: state.isLoadingMore,
-              failure: state.loadMoreFailure,
-              onLoadMore: state.isBusy ? null : onLoadMore,
-              showEndLabel: false,
-              loadMoreKey: const Key('bookmark-list-load-more'),
-              retryKey: const Key('bookmark-list-load-more-retry'),
-            ),
-          ),
         ],
+        buildRow: (item) {
+          final pending = state.pendingBookmarkId == item.bookmarkId;
+          return _CenteredContent(
+            child: _BookmarkThreadListItem(
+              item: item,
+              category: categoryCatalog.resolve(item.categorySlug),
+              readFolderName: () => state.folderById(item.folderId)?.name,
+              canMove: state.folders.isNotEmpty,
+              pendingAction: pending ? state.pendingAction : null,
+              disableActions: state.isBusy && !pending,
+              onMove: () => onMove(item),
+              onRemove: () => onRemove(item.bookmarkId),
+            ),
+          );
+        },
+        footer: _CenteredContent(
+          child: WenyouPaginationFooter(
+            hasMore: state.hasMore,
+            isLoading: state.isLoadingMore,
+            failure: state.loadMoreFailure,
+            onLoadMore: state.isBusy ? null : onLoadMore,
+            showEndLabel: false,
+            loadMoreKey: const Key('bookmark-list-load-more'),
+            retryKey: const Key('bookmark-list-load-more-retry'),
+          ),
+        ),
       ),
     );
   }
@@ -310,7 +301,7 @@ class _BookmarkThreadListItem extends StatelessWidget {
   const _BookmarkThreadListItem({
     required this.item,
     required this.category,
-    required this.folderName,
+    required this.readFolderName,
     required this.canMove,
     required this.pendingAction,
     required this.disableActions,
@@ -320,7 +311,7 @@ class _BookmarkThreadListItem extends StatelessWidget {
 
   final BookmarkListItem item;
   final ThreadCategoryPresentation? category;
-  final String? folderName;
+  final String? Function() readFolderName;
   final bool canMove;
   final BookmarkPendingAction? pendingAction;
   final bool disableActions;
@@ -361,7 +352,7 @@ class _BookmarkThreadListItem extends StatelessWidget {
   Future<void> _manage(BuildContext context) async {
     final action = await showWenyouBookmarkManageSheet(
       context: context,
-      folderName: folderName,
+      folderName: readFolderName(),
       canMove: canMove,
       moveUnavailableReason: '收藏夹加载失败，请刷新后重试',
       moveKey: ValueKey('bookmark-move-${item.bookmarkId}'),
