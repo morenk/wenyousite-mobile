@@ -4,9 +4,9 @@ import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_text_font.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_cache.dart';
+import 'package:wenyousite_mobile/core/text_fonts/text_font_demand_index.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_demand_queue.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_download_window.dart';
-import 'package:wenyousite_mobile/core/text_fonts/text_font_integrity.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_manifest.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_native_ledger.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_native_snapshot.dart';
@@ -28,7 +28,14 @@ class TextFontRuntime extends ChangeNotifier {
   final TextFontCache cache;
   final TextFontDownload download;
   final TextFontRegister register;
-  TextFontManifest? manifest;
+  TextFontManifest? _manifest;
+  TextFontManifest? get manifest => _manifest;
+  set manifest(TextFontManifest? value) {
+    if (identical(_manifest, value)) return;
+    _manifest = value;
+    _families.clear();
+  }
+
   bool requiresRuntimePolicy = false;
   bool assetsAvailable = false;
   bool Function(String font)? fontUnavailable;
@@ -45,7 +52,7 @@ class TextFontRuntime extends ChangeNotifier {
   final _notices = <String>{};
   Future<void> _queue = Future<void>.value();
   TextFontDemandQueue? demandQueue;
-  final _demands = <Object, Map<String, String>>{};
+  final _demands = <Object, TextFontDemand>{};
 
   void enableContinuous(
     TextFontRuntimePolicy policy,
@@ -77,7 +84,7 @@ class TextFontRuntime extends ChangeNotifier {
     queue.addListener(notifyListeners);
     queue.updateSource(manifest, downloadable: assetsAvailable);
     for (final entry in _demands.entries) {
-      queue.setDemand(entry.key, entry.value);
+      queue.setDemand(entry.key, entry.value.texts, ahead: entry.value.ahead);
     }
   }
 
@@ -102,16 +109,22 @@ class TextFontRuntime extends ChangeNotifier {
     queue.addListener(notifyListeners);
     queue.updateSource(manifest, downloadable: assetsAvailable);
     for (final entry in _demands.entries) {
-      queue.setDemand(entry.key, entry.value);
+      queue.setDemand(entry.key, entry.value.texts, ahead: entry.value.ahead);
     }
   }
 
-  void setDemand(Object owner, Map<String, String> texts) {
-    _demands[owner] = Map.of(texts);
+  void setDemand(
+    Object owner,
+    Map<String, String> texts, {
+    bool ahead = false,
+  }) {
+    final previous = _demands[owner];
+    if (previous?.ahead == ahead && mapEquals(previous?.texts, texts)) return;
+    _demands[owner] = TextFontDemand(texts, ahead: ahead);
     if (demandQueue case final queue?) {
-      queue.setDemand(owner, texts);
+      queue.setDemand(owner, texts, ahead: ahead);
     } else {
-      if (requiresRuntimePolicy) return;
+      if (requiresRuntimePolicy || ahead) return;
       for (final entry in texts.entries) {
         unawaited(ensure(entry.key, entry.value));
       }
@@ -119,7 +132,7 @@ class TextFontRuntime extends ChangeNotifier {
   }
 
   void release(Object owner) {
-    _demands.remove(owner);
+    if (_demands.remove(owner) == null) return;
     demandQueue?.release(owner);
   }
 
@@ -129,9 +142,14 @@ class TextFontRuntime extends ChangeNotifier {
   int get originalRegisteredBytes => _originalRegisteredBytes;
 
   void updateManifest(TextFontManifest? value) {
-    manifest = value;
-    demandQueue?.updateSource(value, downloadable: assetsAvailable);
-    notifyListeners();
+    if (!mapEquals(manifest?.fonts, value?.fonts)) manifest = value;
+    final queue = demandQueue;
+    if (queue == null) {
+      notifyListeners();
+    } else {
+      // 队列同步需求后已转发通知，避免同一来源变更广播两遍。
+      queue.updateSource(manifest, downloadable: assetsAvailable);
+    }
   }
 
   /// 目录重试也进入同一队列，避免与字体/声明下载争用缓存写入。
@@ -153,16 +171,69 @@ class TextFontRuntime extends ChangeNotifier {
     await loader.load();
   }
 
-  List<String> loadedFamilies(String id) => [
-    for (final shard in manifest?.fonts[id]?.shards ?? <TextFontShard>[])
-      if (demandQueue != null
-          ? demandQueue!.snapshot.loadedFamily(shard) != null
-          : ledger.loaded(hash: shard.asset.hash, family: shard.family))
-        shard.family,
-  ];
+  bool _loaded(TextFontShard shard) => demandQueue != null
+      ? demandQueue!.snapshot.loadedFamily(shard) != null
+      : ledger.loaded(hash: shard.asset.hash, family: shard.family);
 
-  TextStyle style(String id, TextStyle base) {
-    final loaded = loadedFamilies(id);
+  // 同一清单中 v1 别名和 v2 版本共用家族。原生注册只追加，
+  // 因此在清单或成功数变化前可复用不可修改的回退顺序。
+  final _families = <TextFontFamily, List<String>>{};
+  int _loadedCount = -1;
+  List<String> loadedFamilies(String id) {
+    final count = demandQueue?.snapshot.loadedCount ?? ledger.loadedCount;
+    if (count != _loadedCount) {
+      _families.clear();
+      _loadedCount = count;
+    }
+    final font = manifest?.fonts[id];
+    if (font == null || count == 0) return const [];
+    return _families.putIfAbsent(
+      font,
+      () => List.unmodifiable([
+        for (final shard in font.shards)
+          if (_loaded(shard)) shard.family,
+      ]),
+    );
+  }
+
+  /// 只比较本段能用到的已注册分片，其他段落、声明和目录更新不改变排版。
+  List<(String, String)> renderedShards(
+    Object owner,
+    Map<String, String> texts,
+  ) {
+    final source = manifest;
+    if (source == null ||
+        (demandQueue?.snapshot.loadedCount ?? ledger.loadedCount) == 0) {
+      return const [];
+    }
+    final result = <(String, String)>[];
+    for (final entry in texts.entries) {
+      final font = source.fonts[entry.key];
+      if (font == null) continue;
+      final needed =
+          demandQueue?.shardsFor(owner, entry.key) ??
+          font.shardsFor(entry.value);
+      for (final shard in needed) {
+        if (_loaded(shard)) result.add((entry.key, shard.family));
+      }
+    }
+    return result;
+  }
+
+  /// 长时间阅读后可能已注册数十个分片。排版只传入本段实际使用的
+  /// 家族，未覆盖的字符仍交给原有系统回退链。
+  TextStyle style(String id, TextStyle base, {String? text}) {
+    final font = manifest?.fonts[id];
+    if (font == null ||
+        (demandQueue?.snapshot.loadedCount ?? ledger.loadedCount) == 0) {
+      return base;
+    }
+    final loaded = text == null
+        ? loadedFamilies(id)
+        : [
+            for (final shard in font.shardsFor(text))
+              if (_loaded(shard)) shard.family,
+          ];
     return loaded.isEmpty
         ? base
         : base.copyWith(
@@ -200,9 +271,6 @@ class TextFontRuntime extends ChangeNotifier {
     final bytes = await download(
       descriptor,
     ).timeout(const Duration(seconds: 15));
-    if (!await verifyTextFontAsset(descriptor, bytes)) {
-      throw const FormatException('字体资源校验失败');
-    }
     await cache.write(descriptor, bytes);
     return bytes;
   }
@@ -233,9 +301,9 @@ class TextFontRuntime extends ChangeNotifier {
     final font = manifest?.fonts[id];
     if (font == null || !font.ready || _failed.contains(id)) return;
     if (!families.contains(id) && families.length >= 8) return;
-    final runes = text.runes.toSet();
-    final needed = font.shards
-        .where((s) => runes.any(s.contains) && !_registered.contains(s.family))
+    final needed = font
+        .shardsFor(text)
+        .where((s) => !_registered.contains(s.family))
         .toList();
     if (needed.isEmpty) return;
     families.add(id);

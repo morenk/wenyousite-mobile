@@ -110,7 +110,7 @@ class MemoryFontCache extends TextFontCache {
   }
 
   @override
-  Future<void> write(TextFontAsset asset, Uint8List bytes) async {
+  Future<void> persistVerified(TextFontAsset asset, Uint8List bytes) async {
     if (broken) throw const FileSystemException('模拟磁盘失败');
     values[asset.hash] = bytes;
   }

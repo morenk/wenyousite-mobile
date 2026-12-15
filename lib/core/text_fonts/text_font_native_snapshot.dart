@@ -103,14 +103,22 @@ class TextFontNativeSnapshot {
         known.asset.bytes == shard.asset.bytes;
   }
 
+  bool canPrepare(TextFontShard shard) =>
+      _dynamic && _ledger?.canPrepare(shard.asset.bytes) == true;
+
+  void markRead(TextFontShard shard) =>
+      _ledger?.markRead(hash: shard.asset.hash, family: shard.family);
+
   /// 只有SHA和长度验证成功、即将调用FontLoader时才预留。
-  bool beginNativeAttempt(TextFontShard shard) {
+  bool beginNativeAttempt(TextFontShard shard, {bool ahead = false}) {
+    if (ahead && !_dynamic) return false;
     if (!canAttempt(shard)) return false;
     if (_ledger case final ledger?) {
       return ledger.beginNativeAttempt(
         hash: shard.asset.hash,
         family: shard.family,
         inputBytes: shard.asset.bytes,
+        ahead: ahead,
       );
     }
     _attempted.add(_key(shard));

@@ -10,6 +10,34 @@ import 'package:wenyousite_mobile/core/text_fonts/dynamic_font_policy.dart';
 import 'dynamic_font_fixture.dart';
 
 void main() {
+  test('大清单后台校验构造索引，损坏字节仍被拒绝', () async {
+    final fixture = DynamicFontFixture();
+    final bytes = Uint8List.fromList([
+      ...fixture.manifestBytes,
+      ...List.filled(65536, 0x20),
+    ]);
+    final descriptor = standardSerializers.deserializeWith(
+      FontVersionDescriptorDto.serializer,
+      {
+        ...fixture.descriptor(),
+        'manifest': {
+          'sha256': sha256.convert(bytes).toString(),
+          'bytes': bytes.length,
+          'format': 'json',
+        },
+      },
+    )!;
+    final manifest = await DynamicFontManifest.parse(bytes, descriptor);
+    expect(manifest.family, same(manifest.family));
+    expect(manifest.family.shardsFor('A'), [manifest.shards.single]);
+    expect(manifest.family.shardsFor('B'), isEmpty);
+    bytes.last = 0x0a;
+    await expectLater(
+      DynamicFontManifest.parse(bytes, descriptor),
+      throwsFormatException,
+    );
+  });
+
   final mutations = <String, void Function(Map<String, dynamic>)>{
     '重复分片': (value) =>
         (value['shards'] as List).add((value['shards'] as List).first),

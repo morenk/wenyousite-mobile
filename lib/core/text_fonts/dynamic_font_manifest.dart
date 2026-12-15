@@ -1,6 +1,6 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:wenyou_api/wenyou_api.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_text_font.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_manifest.dart';
@@ -27,6 +27,24 @@ TextFontAsset dynamicFontAsset(
 
 /// 清单只描述不可变资产，是否允许渲染由已再验证的版本描述符决定。
 class DynamicFontManifest {
+  /// 大字库的 SHA、JSON、覆盖并集校验和索引构造一起移出 UI isolate。
+  static Future<DynamicFontManifest> parse(
+    Uint8List bytes,
+    FontVersionDescriptorDto descriptor,
+  ) async {
+    if (bytes.length <= 64 * 1024) {
+      return DynamicFontManifest(bytes, descriptor);
+    }
+    return compute(_parse, (
+      bytes,
+      descriptor,
+    ), debugLabel: 'text-font-manifest');
+  }
+
+  static DynamicFontManifest _parse(
+    (Uint8List, FontVersionDescriptorDto) input,
+  ) => DynamicFontManifest(input.$1, input.$2);
+
   DynamicFontManifest(Uint8List bytes, this.descriptor) {
     if (bytes.length > 4 * 1024 * 1024 ||
         descriptor.manifest == null ||
@@ -76,7 +94,6 @@ class DynamicFontManifest {
       throw const FormatException('字体清单数量超限');
     }
     final ids = <String>{}, families = <String>{};
-    final allRanges = <(int, int)>[];
     final assets = <String, int>{};
     TextFontAsset readAsset(Object? value, Set<String> formats) {
       final map = value as Map<String, dynamic>;
@@ -118,7 +135,6 @@ class DynamicFontManifest {
         throw const FormatException('分片身份重复或无效');
       }
       final ranges = _ranges(shard['unicodeRanges'], shard['codepointCount']);
-      allRanges.addAll(ranges);
       readAsset(shard['web'], {'woff2'});
       shards.add(
         TextFontShard.validated(
@@ -129,13 +145,6 @@ class DynamicFontManifest {
         ),
       );
     }
-    allRanges.sort((a, b) => a.$1.compareTo(b.$1));
-    final merged = _merge(allRanges);
-    final expected = _merge(whole);
-    if (merged.length != expected.length ||
-        Iterable.generate(merged.length).any((i) => merged[i] != expected[i])) {
-      throw const FormatException('分片覆盖与清单不一致');
-    }
     notices.addAll(rawNotices.map((value) => readAsset(value, {'json'})));
     specimen = readAsset(json['specimen'], {'png'});
     if (descriptor.specimen?.sha256 != specimen.hash ||
@@ -143,19 +152,26 @@ class DynamicFontManifest {
         assets.values.fold(0, (a, b) => a + b) > 2 * 1024 * 1024 * 1024) {
       throw const FormatException('字体输出身份或大小不符');
     }
+    family = TextFontFamily.dynamic(
+      id: descriptor.versionId,
+      name: descriptor.name,
+      language: TextFontLanguage.parse(descriptor.designLanguage.name),
+      ready: true,
+      notices: List.unmodifiable(notices),
+      shards: List.unmodifiable(shards),
+    );
+    final merged = _merge(family.disjointRanges);
+    final expected = _merge(whole);
+    if (merged.length != expected.length ||
+        Iterable.generate(merged.length).any((i) => merged[i] != expected[i])) {
+      throw const FormatException('分片覆盖与清单不一致');
+    }
   }
   final FontVersionDescriptorDto descriptor;
   final shards = <TextFontShard>[];
   final notices = <TextFontAsset>[];
   late final TextFontAsset specimen;
-  TextFontFamily get family => TextFontFamily.dynamic(
-    id: descriptor.versionId,
-    name: descriptor.name,
-    language: TextFontLanguage.parse(descriptor.designLanguage.name),
-    ready: true,
-    notices: List.unmodifiable(notices),
-    shards: List.unmodifiable(shards),
-  );
+  late final TextFontFamily family;
 
   static bool _hash(Object? value) =>
       value is String && RegExp(r'^[a-f0-9]{64}$').hasMatch(value);
@@ -198,7 +214,7 @@ class DynamicFontManifest {
     return result;
   }
 
-  static List<(int, int)> _merge(List<(int, int)> ranges) {
+  static List<(int, int)> _merge(Iterable<(int, int)> ranges) {
     final result = <(int, int)>[];
     for (final range in ranges) {
       if (result.isNotEmpty && range.$1 <= result.last.$2) {

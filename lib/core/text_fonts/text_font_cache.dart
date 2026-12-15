@@ -1,5 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show nonVirtual, protected;
 import 'package:wenyousite_mobile/core/text_fonts/text_font_integrity.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_manifest.dart';
 
@@ -46,18 +48,21 @@ class TextFontCache {
     return bytes;
   }
 
+  /// 下载输入在这里统一验证。仅持久化可降级，调用方须等待成功再注册。
+  @nonVirtual
   Future<void> write(TextFontAsset asset, Uint8List data) async {
     if (!await verifyTextFontAsset(asset, data)) {
       throw const FormatException('字体资源校验失败');
     }
     try {
-      await _write(asset, data);
+      await persistVerified(asset, data);
     } on FileSystemException {
       // 磁盘满/权限故障不使已验证输入失效，也不触发网络重试。
     }
   }
 
-  Future<void> _write(TextFontAsset asset, Uint8List data) async {
+  @protected
+  Future<void> persistVerified(TextFontAsset asset, Uint8List data) async {
     await directory.create(recursive: true);
     final files = <({File file, FileStat stat})>[];
     await for (final entity in directory.list(followLinks: false)) {
