@@ -13,10 +13,13 @@ import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/platform/device_network_availability.dart';
 import 'package:wenyousite_mobile/core/text_fonts/dynamic_font_runtime.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_cache.dart';
+import 'package:wenyousite_mobile/core/text_fonts/text_font_demand_index.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_download_window.dart';
+import 'package:wenyousite_mobile/core/text_fonts/text_font_integrity.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_legacy_mapping.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_manifest.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_native_ledger.dart';
+import 'package:wenyousite_mobile/core/text_fonts/text_font_read_ahead.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_retry_ledger.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_runtime.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_runtime_policy.dart';
@@ -82,6 +85,7 @@ class TextFontService with WidgetsBindingObserver {
   bool _dynamicDirty = false, _forceDynamic = false;
   DynamicFontRuntime? dynamicRuntime;
   final Object _pickerOwner = Object();
+  final _interactions = <Object>{};
   Future<void> _operationTail = Future.value();
 
   Future<T> _serialize<T>(Future<T> Function() action) {
@@ -101,9 +105,14 @@ class TextFontService with WidgetsBindingObserver {
     maximumBytes: 24 * 1024 * 1024,
     maximumRequests: 64,
   );
-  final _owners = <Object, Map<String, String>>{};
+  final _reading = TextFontReadAhead();
+  Map<Object, TextFontDemand> get _owners => _reading.owners;
   final _cancels = <String, CancelToken>{};
-  TextFontRuntime? _runtime;
+  final _created = ValueNotifier<TextFontRuntime?>(null);
+  TextFontRuntime? get _runtime => _created.value;
+  Listenable get runtimeCreated => _created;
+  // 仅复用进程中已解析的字形。读取不会创建需求或触发 I/O。
+  TextFontRuntime? get currentRuntime => _runtime;
   Future<TextFontRuntime>? _loading;
   StreamSubscription<bool>? _network;
   Timer? _timer;
@@ -111,6 +120,7 @@ class TextFontService with WidgetsBindingObserver {
   TextFontAsset? _descriptor;
   Map<String, dynamic>? _policyJson;
   Duration _catalogDue = Duration.zero;
+  Duration _dynamicDue = Duration.zero;
   Duration? _next;
   bool _foreground = true,
       _online = true,
@@ -120,20 +130,39 @@ class TextFontService with WidgetsBindingObserver {
   bool _cancelledMetadata = false;
   int _epoch = 0;
 
-  Future<TextFontRuntime> retain(Object owner, Map<String, String> texts) {
+  bool _requiresVersion(String id) {
+    final version = dynamicTextFontVersion(id);
+    final catalog = dynamicRuntime?.catalog;
+    if (version == null || catalog?.unavailable(version) == true) return false;
+    return _runtime?.manifest?.fonts.containsKey(id) != true ||
+        catalog?.needsRevalidation(version) == true;
+  }
+
+  Future<TextFontRuntime> retain(
+    Object owner,
+    Map<String, String> texts, {
+    bool ahead = false,
+  }) {
+    if (ahead && !dynamicEnabled) {
+      return Future.error(StateError('仅动态字体支持提前准备'));
+    }
     final previous = _owners[owner];
-    _owners[owner] = Map.of(texts);
+    _owners[owner] = TextFontDemand(texts, ahead: ahead);
     // 按进程已解析身份判断；新页面 owner 复用同一字体时不能等待无关下载。
     // 已撤回或被清单容量淘汰的身份不在 manifest，仍走元数据校验。
     if (dynamicEnabled &&
+        !ahead &&
         texts.keys.any(
           (id) =>
-              previous?.containsKey(id) != true &&
-              _runtime?.manifest?.fonts.containsKey(id) != true,
+              (previous?.ahead == true ||
+                  previous?.texts.containsKey(id) != true) &&
+              _requiresVersion(id),
         )) {
       _dynamicDirty = true;
+      _runtime?.demandQueue?.yieldReadAhead();
     }
-    _runtime?.setDemand(owner, texts);
+    _runtime?.setDemand(owner, texts, ahead: ahead);
+    _cancelStalePreparation();
     if (!_observing && observePlatform) {
       _observing = true;
       WidgetsBinding.instance.addObserver(this);
@@ -142,12 +171,56 @@ class TextFontService with WidgetsBindingObserver {
         onError: (Object _) {},
       );
     }
-    return load();
+    final pending = load();
+    if (!ahead ||
+        texts.keys.every(
+          (id) => _runtime?.manifest?.fonts.containsKey(id) == true,
+        )) {
+      return pending;
+    }
+    return pending.then((runtime) {
+      _scheduleReadAhead();
+      return runtime;
+    });
+  }
+
+  void _scheduleReadAhead() {
+    final dynamic = dynamicRuntime;
+    if (!dynamicEnabled || dynamic == null) return;
+    unawaited(
+      _reading.schedule(
+        dynamic,
+        serialize: _serialize,
+        available: () =>
+            !_disposed &&
+            _foreground &&
+            !_dynamicDirty &&
+            _interactions.isEmpty &&
+            _owners.isNotEmpty,
+      ),
+    );
+  }
+
+  void _cancelStalePreparation() {
+    if (!_reading.preparing) return;
+    for (final entry in _cancels.entries) {
+      final parts = entry.key.split('/');
+      if (parts.length < 8 || parts[6] != 'versions') continue;
+      final version = parts[7];
+      if (!_reading.needs(version) ||
+          (_dynamicDirty ||
+                  _interactions.isNotEmpty ||
+                  _runtime?.demandQueue?.hasImmediate == true) &&
+              !_reading.immediate(version)) {
+        entry.value.cancel('preempted');
+      }
+    }
   }
 
   void release(Object owner) {
     _owners.remove(owner);
     _runtime?.release(owner);
+    _cancelStalePreparation();
     if (_owners.isEmpty) {
       _timer?.cancel();
       for (final cancel in _cancels.values) {
@@ -213,7 +286,7 @@ class TextFontService with WidgetsBindingObserver {
         _elapsed() < metadataDue) {
       // 新增可见片段不暂停仍有效的字体下载，也不重新占网络额度。
       _next = metadataDue;
-      _schedule();
+      if (_timer?.isActive != true) _schedule();
       return Future.value(runtime);
     }
     var completed = false;
@@ -234,6 +307,7 @@ class TextFontService with WidgetsBindingObserver {
             _defer(_elapsed());
           }
           _schedule();
+          if (completed) _scheduleReadAhead();
         });
   }
 
@@ -244,12 +318,28 @@ class TextFontService with WidgetsBindingObserver {
   }
 
   Future<TextFontRuntime> openPicker() {
+    _beginInteraction(_pickerOwner);
     _forceDynamic = true;
     _dynamicDirty = true;
     return retain(_pickerOwner, const {});
   }
 
-  void closePicker() => release(_pickerOwner);
+  void closePicker() {
+    release(_pickerOwner);
+    _endInteraction(_pickerOwner);
+  }
+
+  void _beginInteraction(Object owner) {
+    if (!_interactions.add(owner) || _interactions.length > 1) return;
+    _runtime?.demandQueue?.setReadAheadEnabled(false);
+    _cancelStalePreparation();
+  }
+
+  void _endInteraction(Object owner) {
+    if (!_interactions.remove(owner) || _interactions.isNotEmpty) return;
+    _runtime?.demandQueue?.setReadAheadEnabled(true);
+    _scheduleReadAhead();
+  }
 
   bool canPasteFont(String id) {
     if (dynamicEnabled || MarkdownTextFont.isVersionId(id)) {
@@ -261,24 +351,37 @@ class TextFontService with WidgetsBindingObserver {
   }
 
   Future<void> checkPasteVersions(Set<String> ids) async {
-    final runtime = await load();
-    if (!dynamicEnabled) return;
-    await _serialize(() async {
-      await runtime.demandQueue?.pauseForMetadata();
-      try {
-        for (final id
-            in ids.map(dynamicTextFontVersion).nonNulls.toSet().take(256)) {
-          try {
-            await dynamicRuntime?.catalog.ensureVersion(id, force: true);
-          } on Object {
-            // 单个版本失败不阻断其他片段，仅允许该版本已有的可信状态。
-          }
+    if (ids.isEmpty) return;
+    await _interactiveMetadata<void>(() async {
+      if (!dynamicEnabled) return;
+      for (final id
+          in ids.map(dynamicTextFontVersion).nonNulls.toSet().take(256)) {
+        try {
+          await dynamicRuntime?.catalog.ensureVersion(id, force: true);
+        } on Object {
+          // 单个版本失败不阻断其他片段，仅允许该版本已有的可信状态。
         }
-      } finally {
-        runtime.demandQueue?.setForeground(_foreground && !_disposed);
-        runtime.demandQueue?.resumeAfterMetadata();
       }
     });
+  }
+
+  Future<T> _interactiveMetadata<T>(Future<T> Function() action) async {
+    final owner = Object();
+    _beginInteraction(owner);
+    try {
+      final runtime = await load();
+      return await _serialize(() async {
+        await runtime.demandQueue?.pauseForMetadata();
+        try {
+          return await action();
+        } finally {
+          runtime.demandQueue?.setForeground(_foreground && !_disposed);
+          runtime.demandQueue?.resumeAfterMetadata();
+        }
+      });
+    } finally {
+      _endInteraction(owner);
+    }
   }
 
   final _specimenOwners = <Object, String>{};
@@ -293,10 +396,7 @@ class TextFontService with WidgetsBindingObserver {
     bool Function()? isActive,
   }) async {
     if (isActive?.call() == false) return null;
-    final runtime = await load();
-    return _serialize(() async {
-      if (isActive?.call() == false) return null;
-      await runtime.demandQueue?.pauseForMetadata();
+    return _interactiveMetadata<Uint8List?>(() async {
       try {
         if (isActive?.call() == false) return null;
         if (owner != null) {
@@ -306,8 +406,6 @@ class TextFontService with WidgetsBindingObserver {
         return await dynamicRuntime?.specimen(entry);
       } finally {
         _specimenOwners.remove(owner);
-        runtime.demandQueue?.setForeground(_foreground && !_disposed);
-        runtime.demandQueue?.resumeAfterMetadata();
       }
     });
   }
@@ -326,7 +424,10 @@ class TextFontService with WidgetsBindingObserver {
   }
 
   void _defer(Duration at) {
-    if (_next == null || at < _next!) _next = at;
+    if (_next != null && at >= _next!) return;
+    _next = at;
+    // 预备事务在主加载结束后运行，缩短期限时也要同步唤醒定时器。
+    if (_reading.preparing) _schedule();
   }
 
   void _schedule() {
@@ -417,7 +518,8 @@ class TextFontService with WidgetsBindingObserver {
         Directory(
           '${(await getApplicationSupportDirectory()).path}/text-fonts-v1',
         );
-    final runtime = _runtime ??= TextFontRuntime(
+    if (_disposed) throw StateError('字体服务已销毁');
+    final runtime = _created.value ??= TextFontRuntime(
       cache: cache ?? TextFontCache(directory),
       download: _download,
       register: register,
@@ -508,8 +610,9 @@ class TextFontService with WidgetsBindingObserver {
       final descriptor = _descriptor;
       if (_withdrawn || descriptor == null) return runtime;
       if (runtime.manifest == null) {
+        final cached = await _cached(runtime.cache, descriptor);
         final data =
-            await _cached(runtime.cache, descriptor) ??
+            cached ??
             (_base == null
                 ? null
                 : await _request(
@@ -521,15 +624,14 @@ class TextFontService with WidgetsBindingObserver {
         if (dynamicEnabled) return runtime;
         if (data != null) {
           try {
-            if (!descriptor.verifies(data)) {
-              throw const FormatException('字体清单校验失败');
-            }
-            runtime.updateManifest(TextFontManifest(data));
+            if (cached == null) await runtime.cache.write(descriptor, data);
+            if (dynamicEnabled || _disposed) return runtime;
+            final manifest = await parseTextFontManifest(data);
+            if (dynamicEnabled || _disposed) return runtime;
+            runtime.updateManifest(manifest);
             runtime.cache.pinned.add(descriptor.hash);
-            await runtime.cache.write(descriptor, data);
-          } on FileSystemException {
-            /* 已验证内存清单继续使用。 */
           } on Object {
+            if (dynamicEnabled || _disposed) return runtime;
             retries.quarantine(descriptor.hash);
             runtime.updateManifest(null);
           }
@@ -575,30 +677,44 @@ class TextFontService with WidgetsBindingObserver {
         if (_policyJson != null) 'policy': _policyJson,
       });
       for (final entry in _owners.entries) {
-        runtime.setDemand(entry.key, entry.value);
+        runtime.setDemand(entry.key, entry.value.texts);
       }
       return runtime;
     } finally {
       if (dynamicEnabled && !_disposed) {
         final dynamic = dynamicRuntime!;
-        final force = _forceDynamic;
+        // 陆续出现的新字体不能把已有正文的重验时钟不断往后推。
+        final force = _forceDynamic || _elapsed() >= _dynamicDue;
+        if (force) _dynamicDue = _elapsed() + const Duration(minutes: 5);
         _forceDynamic = false;
         _dynamicDirty = false;
         try {
           await dynamic.refresh(
-            _owners.values.expand((texts) => texts.keys),
+            _reading.revalidate(runtime.manifest),
             force: force,
+            onQueueReady: () {
+              runtime.assetsAvailable = true;
+              runtime.demandQueue?.setReadAheadEnabled(_interactions.isEmpty);
+              runtime.demandQueue?.setOnline(_online);
+              runtime.demandQueue?.setForeground(_foreground && !_disposed);
+              for (final entry in _owners.entries) {
+                runtime.setDemand(
+                  entry.key,
+                  entry.value.texts,
+                  ahead: entry.value.ahead,
+                );
+              }
+            },
+            // 描述符与清单之间可能已经滚走，v1 别名仍共享同一版本。
+            isNeeded: (version) => !_disposed && _reading.needs(version),
           );
-          runtime.assetsAvailable = true;
           dynamic.rebuild();
         } on Object {
           _defer(_elapsed() + const Duration(seconds: 30));
         }
-        _defer(_elapsed() + const Duration(minutes: 5));
-        for (final entry in _owners.entries) {
-          runtime.setDemand(entry.key, entry.value);
-        }
+        _defer(_dynamicDue);
       }
+      runtime.demandQueue?.setReadAheadEnabled(_interactions.isEmpty);
       runtime.demandQueue?.setOnline(_online);
       runtime.demandQueue?.setForeground(_foreground && !_disposed);
       runtime.demandQueue?.resumeAfterMetadata();
@@ -629,7 +745,9 @@ class TextFontService with WidgetsBindingObserver {
           dynamic.assetWithdrawn(asset);
           await dynamic.catalog.persist();
         }
-        if (result.status != 200 || !dynamic.allowsAsset(asset)) {
+        if (token.isCancelled ||
+            result.status != 200 ||
+            !dynamic.allowsAsset(asset)) {
           throw const TextFontTransferFailure(
             TextFontTransferFailureKind.cancelled,
           );
@@ -687,8 +805,13 @@ class TextFontService with WidgetsBindingObserver {
       _defer(retries.availableAt(key));
       return null;
     }
-    if (!window.reserve(bytes, _elapsed())) {
-      _defer(window.availableAt(bytes, _elapsed()));
+    if (!window.reserve(bytes, _elapsed(), ahead: _reading.preparing)) {
+      if (_reading.preparing) {
+        final due = window.readAheadAt(bytes, _elapsed());
+        if (due != null) _defer(due);
+      } else {
+        _defer(window.availableAt(bytes, _elapsed()));
+      }
       return null;
     }
     final token = _cancels[path] = CancelToken();
@@ -765,7 +888,8 @@ class TextFontService with WidgetsBindingObserver {
       );
       final data = await runtime.cache.read(descriptor);
       if (data == null || dynamicEnabled) return;
-      final manifest = TextFontManifest(data);
+      final manifest = await parseTextFontManifest(data);
+      if (dynamicEnabled || _disposed) return;
       _descriptor = descriptor;
       runtime.updateManifest(manifest);
       if (value['policy'] case final Map<String, dynamic> policy) {
@@ -779,6 +903,7 @@ class TextFontService with WidgetsBindingObserver {
 
   void dispose() {
     _disposed = true;
+    _owners.clear();
     _timer?.cancel();
     for (final cancel in _cancels.values) {
       cancel.cancel('disposed');
@@ -786,6 +911,7 @@ class TextFontService with WidgetsBindingObserver {
     unawaited(_network?.cancel());
     if (_observing) WidgetsBinding.instance.removeObserver(this);
     _runtime?.demandQueue?.dispose();
+    _created.dispose();
   }
 }
 

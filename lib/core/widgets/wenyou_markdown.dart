@@ -24,6 +24,7 @@ import 'package:wenyousite_mobile/core/media/media_audio.dart';
 import 'package:wenyousite_mobile/core/media/media_display.dart';
 import 'package:wenyousite_mobile/core/navigation/internal_link.dart';
 import 'package:wenyousite_mobile/core/navigation/internal_reference.dart';
+import 'package:wenyousite_mobile/core/text_fonts/text_font_scope.dart';
 import 'package:wenyousite_mobile/core/widgets/discussion_selection_scope.dart';
 import 'package:wenyousite_mobile/core/widgets/markdown_internal_reference_projection.dart';
 import 'package:wenyousite_mobile/core/widgets/markdown_text_color_builder.dart';
@@ -250,10 +251,23 @@ class _WenyouMarkdownState extends State<WenyouMarkdown>
         child: SelectionArea(
           key: _selectionAreaKey,
           onSelectionChanged: _handleSelectionChanged,
-          child: body,
+          child: _isolateFontPainting(body),
         ),
       ),
     );
+  }
+
+  // 多片段正文共用一个绘制边界。滚动复用整篇的绘制结果，分片到达、
+  // 文字选中和主题变化仍可正常重绘，不为每个段落单独建立图层。
+  Widget _isolateFontPainting(Widget body) {
+    if (!widget.enableTextFonts || _usesPlainTextFastPath) return body;
+    const marker = 'data-wenyou-font-v';
+    final first = _normalizedData.indexOf(marker);
+    if (first < 0 ||
+        _normalizedData.indexOf(marker, first + marker.length) < 0) {
+      return body;
+    }
+    return TextFontBodyBoundary(child: body);
   }
 
   void _prepareData() {

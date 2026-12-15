@@ -54,13 +54,23 @@ class _EditorFontDownloadProgressState
 
   @override
   Widget build(BuildContext context) {
-    final queue = widget.runtime?.demandQueue;
-    return queue == null
-        ? _buildProgress(context)
-        : ListenableBuilder(
-            listenable: queue.progress,
-            builder: (context, _) => _buildProgress(context),
-          );
+    final runtime = widget.runtime;
+    if (runtime == null || widget.font == null || widget.text.isEmpty) {
+      return _buildProgress(context);
+    }
+    // 目录状态和队列可能在正文样式不变时更新，进度自行订阅。
+    return ListenableBuilder(
+      listenable: runtime,
+      builder: (context, _) {
+        final queue = runtime.demandQueue;
+        return queue == null
+            ? _buildProgress(context)
+            : ListenableBuilder(
+                listenable: queue.progress,
+                builder: (context, _) => _buildProgress(context),
+              );
+      },
+    );
   }
 
   Widget _buildProgress(BuildContext context) {

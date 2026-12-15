@@ -2,6 +2,39 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_download_window.dart';
 
 void main() {
+  test('提前请求和可见正文共享窗口，预备占用有界且始终保留前台余量', () {
+    final window = TextFontDownloadWindow(
+      period: const Duration(seconds: 60),
+      maximumBytes: 100,
+      maximumRequests: 8,
+    );
+    const now = Duration.zero;
+    expect(window.reserve(26, now, ahead: true), isFalse);
+    expect(window.readAheadAt(26, now), isNull);
+    expect(window.reserve(24, now, ahead: true), isTrue);
+    expect(window.reserve(2, now, ahead: true), isFalse);
+    expect(
+      window.readAheadAt(2, const Duration(seconds: 48)),
+      const Duration(seconds: 60),
+    );
+    expect(window.reserve(1, const Duration(seconds: 48), ahead: true), isTrue);
+    expect(window.reserve(75, const Duration(seconds: 48)), isTrue);
+    expect(window.reserve(1, const Duration(seconds: 48)), isFalse);
+    expect(
+      window.readAheadAt(1, const Duration(seconds: 60)),
+      const Duration(seconds: 108),
+    );
+    const next = Duration(seconds: 108);
+    expect(window.reserve(1, next, ahead: true), isTrue);
+    expect(window.reserve(1, next, ahead: true), isTrue);
+    expect(window.reserve(1, next, ahead: true), isFalse);
+    expect(window.reserve(98, next), isTrue);
+    const end = Duration(seconds: 168);
+    expect(window.reserve(75, end), isTrue);
+    expect(window.reserve(1, end, ahead: true), isFalse);
+    expect(window.reserve(25, end), isTrue);
+  });
+
   test('小文件能用余量，但不能推迟队首大文件；同时醒来重新预留', () {
     final window = TextFontDownloadWindow(
       period: const Duration(seconds: 10),

@@ -30,8 +30,8 @@ class _PreviewRuntime extends TextFontRuntime {
   _PreviewRuntime(TextFontCache cache, TextFontDownload download)
     : super(cache: cache, download: download);
   @override
-  TextStyle style(String id, TextStyle base) =>
-      super.style(id, super.style('source-han-sans', base));
+  TextStyle style(String id, TextStyle base, {String? text}) =>
+      super.style(id, super.style('source-han-sans', base), text: text);
 }
 
 class _PreviewService extends TextFontService {

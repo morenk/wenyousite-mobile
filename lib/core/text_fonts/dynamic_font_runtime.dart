@@ -51,7 +51,12 @@ class DynamicFontRuntime {
   static const maximumManifestBytes = 16 * 1024 * 1024;
   static const maximumManifests = 32;
 
-  Future<void> refresh(Iterable<String> needed, {bool force = false}) async {
+  Future<void> refresh(
+    Iterable<String> needed, {
+    bool force = false,
+    bool Function(String)? isNeeded,
+    void Function()? onQueueReady,
+  }) async {
     await catalog.restore();
     try {
       await _policy(force: force);
@@ -61,11 +66,39 @@ class DynamicFontRuntime {
     if (!_policyReady) return;
     runtime.enableDynamic(window, elapsed, cancel);
     await runtime.demandQueue?.pauseForMetadata();
+    onQueueReady?.call();
     try {
       await catalog.refresh(force: force);
     } on Object {
       retryLater?.call();
     }
+    try {
+      await _versions(needed, force: force, isNeeded: isNeeded);
+    } finally {
+      runtime.demandQueue?.resumeAfterMetadata();
+    }
+  }
+
+  /// 预备版本在正文就绪后单独运行，不阻塞当前段落的清单提交。
+  Future<void> prepare(
+    String version, {
+    required bool Function(String) isNeeded,
+  }) async {
+    if (!_policyReady) return;
+    await runtime.demandQueue?.pauseForMetadata();
+    try {
+      await _versions([version], force: false, isNeeded: isNeeded, ahead: true);
+    } finally {
+      runtime.demandQueue?.resumeAfterMetadata();
+    }
+  }
+
+  Future<void> _versions(
+    Iterable<String> needed, {
+    required bool force,
+    bool Function(String)? isNeeded,
+    bool ahead = false,
+  }) async {
     final ids = needed
         .map(dynamicTextFontVersion)
         .nonNulls
@@ -74,10 +107,12 @@ class DynamicFontRuntime {
         .toSet();
     for (final id in ids) {
       try {
+        if (isNeeded?.call(id) == false) continue;
         await catalog.ensureVersion(id, force: force);
+        if (isNeeded?.call(id) == false) continue;
         final descriptor = catalog.descriptor(id);
         if (descriptor == null || !descriptor.renderAllowed) {
-          if (!catalog.withdrawn(id)) retryLater?.call();
+          if (!ahead && !catalog.withdrawn(id)) retryLater?.call();
           continue;
         }
         final asset = dynamicFontAsset(
@@ -88,7 +123,10 @@ class DynamicFontRuntime {
           maximumBytes: 4 * 1024 * 1024,
         );
         if (_manifests[id]?.hash == asset.hash) continue;
-        Uint8List? bytes = await runtime.cache.read(asset);
+        if (ahead && !_hasRoom(asset.bytes)) continue;
+        final cached = await runtime.cache.read(asset);
+        if (isNeeded?.call(id) == false || !catalog.canRender(id)) continue;
+        Uint8List? bytes = cached;
         if (bytes == null) {
           final response = await read(
             asset.path,
@@ -101,30 +139,37 @@ class DynamicFontRuntime {
             continue;
           }
           if (response?.status != 200) {
-            retryLater?.call();
+            if (!ahead) retryLater?.call();
             continue;
           }
           bytes = response!.bytes;
         }
+        if (isNeeded?.call(id) == false || !catalog.canRender(id)) continue;
+        final parsed = await DynamicFontManifest.parse(bytes, descriptor);
         if (!catalog.canRender(id)) continue;
-        final parsed = DynamicFontManifest(bytes, descriptor);
-        await runtime.cache.write(asset, bytes);
+        if (cached == null) await runtime.cache.write(asset, bytes);
+        if (!catalog.canRender(id) || isNeeded?.call(id) == false) continue;
         _manifests.remove(id);
-        while (_manifests.isNotEmpty &&
-            (_manifests.length >= maximumManifests ||
-                _manifests.values.fold(0, (sum, entry) => sum + entry.bytes) +
-                        bytes.length >
-                    maximumManifestBytes)) {
+        while (_manifests.isNotEmpty && !_hasRoom(bytes.length)) {
           _manifests.remove(_manifests.keys.first);
         }
         _manifests[id] = (hash: asset.hash, bytes: bytes.length, value: parsed);
+        if (!ahead && id != ids.last) {
+          // 密集混排时先让第一款字体生效，避免所有描述符耗完网络窗口。
+          rebuild();
+          await runtime.demandQueue?.applyReadingDuringMetadata();
+        }
       } on Object {
-        retryLater?.call();
+        if (!ahead) retryLater?.call();
       }
     }
     rebuild();
-    runtime.demandQueue?.resumeAfterMetadata();
   }
+
+  bool _hasRoom(int bytes) =>
+      _manifests.length < maximumManifests &&
+      _manifests.values.fold(bytes, (sum, entry) => sum + entry.bytes) <=
+          maximumManifestBytes;
 
   void rebuild() {
     _manifests.removeWhere((id, _) => catalog.withdrawn(id));
@@ -141,10 +186,7 @@ class DynamicFontRuntime {
   }
 
   Future<Uint8List?> specimen(FontCatalogEntryDto entry) async {
-    if (catalog.withdrawn(entry.versionId) ||
-        !catalog.entries.any((e) => e.versionId == entry.versionId)) {
-      return null;
-    }
+    if (!catalog.isListed(entry.versionId)) return null;
     final asset = dynamicFontAsset(
       entry.versionId,
       entry.assetBasePath,
@@ -153,6 +195,7 @@ class DynamicFontRuntime {
       maximumBytes: 4 * 1024 * 1024,
     );
     final cached = await runtime.cache.read(asset);
+    if (!catalog.isListed(entry.versionId)) return null;
     if (cached != null) return cached;
     final response = await read(asset.path, asset.bytes, 'image/png');
     if (response?.status == 410) {
@@ -160,14 +203,11 @@ class DynamicFontRuntime {
       await catalog.persist();
       return null;
     }
-    if (response?.status != 200 || catalog.withdrawn(entry.versionId)) {
+    if (response?.status != 200 || !catalog.isListed(entry.versionId)) {
       return null;
     }
-    if (!asset.verifies(response!.bytes)) {
-      throw const FormatException('字体样张校验失败');
-    }
-    await runtime.cache.write(asset, response.bytes);
-    return response.bytes;
+    await runtime.cache.write(asset, response!.bytes);
+    return catalog.isListed(entry.versionId) ? response.bytes : null;
   }
 
   bool allowsAsset(TextFontAsset asset) {

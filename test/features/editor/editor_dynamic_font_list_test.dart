@@ -93,6 +93,19 @@ void main() {
       ),
     ),
   );
+  testWidgets('正文分片更新不重建字体选择列表，目录撤回仍立即移除样张', (tester) async {
+    await tester.pumpWidget(screen());
+    await tester.pumpAndSettle();
+    final list = tester.widget<ListView>(find.byType(ListView));
+    runtime.updateManifest(runtime.manifest);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ListView>(find.byType(ListView)), same(list));
+    service.dynamicRuntime!.catalog.markWithdrawn(fonts.first.id);
+    await tester.pumpAndSettle();
+    expect(find.byType(EditorFontSpecimen), findsNothing);
+    expect(find.text('暂无这类字体'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets('动态目录按中日英其他分组，预览只使用PNG', (tester) async {
     await tester.binding.setSurfaceSize(const Size(700, 1800));
     addTearDown(() => tester.binding.setSurfaceSize(null));

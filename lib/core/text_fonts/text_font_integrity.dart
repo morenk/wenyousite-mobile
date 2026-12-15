@@ -10,3 +10,13 @@ Future<bool> verifyTextFontAsset(TextFontAsset asset, Uint8List bytes) async {
 }
 
 bool _verify((TextFontAsset, Uint8List) input) => input.$1.verifies(input.$2);
+
+/// v1 全量清单包含多款字库。只接收由缓存读写入口完成完整性校验的输入。
+Future<TextFontManifest> parseTextFontManifest(Uint8List bytes) async {
+  if (bytes.length <= 64 * 1024) return TextFontManifest(bytes);
+  return compute(
+    TextFontManifest.new,
+    bytes,
+    debugLabel: 'text-font-legacy-manifest',
+  );
+}
