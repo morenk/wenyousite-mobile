@@ -33,7 +33,7 @@ void main() {
     ).readAsStringSync();
     expect(
       manifest,
-      contains('backendRevision=05e187bae8bff59c6b4244ba9848d5271de00c82'),
+      contains('backendRevision=4e525c50cb16ee169e82f61f51be81da455e0a59'),
     );
   });
 }
