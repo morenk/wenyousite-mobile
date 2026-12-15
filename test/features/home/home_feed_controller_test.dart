@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wenyousite_mobile/core/models/cursor_page.dart';
@@ -10,6 +12,73 @@ import 'package:wenyousite_mobile/features/home/data/home_repository.dart';
 import 'package:wenyousite_mobile/features/home/domain/home_models.dart';
 
 void main() {
+  test('分类晚到不阻塞新主题，旧目录不能覆盖下拉刷新结果', () async {
+    final initial = Completer<List<ThreadCategory>>();
+    final refresh = Completer<List<ThreadCategory>>();
+    var thread = _firstThread;
+    final repository = _FakeHomeRepository(
+      onCategories: (force) => force ? refresh.future : initial.future,
+      onThreads: (_, _) async => CursorPage(items: [thread], hasMore: false),
+    );
+    final controller = HomeFeedController(repository, autoStart: false);
+    addTearDown(controller.dispose);
+    final loading = controller.loadInitial();
+    await pumpEventQueue();
+    expect(controller.state.phase, HomeFeedPhase.ready);
+    expect(controller.state.items.single.id, 'thread-1');
+    thread = _secondThread;
+    final refreshing = controller.refresh();
+    await pumpEventQueue();
+    expect(controller.state.items.single.id, 'thread-2');
+    refresh.complete(const [
+      ThreadCategory(id: 'new', slug: 'RPG', name: '角色扮演', sortOrder: 1),
+    ]);
+    await refreshing;
+    initial.complete(const []);
+    await loading;
+    expect(controller.state.categories.single.id, 'new');
+    expect(controller.state.items.single.id, 'thread-2');
+  });
+
+  test('刷新未完成时保留旧内容，分类失败不会撤回已刷新的主题', () async {
+    final pending = Completer<List<ThreadCategory>>();
+    final page = Completer<CursorPage<ThreadFeedCardModel>>();
+    final repository = _FakeHomeRepository(
+      onCategories: (refresh) async => refresh
+          ? pending.future
+          : const [
+              ThreadCategory(
+                id: 'cached',
+                slug: 'RPG',
+                name: '角色扮演',
+                sortOrder: 1,
+              ),
+            ],
+    );
+    final controller = HomeFeedController(repository, autoStart: false);
+    addTearDown(controller.dispose);
+    await controller.loadInitial();
+    repository.onThreads = (_, _) => page.future;
+    final refreshing = controller.refresh();
+    await pumpEventQueue();
+    expect(controller.state.isRefreshing, isTrue);
+    expect(controller.state.items.single.id, 'thread-1');
+    expect(controller.state.categories.single.id, 'cached');
+    page.complete(
+      CursorPage(items: [_secondThread], hasMore: true, cursor: 'next'),
+    );
+    await pumpEventQueue();
+    expect(controller.state.items.single.id, 'thread-2');
+    pending.completeError(const ApiFailure(httpStatus: 503));
+    await refreshing;
+    expect(controller.state.categoryFailure?.httpStatus, 503);
+    expect(controller.state.categories.single.id, 'cached');
+    expect(controller.state.categoryFor('RPG')?.label, '角色扮演');
+    expect(controller.state.items.single.id, 'thread-2');
+    expect(controller.state.cursor, 'next');
+    expect(controller.state.transientFailure, isNull);
+  });
+
   test('首屏加载分类与主题并按 ID 去重追加下一页', () async {
     final repository = _FakeHomeRepository(
       onThreads: (query, cursor) async {
@@ -142,9 +211,10 @@ void main() {
 }
 
 class _FakeHomeRepository implements HomeRepository {
-  _FakeHomeRepository({this.onThreads});
+  _FakeHomeRepository({this.onThreads, this.onCategories});
 
-  final Future<CursorPage<ThreadFeedCardModel>> Function(
+  final Future<List<ThreadCategory>> Function(bool refresh)? onCategories;
+  Future<CursorPage<ThreadFeedCardModel>> Function(
     HomeFeedQuery query,
     String? cursor,
   )?
@@ -153,9 +223,16 @@ class _FakeHomeRepository implements HomeRepository {
   final cursors = <String?>[];
 
   @override
-  Future<List<ThreadCategory>> fetchCategories() async => const [
-    ThreadCategory(id: 'category-rpg', slug: 'RPG', name: '角色扮演', sortOrder: 1),
-  ];
+  Future<List<ThreadCategory>> fetchCategories({bool refresh = false}) async =>
+      onCategories?.call(refresh) ??
+      const [
+        ThreadCategory(
+          id: 'category-rpg',
+          slug: 'RPG',
+          name: '角色扮演',
+          sortOrder: 1,
+        ),
+      ];
 
   @override
   Future<CursorPage<ThreadFeedCardModel>> fetchThreads({

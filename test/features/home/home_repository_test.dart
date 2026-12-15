@@ -4,11 +4,33 @@ import 'package:mocktail/mocktail.dart';
 import 'package:wenyou_api/wenyou_api.dart';
 import 'package:wenyousite_mobile/features/home/data/home_repository.dart';
 import 'package:wenyousite_mobile/features/home/domain/home_models.dart';
+import 'package:wenyousite_mobile/features/thread_feed/data/cached_thread_category_catalog_repository.dart';
 import 'package:wenyousite_mobile/features/thread_feed/data/thread_category_catalog_repository.dart';
 
 import '../../support/thread_cover_fixtures.dart';
 
 void main() {
+  test('首页首次进入命中有效公共分类缓存', () async {
+    final api = _MockThreadCategoriesApi();
+    when(
+      () => api.threadCategoriesList(extra: const {'skipAuth': true}),
+    ).thenAnswer((_) async => _categoriesResponse());
+    final catalog = CachedThreadCategoryCatalogRepository(
+      ApiThreadCategoryCatalogRepository(api),
+    );
+    addTearDown(catalog.dispose);
+    await catalog.fetchThreadCategories();
+    final home = ApiHomeRepository(_MockThreadsApi(), catalog);
+    expect((await home.fetchCategories()).first.slug, 'RPG');
+    verify(
+      () => api.threadCategoriesList(extra: const {'skipAuth': true}),
+    ).called(1);
+    await home.fetchCategories(refresh: true);
+    verify(
+      () => api.threadCategoriesList(extra: const {'skipAuth': true}),
+    ).called(1);
+  });
+
   test('分类按服务端顺序映射且过滤停用项', () async {
     final threadsApi = _MockThreadsApi();
     final categoriesApi = _MockThreadCategoriesApi();

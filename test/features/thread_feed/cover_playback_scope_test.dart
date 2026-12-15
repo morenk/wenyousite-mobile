@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,6 +14,8 @@ import 'package:wenyousite_mobile/features/thread_feed/domain/thread_feed_models
 import 'package:wenyousite_mobile/features/thread_feed/presentation/cover_playback_scope.dart';
 import 'package:wenyousite_mobile/features/thread_feed/presentation/thread_feed_cover.dart';
 
+import '../../support/cover_playback_test_support.dart';
+
 Widget _readyPoster(
   BuildContext context,
   String url,
@@ -24,6 +27,38 @@ Widget _readyPoster(
 }
 
 void main() {
+  testWidgets('封面静态帧按显示宽度解码，相邻宽度复用同一档缓存', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await cachePlaybackTestPoster(tester);
+    Future<CachedNetworkImage> render(double width) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Center(
+            child: SizedBox(
+              width: width,
+              child: const ThreadFeedCover(posterUrl: playbackTestPoster),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return tester.widget<CachedNetworkImage>(find.byType(CachedNetworkImage));
+    }
+
+    final first = await render(317);
+    final firstProvider = tester.widget<Image>(find.byType(Image)).image;
+    expect(first.memCacheWidth, inInclusiveRange(317, 348));
+    final second = await render(318);
+    expect(second.memCacheWidth, first.memCacheWidth);
+    expect(second.cacheKey, first.cacheKey);
+    expect(tester.widget<Image>(find.byType(Image)).image, firstProvider);
+    expect((await render(600)).memCacheWidth, 540);
+    tester.view.devicePixelRatio = 2;
+    expect((await render(317)).memCacheWidth, 640);
+  });
+
   for (final nested in [false, true]) {
     testWidgets('真实路由转场完成后无需滚动激活可见项，嵌套父路由=$nested', (tester) async {
       final navigator = GlobalKey<NavigatorState>();

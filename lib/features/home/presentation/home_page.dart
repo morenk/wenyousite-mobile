@@ -137,6 +137,22 @@ class _HomePageState extends ConsumerState<HomePage> {
 
     return [
       _queryFiltersSliver(state),
+      if (state.categoryFailure case final failure?)
+        SliverToBoxAdapter(
+          child: WenyouContentFrame(
+            top: 12,
+            child: WenyouRetryFailure(
+              inline: true,
+              failure: failure,
+              retryLabel: '重试分类',
+              onRetry: state.isRetryingCategories
+                  ? null
+                  : () => ref
+                        .read(homeFeedControllerProvider.notifier)
+                        .retryCategories(),
+            ),
+          ),
+        ),
       if (state.transientFailure != null)
         SliverToBoxAdapter(
           child: WenyouContentFrame(
@@ -185,10 +201,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                 child: HomeThreadCard(
                   key: Key('home-thread-${thread.id}'),
                   thread: thread,
-                  category: resolveThreadCategoryPresentation(
-                    thread.categorySlug,
-                    categories: state.categories,
-                  ),
+                  category: state.categoryFor(thread.categorySlug),
                   onTap: () => context.pushNamed(
                     'thread-detail',
                     pathParameters: {'threadId': thread.id},

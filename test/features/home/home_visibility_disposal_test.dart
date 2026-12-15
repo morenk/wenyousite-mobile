@@ -26,7 +26,8 @@ void main() {
 class _Repository implements HomeRepository {
   final result = Completer<CursorPage<ThreadFeedCardModel>>();
   @override
-  Future<List<ThreadCategory>> fetchCategories() async => [];
+  Future<List<ThreadCategory>> fetchCategories({bool refresh = false}) async =>
+      [];
   @override
   Future<CursorPage<ThreadFeedCardModel>> fetchThreads({
     required HomeFeedQuery query,

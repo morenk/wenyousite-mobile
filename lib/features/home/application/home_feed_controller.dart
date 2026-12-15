@@ -5,7 +5,6 @@ import 'package:wenyousite_mobile/core/application/cursor_page_request.dart';
 import 'package:wenyousite_mobile/core/application/failure_mapping.dart';
 import 'package:wenyousite_mobile/core/application/request_epoch.dart';
 import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
-import 'package:wenyousite_mobile/core/models/cursor_page.dart';
 import 'package:wenyousite_mobile/core/models/paging.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/features/home/application/home_repository_ports.dart';
@@ -20,7 +19,9 @@ const _unset = Object();
 class HomeFeedState {
   const HomeFeedState({
     this.phase = HomeFeedPhase.loading,
-    this.categories = const [],
+    this.categorySnapshot,
+    this.isRetryingCategories = false,
+    this.categoryFailure,
     this.items = const [],
     this.query = const HomeFeedQuery(),
     this.cursor,
@@ -33,7 +34,10 @@ class HomeFeedState {
   });
 
   final HomeFeedPhase phase;
-  final List<ThreadCategory> categories;
+  final List<ThreadCategory>? categorySnapshot;
+  List<ThreadCategory> get categories => categorySnapshot ?? const [];
+  final bool isRetryingCategories;
+  final ApiFailure? categoryFailure;
   final List<ThreadFeedCardModel> items;
   final HomeFeedQuery query;
   final String? cursor;
@@ -44,9 +48,19 @@ class HomeFeedState {
   final ApiFailure? transientFailure;
   final HomeFeedRetryAction transientRetryAction;
 
+  ThreadCategoryPresentation? categoryFor(String? slug) {
+    // 未读到目录时不伪造历史分类。失败只在重试入口提示一次。
+    if (categorySnapshot == null && slug?.trim().isNotEmpty == true) {
+      return null;
+    }
+    return resolveThreadCategoryPresentation(slug, categories: categories);
+  }
+
   HomeFeedState copyWith({
     HomeFeedPhase? phase,
     List<ThreadCategory>? categories,
+    bool? isRetryingCategories,
+    Object? categoryFailure = _unset,
     List<ThreadFeedCardModel>? items,
     HomeFeedQuery? query,
     Object? cursor = _unset,
@@ -59,7 +73,11 @@ class HomeFeedState {
   }) {
     return HomeFeedState(
       phase: phase ?? this.phase,
-      categories: categories ?? this.categories,
+      categorySnapshot: categories ?? categorySnapshot,
+      isRetryingCategories: isRetryingCategories ?? this.isRetryingCategories,
+      categoryFailure: identical(categoryFailure, _unset)
+          ? this.categoryFailure
+          : categoryFailure as ApiFailure?,
       items: items ?? this.items,
       query: query ?? this.query,
       cursor: identical(cursor, _unset) ? this.cursor : cursor as String?,
@@ -85,50 +103,44 @@ class HomeFeedController extends StateNotifier<HomeFeedState> {
 
   final HomeRepository _repository;
   final _requestEpoch = RequestEpoch();
+  final _categoryEpoch = RequestEpoch();
 
-  Future<void> loadInitial() => _loadFirstPage(loadCategories: true);
+  Future<void> loadInitial() => _loadHome(refresh: false);
 
-  Future<void> refresh() async {
-    final epoch = _requestEpoch.begin();
-    state = state.copyWith(
-      isRefreshing: true,
-      isLoadingMore: false,
-      transientFailure: null,
-    );
+  Future<void> refresh() => _loadHome(refresh: true);
+
+  Future<void> _loadHome({required bool refresh}) async {
+    // 两个结果独立显示，刷新手势等两者都结束。切换筛选不应丢弃在途目录。
+    await Future.wait([
+      _loadCategories(refresh: refresh),
+      _loadFirstPage(refresh: refresh),
+    ]);
+  }
+
+  Future<void> retryCategories() async {
+    if (state.categoryFailure == null || state.isRetryingCategories) return;
+    await _loadCategories(refresh: true);
+  }
+
+  Future<void> _loadCategories({required bool refresh}) async {
+    final epoch = _categoryEpoch.begin();
+    if (state.categoryFailure != null) {
+      state = state.copyWith(isRetryingCategories: true);
+    }
     try {
-      final results = await Future.wait<Object>([
-        _repository.fetchCategories(),
-        _repository.fetchThreads(query: state.query),
-      ]);
-      final categories = results[0] as List<ThreadCategory>;
-      final page = results[1] as CursorPage<ThreadFeedCardModel>;
-      if (!mounted || !_requestEpoch.isCurrent(epoch)) return;
+      final categories = await _repository.fetchCategories(refresh: refresh);
+      if (!mounted || !_categoryEpoch.isCurrent(epoch)) return;
       state = state.copyWith(
-        phase: HomeFeedPhase.ready,
         categories: categories,
-        items: page.items,
-        cursor: page.cursor,
-        hasMore: page.hasMore,
-        isRefreshing: false,
-        failure: null,
-        transientFailure: null,
+        isRetryingCategories: false,
+        categoryFailure: null,
       );
     } on Object catch (error) {
-      if (!mounted || !_requestEpoch.isCurrent(epoch)) return;
-      final failure = _asFailure(error, '刷新主题列表失败，请稍后重试。');
-      if (state.items.isEmpty) {
-        state = state.copyWith(
-          phase: HomeFeedPhase.failed,
-          isRefreshing: false,
-          failure: failure,
-        );
-      } else {
-        state = state.copyWith(
-          isRefreshing: false,
-          transientFailure: failure,
-          transientRetryAction: HomeFeedRetryAction.refresh,
-        );
-      }
+      if (!mounted || !_categoryEpoch.isCurrent(epoch)) return;
+      state = state.copyWith(
+        isRetryingCategories: false,
+        categoryFailure: _asFailure(error, '分类加载失败，请重试。'),
+      );
     }
   }
 
@@ -142,7 +154,7 @@ class HomeFeedController extends StateNotifier<HomeFeedState> {
         status: state.query.status,
       ),
     );
-    await _loadFirstPage(loadCategories: false);
+    await _loadFirstPage();
   }
 
   Future<void> selectSort(HomeFeedSort sort) async {
@@ -155,7 +167,7 @@ class HomeFeedController extends StateNotifier<HomeFeedState> {
         status: state.query.status,
       ),
     );
-    await _loadFirstPage(loadCategories: false);
+    await _loadFirstPage();
   }
 
   Future<void> selectStatus(HomeThreadStatusFilter status) async {
@@ -168,7 +180,7 @@ class HomeFeedController extends StateNotifier<HomeFeedState> {
         status: status,
       ),
     );
-    await _loadFirstPage(loadCategories: false);
+    await _loadFirstPage();
   }
 
   Future<void> clearFilters() async {
@@ -181,7 +193,7 @@ class HomeFeedController extends StateNotifier<HomeFeedState> {
       return;
     }
     state = state.copyWith(query: const HomeFeedQuery());
-    await _loadFirstPage(loadCategories: false);
+    await _loadFirstPage();
   }
 
   Future<void> loadMore() async {
@@ -211,7 +223,7 @@ class HomeFeedController extends StateNotifier<HomeFeedState> {
         );
       },
       onInvalidCursor: () async {
-        await _loadFirstPage(loadCategories: false);
+        await _loadFirstPage();
       },
       mapFailure: (error) => _asFailure(error, '加载更多主题失败，请重试。'),
       onFailure: (failure) {
@@ -224,41 +236,52 @@ class HomeFeedController extends StateNotifier<HomeFeedState> {
     );
   }
 
-  Future<void> _loadFirstPage({required bool loadCategories}) async {
+  Future<void> _loadFirstPage({bool refresh = false}) async {
     final epoch = _requestEpoch.begin();
-    state = state.copyWith(
-      phase: HomeFeedPhase.loading,
-      items: const [],
-      cursor: null,
-      hasMore: false,
-      isRefreshing: false,
-      isLoadingMore: false,
-      failure: null,
-      transientFailure: null,
-    );
+    state = refresh
+        ? state.copyWith(
+            isRefreshing: true,
+            isLoadingMore: false,
+            transientFailure: null,
+          )
+        : state.copyWith(
+            phase: HomeFeedPhase.loading,
+            items: const [],
+            cursor: null,
+            hasMore: false,
+            isRefreshing: false,
+            isLoadingMore: false,
+            failure: null,
+            transientFailure: null,
+          );
     try {
-      final results = await Future.wait<Object>([
-        loadCategories
-            ? _repository.fetchCategories()
-            : Future.value(state.categories),
-        _repository.fetchThreads(query: state.query),
-      ]);
-      final categories = results[0] as List<ThreadCategory>;
-      final page = results[1] as CursorPage<ThreadFeedCardModel>;
+      final page = await _repository.fetchThreads(query: state.query);
       if (!mounted || !_requestEpoch.isCurrent(epoch)) return;
       state = state.copyWith(
         phase: HomeFeedPhase.ready,
-        categories: categories,
+        isRefreshing: false,
+        failure: null,
         items: page.items,
         cursor: page.cursor,
         hasMore: page.hasMore,
       );
     } on Object catch (error) {
       if (!mounted || !_requestEpoch.isCurrent(epoch)) return;
-      state = state.copyWith(
-        phase: HomeFeedPhase.failed,
-        failure: _asFailure(error, '主题列表加载失败，请稍后重试。'),
+      final failure = _asFailure(
+        error,
+        refresh ? '刷新主题列表失败，请稍后重试。' : '主题列表加载失败，请稍后重试。',
       );
+      state = state.items.isEmpty
+          ? state.copyWith(
+              phase: HomeFeedPhase.failed,
+              isRefreshing: false,
+              failure: failure,
+            )
+          : state.copyWith(
+              isRefreshing: false,
+              transientFailure: failure,
+              transientRetryAction: HomeFeedRetryAction.refresh,
+            );
     }
   }
 
