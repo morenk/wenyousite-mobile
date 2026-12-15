@@ -8,18 +8,16 @@ import 'package:uuid/uuid.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/application/editor_toolbar_layout.dart';
-import 'package:wenyousite_mobile/core/editor/quill_document_range.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_alignment.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_delta_codec.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_dice_contract.dart';
-import 'package:wenyousite_mobile/core/navigation/internal_reference.dart';
 import 'package:wenyousite_mobile/core/widgets/editor_tool_icon.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_capabilities.dart';
-import 'package:wenyousite_mobile/features/editor/presentation/editor_clipboard_paste.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_dice_input_tray.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_format_policy.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_heading_tray.dart';
-import 'package:wenyousite_mobile/features/editor/presentation/editor_link_input.dart';
+import 'package:wenyousite_mobile/features/editor/presentation/editor_keyboard_shortcuts.dart';
+import 'package:wenyousite_mobile/features/editor/presentation/editor_link_target.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_more_tray.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_tool_area.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_toolbar_buttons.dart';
@@ -47,9 +45,14 @@ _EditorDiceInputValue get _defaultEditorDiceInput => (
 
 class WenyouEditorToolbarController extends ChangeNotifier {
   VoidCallback? _closeTray;
+  ValueChanged<EditorToolbarShortcut>? _onShortcut;
   bool _trayOpen = false;
 
   bool get trayOpen => _trayOpen;
+
+  void handleShortcut(EditorToolbarShortcut shortcut) {
+    if (!_trayOpen) _onShortcut?.call(shortcut);
+  }
 
   bool closeTray() {
     if (!_trayOpen) return false;
@@ -57,14 +60,20 @@ class WenyouEditorToolbarController extends ChangeNotifier {
     return true;
   }
 
-  void _attach({required bool trayOpen, required VoidCallback closeTray}) {
+  void _attach({
+    required bool trayOpen,
+    required VoidCallback closeTray,
+    required ValueChanged<EditorToolbarShortcut> onShortcut,
+  }) {
     _trayOpen = trayOpen;
     _closeTray = closeTray;
+    _onShortcut = onShortcut;
   }
 
   void _detach(VoidCallback closeTray) {
     if (_closeTray == closeTray) {
       _closeTray = null;
+      _onShortcut = null;
       _trayOpen = false;
     }
   }
@@ -138,24 +147,18 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
   TextSelection? _colorSelection;
   String? _colorDocument;
   EditorTypingStyleSnapshot? _colorTypingStyle;
-  late final TextEditingController _linkLabelController;
-  late final TextEditingController _linkUrlController;
   late final TextEditingController _diceQuantityController;
   late final TextEditingController _diceSidesController;
   late final TextEditingController _diceModifierController;
   late _EditorDiceInputValue _lastSuccessfulDiceInput;
+  EditorLinkTarget? _linkTarget;
   TextSelection? _preservedSelection;
-  String? _linkDocumentSignature;
-  String? _linkLabelError;
-  String? _linkUrlError;
   EditorDiceInputErrors _diceErrors = noEditorDiceInputErrors;
 
   @override
   void initState() {
     super.initState();
     _syncTypingColorCapability();
-    _linkLabelController = TextEditingController();
-    _linkUrlController = TextEditingController();
     _lastSuccessfulDiceInput = _defaultEditorDiceInput;
     _diceQuantityController = TextEditingController(
       text: _lastSuccessfulDiceInput.quantity,
@@ -190,8 +193,6 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
   void dispose() {
     widget.controller.removeListener(_onControllerChanged);
     widget.toolbarController?._detach(_closeTray);
-    _linkLabelController.dispose();
-    _linkUrlController.dispose();
     _diceQuantityController.dispose();
     _diceSidesController.dispose();
     _diceModifierController.dispose();
@@ -356,20 +357,12 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
     };
     final FutureOr<void> Function() action = switch (tool) {
       EditorTool.heading => () => _toggleTray(_EditorTray.heading),
-      EditorTool.bold => () => _runFormattingAction(
-        () => _toggle(Attribute.bold),
-      ),
-      EditorTool.italic => () => _runFormattingAction(
-        () => _toggle(Attribute.italic),
-      ),
+      EditorTool.bold ||
+      EditorTool.italic ||
+      EditorTool.inlineCode ||
+      EditorTool.strike => () => _toggleInlineTool(tool),
       EditorTool.quote => () => _runFormattingAction(
         () => _toggle(Attribute.blockQuote),
-      ),
-      EditorTool.inlineCode => () => _runFormattingAction(
-        () => _toggle(Attribute.inlineCode),
-      ),
-      EditorTool.strike => () => _runFormattingAction(
-        () => _toggle(Attribute.strikeThrough),
       ),
       EditorTool.image => () => _runExternal(widget.onInsertImage),
       EditorTool.audio => () => _runExternal(widget.onInsertAudio!),
@@ -501,22 +494,14 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
     );
   }
 
-  Widget _buildLinkTray(BuildContext context) {
-    final link = resolveEditorLinkInput(_linkUrlController.text);
-    return EditorInlineInputTray(
-      key: const Key('editor-link-tray'),
-      primaryController: _linkLabelController,
-      primaryLabel: '显示文字',
-      secondaryController: _linkUrlController,
-      secondaryLabel: '链接地址',
-      primaryError: _linkLabelError,
-      secondaryError: _linkUrlError,
-      secondaryHelper: link.extracted ? '将使用链接：${link.url}' : null,
-      onBack: () => _setTray(_EditorTray.more),
-      onConfirm: _insertLink,
-      onInputChanged: _clearLinkErrors,
-    );
-  }
+  Widget _buildLinkTray(BuildContext context) => EditorLinkInputTray(
+    key: const Key('editor-link-tray'),
+    target: _linkTarget!,
+    controller: widget.controller,
+    enabled: widget.enabled,
+    onBack: () => _setTray(_EditorTray.more),
+    onClose: _closeTray,
+  );
 
   Widget _buildDiceTray(BuildContext context) {
     return EditorDiceInputTray(
@@ -569,9 +554,8 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
     }
     setState(() {
       _tray = tray;
+      if (tray != _EditorTray.link) _linkTarget = null;
       if (tray != _EditorTray.heading) _colorPickerOpen = false;
-      _linkLabelError = null;
-      _linkUrlError = null;
       _diceErrors = noEditorDiceInputErrors;
     });
     _syncToolbarController();
@@ -590,7 +574,34 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
     widget.toolbarController?._attach(
       trayOpen: _tray != _EditorTray.none,
       closeTray: _closeTray,
+      onShortcut: _handleShortcut,
     );
+  }
+
+  void _handleShortcut(EditorToolbarShortcut shortcut) {
+    if (!widget.enabled || widget.isSubmitting || widget.controller.readOnly) {
+      return;
+    }
+    final capabilities = widget.capabilities;
+    switch (shortcut.tool) {
+      case EditorTool.link:
+        _openLinkTray();
+      case EditorTool.heading:
+        if (capabilities.headings) _applyHeading(shortcut.headingLevel!);
+      default:
+        if (capabilities.inlineStyles) _toggleInlineTool(shortcut.tool);
+    }
+  }
+
+  void _toggleInlineTool(EditorTool tool) {
+    final attribute = switch (tool) {
+      EditorTool.bold => Attribute.bold,
+      EditorTool.italic => Attribute.italic,
+      EditorTool.inlineCode => Attribute.inlineCode,
+      EditorTool.strike => Attribute.strikeThrough,
+      _ => null,
+    };
+    if (attribute != null) _runFormattingAction(() => _toggle(attribute));
   }
 
   void _applyHeading(int selected) {
@@ -686,91 +697,14 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
   }
 
   void _openLinkTray() {
-    final selection = widget.controller.selection;
-    final selectedText = readQuillDocumentRange(
-      widget.controller.document,
-      selection.start,
-      selection.end - selection.start,
-    );
-    if (selectedText == null) return;
-    _preservedSelection = selection;
-    _linkDocumentSignature = jsonEncode(
-      widget.controller.document.toDelta().toJson(),
-    );
-    _linkLabelController.text = selectedText;
-    _linkUrlController.clear();
-    _setTray(_EditorTray.link);
-  }
-
-  void _insertLink() {
-    final label = _linkLabelController.text.trim();
-    final link = resolveEditorLinkInput(_linkUrlController.text);
-    final url = link.url;
-    final labelError = label.isEmpty ? '请填写显示文字' : null;
-    if (labelError != null || url == null) {
-      setState(() {
-        _linkLabelError = labelError;
-        _linkUrlError = link.error;
-      });
+    if (!widget.enabled ||
+        widget.isSubmitting ||
+        widget.controller.readOnly ||
+        !widget.capabilities.links) {
       return;
     }
-    final selection = _preservedSelection ?? widget.controller.selection;
-    final selectedText = readQuillDocumentRange(
-      widget.controller.document,
-      selection.start,
-      selection.end - selection.start,
-    );
-    if (selectedText == null ||
-        _linkDocumentSignature !=
-            jsonEncode(widget.controller.document.toDelta().toJson())) {
-      setState(() => _linkLabelError = '正文已发生变化，请重新选择文字');
-      return;
-    }
-    final selectedLabel = selection.isCollapsed ? label : selectedText;
-    if (parseInternalReference(url) != null &&
-        RegExp('[\n\r\uFFFC]').hasMatch(selectedLabel)) {
-      setState(() => _linkLabelError = '站内链接请选择同一行的普通文字');
-      return;
-    }
-    final portal = WenyouEditorClipboardPastePlanner.internalReferenceDelta(
-      url,
-      selectedLabel,
-    );
-    if (portal != null) {
-      // 站内链接与粘贴、重开共用原子节点，避免普通 link 属性在保存后
-      // 变成另一种编辑语义；一次替换同时保留周边正文及撤销选区。
-      widget.controller.replaceText(
-        selection.start,
-        selection.end - selection.start,
-        portal,
-        TextSelection.collapsed(offset: selection.start + 1),
-      );
-      _setTray(_EditorTray.none);
-      return;
-    }
-    if (selection.isCollapsed) {
-      widget.controller.replaceText(
-        selection.start,
-        0,
-        label,
-        TextSelection.collapsed(offset: selection.start + label.length),
-      );
-      WenyouEditorFormatPolicy.applyLink(
-        widget.controller,
-        selection: TextSelection(
-          baseOffset: selection.start,
-          extentOffset: selection.start + label.length,
-        ),
-        url: url,
-      );
-    } else {
-      WenyouEditorFormatPolicy.applyLink(
-        widget.controller,
-        selection: selection,
-        url: url,
-      );
-    }
-    _setTray(_EditorTray.none);
+    _linkTarget = EditorLinkTarget.capture(widget.controller);
+    if (_linkTarget != null) _setTray(_EditorTray.link);
   }
 
   void _openDiceTray() {
@@ -832,13 +766,6 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
     replace(_diceQuantityController, input.quantity);
     replace(_diceSidesController, input.sides);
     replace(_diceModifierController, input.modifier);
-  }
-
-  void _clearLinkErrors() {
-    setState(() {
-      _linkLabelError = null;
-      _linkUrlError = null;
-    });
   }
 
   void _clearDiceErrors() {

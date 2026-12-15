@@ -8,6 +8,7 @@ import 'package:wenyousite_mobile/core/markdown/markdown_inline_source.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_link_identity.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_text_color.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_text_font.dart';
+import 'package:wenyousite_mobile/core/markdown/markdown_web_link_syntax.dart';
 
 /// Input provenance controls escaping inside a run, never its style boundary.
 final class MarkdownDeltaInlineEncoder {
@@ -157,7 +158,8 @@ final class MarkdownDeltaInlineEncoder {
           codeSource: run.codeSource,
         ),
     ];
-    return '[${MarkdownInlineRuns.write(labels)}]($link)';
+    final destination = MarkdownWebLinkSyntax.encodeDestination(link);
+    return '[${MarkdownInlineRuns.write(labels)}]($destination)';
   }
 
   // 新输入与格式区间的危险块级空白使用等价实体，不加入可见字符。

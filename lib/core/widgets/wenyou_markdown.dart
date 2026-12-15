@@ -425,11 +425,11 @@ class _WenyouMarkdownState extends State<WenyouMarkdown>
         startIndex: imageStartIndex,
         references: _imageReferences,
       ),
-      ...MarkdownInlineCompatibilitySyntax.create(),
       _InternalReferenceInlineSyntax(),
       _UserMentionInlineSyntax(),
       _AllPlayersMentionInlineSyntax(),
       _DiceInlineSyntax(),
+      ...MarkdownInlineCompatibilitySyntax.create(),
     ],
     builders: {
       MarkdownTextColor.tag: MarkdownTextColorBuilder(

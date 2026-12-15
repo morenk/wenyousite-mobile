@@ -1,13 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wenyousite_mobile/app/app_theme.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_delta_codec.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_internal_reference_text.dart';
-import 'package:wenyousite_mobile/core/widgets/wenyou_markdown.dart';
-import 'package:wenyousite_mobile/features/editor/presentation/editor_embed_builders.dart';
-import 'package:wenyousite_mobile/features/editor/presentation/editor_text_styles.dart';
-import 'package:wenyousite_mobile/features/editor/presentation/editor_toolbar.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/rich_editor_session.dart';
 
 import '../../support/deterministic_test_fonts.dart';
@@ -29,7 +24,7 @@ void main() {
       const TextSelection(baseOffset: 0, extentOffset: 3),
       ChangeSource.local,
     );
-    await _pumpEditor(tester, session);
+    await pumpLinkEditor(tester, session);
     await insertToolbarLink(tester, '希尔薇', source);
     expect(await session.flush(), isTrue, reason: session.codecFailure);
     expect(session.codecFailure, isNull);
@@ -43,7 +38,7 @@ void main() {
       onMarkdownChanged: (_) {},
     );
     addTearDown(session.dispose);
-    await _pumpEditor(tester, session);
+    await pumpLinkEditor(tester, session);
     await tester.tap(find.byKey(const Key('editor-more')));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('链接'));
@@ -83,7 +78,7 @@ void main() {
         TextSelection(baseOffset: 0, extentOffset: selected ? 3 : 0),
         ChangeSource.local,
       );
-      await _pumpEditor(tester, session);
+      await pumpLinkEditor(tester, session);
       await insertToolbarLink(
         tester,
         '希尔薇',
@@ -113,7 +108,7 @@ void main() {
         const TextSelection(baseOffset: 2, extentOffset: 7),
         ChangeSource.local,
       );
-      await _pumpEditor(tester, session);
+      await pumpLinkEditor(tester, session);
       await tester.tap(find.byKey(const Key('editor-more')));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('链接'));
@@ -159,7 +154,7 @@ void main() {
             ? const TextSelection(baseOffset: 4, extentOffset: 2)
             : const TextSelection.collapsed(offset: 0);
         controller.updateSelection(selection, ChangeSource.local);
-        await _pumpEditor(tester, session);
+        await pumpLinkEditor(tester, session);
         await insertToolbarLink(tester, '你好', 'https://wenyou.site$target');
 
         expect(await session.flush(), isTrue, reason: session.codecFailure);
@@ -231,13 +226,13 @@ void main() {
         extentOffset: controller.document.length - 1,
       );
       controller.updateSelection(selection, ChangeSource.local);
-      await _pumpEditor(tester, session);
-      await insertToolbarLink(
-        tester,
-        '你好',
-        'https://wenyou.site/threads/cmsewdo0h000x7qv6aa77ll1v',
-      );
-      expect(find.text('站内链接请选择同一行的普通文字'), findsOneWidget);
+      await pumpLinkEditor(tester, session);
+      await tester.tap(find.byKey(const Key('editor-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('链接'));
+      await tester.pumpAndSettle();
+      expect(find.text('请选择普通文字或整条外链'), findsOneWidget);
+      expect(find.widgetWithText(TextField, '链接地址'), findsNothing);
       expect(controller.document.toDelta().toJson(), before);
       expect(controller.selection, selection);
       expect(await session.flush(), isTrue);
@@ -260,7 +255,7 @@ void main() {
     );
     controller.formatSelection(Attribute.bold);
     controller.formatSelection(const LinkAttribute('https://example.com'));
-    await _pumpEditor(tester, session);
+    await pumpLinkEditor(tester, session);
     await insertToolbarLink(
       tester,
       '你好',
@@ -286,7 +281,7 @@ void main() {
       onMarkdownChanged: (_) {},
     );
     addTearDown(session.dispose);
-    await _pumpEditor(tester, session);
+    await pumpLinkEditor(tester, session);
     await insertToolbarLink(tester, '你好', 'https://example.com');
     expect(await session.flush(), isTrue);
     expect(session.localMarkdown, '[你好](https://example.com)');
@@ -324,14 +319,14 @@ void main() {
         onMarkdownChanged: (_) {},
       );
       addTearDown(session.dispose);
-      await _pumpEditor(tester, session, dark: dark);
+      await pumpLinkEditor(tester, session, dark: dark);
       await insertToolbarLink(
         tester,
         '你好',
         'https://wenyou.site/threads/cmsewdo0h000x7qv6aa77ll1v?post=cmsewdqcr001a7qv6cy0y38bd',
       );
       expect(await session.flush(), isTrue);
-      await _pumpEditor(
+      await pumpLinkEditor(
         tester,
         session,
         dark: dark,
@@ -349,60 +344,3 @@ void main() {
     });
   }
 }
-
-Future<void> _pumpEditor(
-  WidgetTester tester,
-  RichEditorSession session, {
-  bool dark = false,
-  String? reader,
-}) => tester.pumpWidget(
-  MaterialApp(
-    theme: dark ? AppTheme.dark : AppTheme.light,
-    home: Builder(
-      builder: (context) => Scaffold(
-        body: Column(
-          children: [
-            RepaintBoundary(
-              key: const Key('link-preview'),
-              child: ColoredBox(
-                color: Theme.of(context).colorScheme.surface,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('编辑态'),
-                      SizedBox(
-                        height: 100,
-                        child: QuillEditor(
-                          controller: session.controller,
-                          focusNode: session.focusNode,
-                          scrollController: session.scrollController,
-                          config: QuillEditorConfig(
-                            customStyles: wenyouEditorTextStyles(context),
-                            embedBuilders: wenyouEditorEmbedBuilders(),
-                          ),
-                        ),
-                      ),
-                      if (reader != null) ...[
-                        const Text('阅读态'),
-                        WenyouMarkdown(data: reader),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const Spacer(),
-            WenyouEditorToolbar(
-              controller: session.controller,
-              onInsertImage: () async {},
-              onSaveDraft: () async {},
-              enabled: true,
-            ),
-          ],
-        ),
-      ),
-    ),
-  ),
-);

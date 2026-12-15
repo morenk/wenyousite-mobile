@@ -1,13 +1,15 @@
 import 'package:markdown/markdown.dart' as md;
 import 'package:wenyousite_mobile/core/markdown/markdown_inline_code_source.dart';
+import 'package:wenyousite_mobile/core/markdown/markdown_web_link_syntax.dart';
 
-/// 局部适配 markdown 7.3.1 的两个已复现阅读差异；代码内部仍由 CodeSyntax 消费。
+/// 局部适配 markdown 7.3.1 的阅读差异；代码内部仍由 CodeSyntax 消费。
 abstract final class MarkdownInlineCompatibilitySyntax {
   static List<md.InlineSyntax> create() => [
     _EntityAfterBacktick(),
     _StruckCode(),
     _PlainFormatting('**', 'strong', md.EmphasisSyntax.asterisk()),
     _PlainFormatting('~~', 'del', md.StrikethroughSyntax()),
+    MarkdownWebLinkSyntax(),
   ];
 }
 
