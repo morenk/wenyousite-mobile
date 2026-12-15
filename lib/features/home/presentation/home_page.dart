@@ -173,18 +173,15 @@ class _HomePageState extends ConsumerState<HomePage> {
           hasScrollBody: false,
           child: _HomeCenteredState(
             topPadding: 12,
-            child: WenyouPanel(
-              child: WenyouEmptyState(
-                icon: WenyouIconIds.contentThread,
-                title: '暂无公开主题',
-                message: '可以换一个分类或状态，也可以下拉刷新看看。',
-                action: OutlinedButton.icon(
-                  onPressed: () => ref
-                      .read(homeFeedControllerProvider.notifier)
-                      .clearFilters(),
-                  icon: const WenyouIcon(WenyouIconIds.actionClearFilter),
-                  label: const Text('查看全部主题'),
-                ),
+            child: WenyouEmptyState(
+              icon: WenyouIconIds.contentThread,
+              title: '暂无公开主题',
+              action: OutlinedButton.icon(
+                onPressed: () => ref
+                    .read(homeFeedControllerProvider.notifier)
+                    .clearFilters(),
+                icon: const WenyouIcon(WenyouIconIds.actionClearFilter),
+                label: const Text('查看全部主题'),
               ),
             ),
           ),
@@ -195,9 +192,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             (context, index) {
               final thread = state.items[index];
               return WenyouContentFrame(
-                top: index == 0
-                    ? context.wenyouTokens.space12
-                    : context.wenyouTokens.cardGap,
+                top: context.wenyouTokens.cardGap,
                 child: HomeThreadCard(
                   key: Key('home-thread-${thread.id}'),
                   thread: thread,
@@ -210,6 +205,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                     'tag-threads',
                     pathParameters: {'tagId': tag.id},
                   ),
+                  dense: true,
                 ),
               );
             },
@@ -358,13 +354,13 @@ class _HomeQueryFilters extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
     return WenyouContentFrame(
-      top: tokens.space8,
       child: Row(
         children: [
           Flexible(
             child: WenyouDropdownFilter<HomeFeedSort>(
               key: const Key('home-sort-menu'),
               tooltip: '选择主题排序',
+              leadingIcon: WenyouIconIds.actionSort,
               appearance: WenyouDropdownFilterAppearance.quiet,
               options: [
                 for (final value in HomeFeedSort.values)
@@ -379,6 +375,7 @@ class _HomeQueryFilters extends StatelessWidget {
             child: WenyouDropdownFilter<HomeThreadStatusFilter>(
               key: const Key('home-status-menu'),
               tooltip: '选择主题状态',
+              leadingIcon: WenyouIconIds.actionFilter,
               appearance: WenyouDropdownFilterAppearance.quiet,
               options: [
                 for (final value in HomeThreadStatusFilter.values)

@@ -45,6 +45,7 @@ class WenyouReplyFieldAction extends StatelessWidget {
     required this.authenticated,
     required this.onPressed,
     this.fieldKey,
+    this.showReplyIcon = false,
     this.semanticLabel,
     super.key,
   });
@@ -52,6 +53,7 @@ class WenyouReplyFieldAction extends StatelessWidget {
   final bool authenticated;
   final VoidCallback? onPressed;
   final Key? fieldKey;
+  final bool showReplyIcon;
   final String? semanticLabel;
 
   @override
@@ -90,7 +92,7 @@ class WenyouReplyFieldAction extends StatelessWidget {
                   horizontal: tokens.space4,
                   vertical: tokens.space8,
                 ),
-                child: const _ReplyFieldContent(),
+                child: _ReplyFieldContent(showReplyIcon: showReplyIcon),
               ),
             ),
           ),
@@ -101,7 +103,9 @@ class WenyouReplyFieldAction extends StatelessWidget {
 }
 
 class _ReplyFieldContent extends StatelessWidget {
-  const _ReplyFieldContent();
+  const _ReplyFieldContent({required this.showReplyIcon});
+
+  final bool showReplyIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -122,6 +126,11 @@ class _ReplyFieldContent extends StatelessWidget {
         painter.text = TextSpan(text: '回复一下', style: style);
         painter.layout();
         final canShowFullLabel = painter.width <= constraints.maxWidth;
+        final tokens = context.wenyouTokens;
+        final canShowIcon =
+            showReplyIcon &&
+            painter.width + tokens.space4 + 16 + tokens.space8 <=
+                constraints.maxWidth;
         painter.dispose();
         // 极窄大字下连“回复”也放不下时保留明确入口，不缩小用户字号。
         if (!canShowWords) {
@@ -132,11 +141,24 @@ class _ReplyFieldContent extends StatelessWidget {
             ),
           );
         }
-        return Text(
+        final label = Text(
           canShowFullLabel ? '回复一下' : '回复',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: style,
+        );
+        if (!canShowIcon) return label;
+        return Row(
+          children: [
+            SizedBox(width: tokens.space4),
+            WenyouIcon(
+              WenyouIconIds.actionReply,
+              size: 16,
+              color: tokens.mutedText,
+            ),
+            SizedBox(width: tokens.space8),
+            Flexible(child: label),
+          ],
         );
       },
     );

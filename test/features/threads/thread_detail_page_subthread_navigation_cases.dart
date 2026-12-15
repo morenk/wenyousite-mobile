@@ -361,6 +361,80 @@ void registerThreadDetailPageSubthreadNavigationCases() {
     );
   });
 
+  for (final sameTitle in [true, false]) {
+    testWidgets('单子贴${sameTitle ? '同名' : '异名'}，目录可读全名和楼层', (tester) async {
+      tester.view.physicalSize = const Size(320, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const title = '周六一起读《边城》吗？';
+      final chapter = sameTitle ? title : '长长的章节标题，在两倍字号下仍能展开目录查看完整名称和楼层数';
+      final detail = threadDetailPageTestCopyThreadDetail(
+        threadDetailPageTestDetail,
+        title: title,
+        subthreads: [
+          ThreadSubthreadModel(
+            id: 'subthread-1',
+            title: chapter,
+            sortOrder: 1,
+            postCount: 8,
+            postingPolicyLabel: '参与者发言',
+            body: const ThreadBodyModel(markdown: '主线正文'),
+          ),
+        ],
+      );
+      final repository = ThreadDetailPageTestFakeThreadDetailRepository(
+        detail: detail,
+      );
+      await tester.pumpWidget(
+        threadDetailPageTestDetailApp(
+          repository,
+          subthreadIdHint: 'subthread-1',
+          textScale: 2,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final anchor = find.byKey(const Key('thread-subthread-menu'));
+      expect(tester.getSize(anchor).height, greaterThanOrEqualTo(48));
+      for (final key in [
+        'thread-subthread-previous',
+        'thread-subthread-next',
+      ]) {
+        final arrow = find.byKey(Key(key));
+        expect(tester.widget<IconButton>(arrow).onPressed, isNull);
+        expect(tester.getSize(arrow).width, greaterThanOrEqualTo(48));
+      }
+      expect(
+        find.descendant(
+          of: find.byType(ThreadDetailOverview),
+          matching: find.text(title),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: anchor, matching: find.text(chapter)),
+        findsOneWidget,
+      );
+      expect(find.text('主线正文'), findsOneWidget);
+      await tester.tap(anchor);
+      await tester.pumpAndSettle();
+      expect(find.text('共 1 个子贴'), findsOneWidget);
+      final row = find.byType(WenyouSelectionRow);
+      expect(tester.widget<WenyouSelectionRow>(row).selected, isTrue);
+      final full = find.descendant(of: row, matching: find.text(chapter));
+      expect(tester.widget<Text>(full).maxLines, isNull);
+      expect(
+        find.descendant(of: row, matching: find.text('8 楼')),
+        findsOneWidget,
+      );
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(find.text('主线正文'), findsOneWidget);
+      expect(find.byType(WenyouSelectionRow), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('单子贴的目录栏随正文滚走而不冻结', (tester) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1;
