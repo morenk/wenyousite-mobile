@@ -11,6 +11,7 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/search/application/search_controller.dart';
 import 'package:wenyousite_mobile/features/search/domain/search_models.dart';
+import 'package:wenyousite_mobile/features/search/presentation/search_result_rows.dart';
 
 class ThreadPostSearchPage extends ConsumerStatefulWidget {
   const ThreadPostSearchPage({required this.threadId, super.key});
@@ -52,7 +53,6 @@ class _ThreadPostSearchPageState extends ConsumerState<ThreadPostSearchPage> {
   Widget build(BuildContext context) {
     final provider = threadPostSearchControllerProvider(widget.threadId);
     final state = ref.watch(provider);
-    final tokens = context.wenyouTokens;
     ref.listen(provider.select((value) => value.query), (previous, next) {
       if (previous?.isNotEmpty == true && next.isEmpty) {
         _queryController.clear();
@@ -68,70 +68,123 @@ class _ThreadPostSearchPageState extends ConsumerState<ThreadPostSearchPage> {
         onRefresh: state.isQueryValid
             ? () => ref.read(provider.notifier).retry()
             : () async {},
-        child: ListView(
+        child: ListView.custom(
           key: PageStorageKey('thread-search-${widget.threadId}'),
           physics: const AlwaysScrollableScrollPhysics(),
           padding: _pagePadding(context),
+          childrenDelegate: _results(state),
+        ),
+      ),
+    );
+  }
+
+  Widget _form() {
+    final tokens = context.wenyouTokens;
+    return Padding(
+      padding: EdgeInsets.only(bottom: tokens.space16),
+      child: Semantics(
+        container: true,
+        label: '搜索当前主题的楼层内容',
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Semantics(
-              container: true,
-              label: '搜索当前主题的楼层内容',
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: const Key('thread-search-query-input'),
-                      controller: _queryController,
-                      focusNode: _focusNode,
-                      maxLength: 100,
-                      textInputAction: TextInputAction.search,
-                      decoration: const InputDecoration(
-                        labelText: '主题内关键词',
-                        hintText: '搜索全部子贴的楼层内容',
-                        prefixIcon: WenyouIcon(WenyouIconIds.actionSearch),
-                        counterText: '',
-                      ),
-                      onSubmitted: (_) => _submit(),
-                    ),
-                  ),
-                  SizedBox(width: tokens.space8),
-                  SizedBox(
-                    height: tokens.minimumTouchTarget,
-                    child: FilledButton(
-                      key: const Key('thread-search-submit'),
-                      onPressed: _submit,
-                      child: const Text('搜索'),
-                    ),
-                  ),
-                ],
+            Expanded(
+              child: TextField(
+                key: const Key('thread-search-query-input'),
+                controller: _queryController,
+                focusNode: _focusNode,
+                maxLength: 100,
+                textInputAction: TextInputAction.search,
+                decoration: const InputDecoration(
+                  labelText: '主题内关键词',
+                  hintText: '搜索全部子贴的楼层内容',
+                  prefixIcon: WenyouIcon(WenyouIconIds.actionSearch),
+                  counterText: '',
+                ),
+                onSubmitted: (_) => _submit(),
               ),
             ),
-            SizedBox(height: tokens.space16),
-            if (!state.hasQuery)
-              const WenyouPanel(
-                child: WenyouEmptyState(
-                  icon: WenyouIconIds.actionSearch,
-                  title: '输入关键词搜索当前主题',
-                ),
-              )
-            else if (!state.isQueryValid)
-              const WenyouPanel(
-                child: WenyouEmptyState(
-                  icon: WenyouIconIds.editorHeading,
-                  title: '主题内搜索至少需要 2 个字符',
-                  message: '请补充一个字符后重新搜索。',
-                ),
-              )
-            else
-              _ThreadSearchResults(
-                threadId: widget.threadId,
-                state: state.results,
+            SizedBox(width: tokens.space8),
+            SizedBox(
+              height: tokens.minimumTouchTarget,
+              child: FilledButton(
+                key: const Key('thread-search-submit'),
+                onPressed: _submit,
+                child: const Text('搜索'),
               ),
+            ),
           ],
         ),
       ),
     );
+  }
+
+  SliverChildDelegate _results(ThreadPostSearchState search) {
+    final state = search.results;
+    final provider = threadPostSearchControllerProvider(widget.threadId);
+    if (search.isQueryValid &&
+        state.phase == SearchSectionPhase.ready &&
+        state.items.isNotEmpty) {
+      return searchResultRows(
+        items: state.items,
+        header: _form(),
+        buildCard: (item) => _ThreadSearchResultCard(item: item),
+        footer: WenyouPaginationFooter(
+          hasMore: state.hasMore,
+          isLoading: state.isLoadingMore,
+          failure: state.failure,
+          onLoadMore: () => ref.read(provider.notifier).loadMore(),
+          loadMoreLabel: '加载更多结果',
+          retryLabel: '重试加载更多',
+          loadMoreKey: const Key('thread-search-load-more'),
+        ),
+      );
+    }
+    return SliverChildListDelegate([
+      _form(),
+      if (!search.hasQuery)
+        const WenyouPanel(
+          child: WenyouEmptyState(
+            icon: WenyouIconIds.actionSearch,
+            title: '输入关键词搜索当前主题',
+          ),
+        )
+      else if (!search.isQueryValid)
+        const WenyouPanel(
+          child: WenyouEmptyState(
+            icon: WenyouIconIds.editorHeading,
+            title: '主题内搜索至少需要 2 个字符',
+            message: '请补充一个字符后重新搜索。',
+          ),
+        )
+      else
+        switch (state.phase) {
+          SearchSectionPhase.idle || SearchSectionPhase.loading => WenyouPanel(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const SizedBox.square(
+                  dimension: 20,
+                  child: WenyouCircularProgressIndicator(strokeWidth: 2),
+                ),
+                SizedBox(width: context.wenyouTokens.space12),
+                const Text('正在搜索当前主题…'),
+              ],
+            ),
+          ),
+          SearchSectionPhase.failed => _ThreadSearchError(
+            failure: state.failure,
+            onRetry: () => ref.read(provider.notifier).retry(),
+          ),
+          SearchSectionPhase.ready => const WenyouPanel(
+            child: WenyouEmptyState(
+              icon: WenyouIconIds.statusNoResults,
+              title: '当前主题没有匹配内容',
+              message: '可以换个关键词后重新搜索。',
+            ),
+          ),
+        },
+    ]);
   }
 
   EdgeInsets _pagePadding(BuildContext context) {
@@ -143,64 +196,6 @@ class _ThreadPostSearchPageState extends ConsumerState<ThreadPostSearchPage> {
       horizontal,
       tokens.space32,
     );
-  }
-}
-
-class _ThreadSearchResults extends ConsumerWidget {
-  const _ThreadSearchResults({required this.threadId, required this.state});
-
-  final String threadId;
-  final SearchSectionState<SearchPostResult> state;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.wenyouTokens;
-    final provider = threadPostSearchControllerProvider(threadId);
-    return switch (state.phase) {
-      SearchSectionPhase.idle || SearchSectionPhase.loading => WenyouPanel(
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const SizedBox.square(
-              dimension: 20,
-              child: WenyouCircularProgressIndicator(strokeWidth: 2),
-            ),
-            SizedBox(width: tokens.space12),
-            const Text('正在搜索当前主题…'),
-          ],
-        ),
-      ),
-      SearchSectionPhase.failed => _ThreadSearchError(
-        failure: state.failure,
-        onRetry: () => ref.read(provider.notifier).retry(),
-      ),
-      SearchSectionPhase.ready when state.items.isEmpty => const WenyouPanel(
-        child: WenyouEmptyState(
-          icon: WenyouIconIds.statusNoResults,
-          title: '当前主题没有匹配内容',
-          message: '可以换个关键词后重新搜索。',
-        ),
-      ),
-      SearchSectionPhase.ready => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var index = 0; index < state.items.length; index++) ...[
-            if (index > 0) SizedBox(height: tokens.cardGap),
-            _ThreadSearchResultCard(item: state.items[index]),
-          ],
-          WenyouPaginationFooter(
-            hasMore: state.hasMore,
-            isLoading: state.isLoadingMore,
-            failure: state.failure,
-            onLoadMore: () => ref.read(provider.notifier).loadMore(),
-            showEndLabel: false,
-            loadMoreLabel: '加载更多结果',
-            retryLabel: '重试加载更多',
-            loadMoreKey: const Key('thread-search-load-more'),
-          ),
-        ],
-      ),
-    };
   }
 }
 
