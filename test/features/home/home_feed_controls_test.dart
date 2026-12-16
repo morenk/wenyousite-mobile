@@ -86,7 +86,7 @@ void main() {
             );
           } else {
             for (final value in HomeFeedSort.values) {
-              final key = 'home-sort-${value.wireValue}';
+              final key = 'home-sort-${value.name}';
               final sort = target(key);
               expect(sort.right, lessThanOrEqualTo(menu.left), reason: variant);
               expect(
