@@ -241,7 +241,7 @@ class _SortButton extends StatelessWidget {
           }
         : sort.label;
     return MergeSemantics(
-      key: Key('home-sort-${sort.wireValue}'),
+      key: Key('home-sort-${sort.name}'),
       child: Semantics(
         selected: selected,
         inMutuallyExclusiveGroup: true,
