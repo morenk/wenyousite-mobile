@@ -115,6 +115,7 @@ class _MomentDetailPageState extends ConsumerState<MomentDetailPage> {
     final sessionScope = ref.watch(sessionScopeProvider);
     final viewerId = ref.read(sessionControllerProvider.notifier).currentUserId;
     _quickScroll.synchronize(
+      hasAfter: state.hasMoreComments,
       scope: (
         widget.momentId,
         widget.targetCommentId,

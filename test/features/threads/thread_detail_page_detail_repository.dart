@@ -381,6 +381,15 @@ Widget threadDetailPageTestDetailRouterApp(
     initialLocation: initialLocation,
     routes: [
       GoRoute(
+        path: '/legacy-link',
+        builder: (context, state) => Scaffold(
+          body: TextButton(
+            onPressed: () => context.push('/threads/thread-1?post=reply-1'),
+            child: const Text('打开旧版回复链接'),
+          ),
+        ),
+      ),
+      GoRoute(
         path: '/threads/:threadId',
         builder: (context, state) => ThreadDetailPage(
           threadId: state.pathParameters['threadId']!,

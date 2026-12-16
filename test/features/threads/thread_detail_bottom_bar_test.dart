@@ -95,7 +95,8 @@ void main() {
       threadId: detail.id,
       state: ThreadDetailState(detail: detail),
       onSearch: () {},
-      onLatestTarget: (_) {},
+      latestRequest: ThreadLatestPostRequest(),
+      onLatestTarget: (_) async {},
       onSelected: (_) {},
     );
     expect(
@@ -120,7 +121,8 @@ void main() {
       threadId: detail.id,
       state: ThreadDetailState(detail: detail),
       onSearch: () {},
-      onLatestTarget: (_) {},
+      latestRequest: ThreadLatestPostRequest(),
+      onLatestTarget: (_) async {},
       onSelected: selected.add,
     );
     await tester.pumpWidget(

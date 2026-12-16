@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
+import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
@@ -213,10 +214,12 @@ class _ThreadSearchResultCard extends StatelessWidget {
       child: WenyouPanel(
         key: Key('thread-search-result-${item.id}'),
         contentCard: true,
-        onTap: () => context.pushNamed(
-          'thread-detail',
-          pathParameters: {'threadId': item.threadId},
-          queryParameters: {'post': item.id},
+        onTap: () => context.push(
+          AppRouteLocations.postTarget(
+            item.threadId,
+            item.id,
+            parentPostId: item.parentPostId,
+          ),
         ),
         padding: EdgeInsets.all(tokens.space16),
         child: Column(

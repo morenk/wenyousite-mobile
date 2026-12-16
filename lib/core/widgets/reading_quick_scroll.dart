@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:wenyousite_mobile/core/widgets/reading_markdown_cache.dart';
 import 'package:wenyousite_mobile/core/widgets/reading_quick_scroll_controller.dart';
 import 'package:wenyousite_mobile/core/widgets/reading_quick_scroll_overlay.dart';
 
@@ -12,6 +13,7 @@ class ReadingProgressViewport extends StatelessWidget {
     this.hasMore = false,
     this.loading = false,
     this.loadFailed = false,
+    this.onUserDrag,
     this.bottomObstructionKey,
     super.key,
   });
@@ -21,6 +23,7 @@ class ReadingProgressViewport extends StatelessWidget {
   final bool hasMore;
   final bool loading;
   final bool loadFailed;
+  final VoidCallback? onUserDrag;
   final GlobalKey? bottomObstructionKey;
 
   @override
@@ -30,19 +33,30 @@ class ReadingProgressViewport extends StatelessWidget {
     loading: loading,
     loadFailed: loadFailed,
     bottomObstructionKey: bottomObstructionKey,
-    child: Listener(
-      onPointerCancel: (_) => controller.close(),
-      child: NotificationListener<ScrollMetricsNotification>(
-        onNotification: (notification) {
-          if (notification.depth == 0 &&
-              notification.metrics.axis == Axis.vertical) {
-            controller.scheduleSnapshot();
-          }
-          return false;
-        },
-        child: NotificationListener<ScrollNotification>(
-          onNotification: controller.handleScroll,
-          child: child,
+    child: ReadingMarkdownScope(
+      cache: controller.markdownCache,
+      child: Listener(
+        onPointerCancel: (_) => controller.close(),
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: (notification) {
+            if (notification.depth == 0 &&
+                notification.metrics.axis == Axis.vertical) {
+              controller.scheduleSnapshot();
+            }
+            return false;
+          },
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              if (notification is ScrollStartNotification &&
+                  notification.depth == 0 &&
+                  notification.metrics.axis == Axis.vertical &&
+                  notification.dragDetails != null) {
+                onUserDrag?.call();
+              }
+              return controller.handleScroll(notification);
+            },
+            child: child,
+          ),
         ),
       ),
     ),

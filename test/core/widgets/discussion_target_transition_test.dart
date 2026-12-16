@@ -10,6 +10,75 @@ import '../../support/deterministic_test_fonts.dart';
 void main() {
   setUpAll(loadDeterministicTestFonts);
 
+  for (final reduced in [true, false]) {
+    testWidgets('目标已在视口内连续稳定时无需额外等待，减少动画 $reduced', (tester) async {
+      final key = GlobalKey<_HarnessState>();
+      await tester.pumpWidget(_app(key, reduceMotion: reduced));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(key.currentState!.reveals, 0);
+      expect(find.text('目标操作').hitTestable(), findsNothing);
+      for (var i = 0; i < 7; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      if (reduced) {
+        expect(key.currentState!.reveals, 1);
+        expect(find.text('目标操作').hitTestable(), findsOneWidget);
+      } else {
+        expect(_opacity(tester), inExclusiveRange(0, 1));
+        await tester.pumpAndSettle();
+      }
+      expect(key.currentState!.reveals, 1);
+    });
+  }
+
+  testWidgets('淡出时前文增高而全页总长不变，重新盖住并对齐后只揭开一次', (tester) async {
+    final key = GlobalKey<_HarnessState>();
+    await tester.pumpWidget(_app(key));
+    await _untilFading(tester);
+    final state = key.currentState!;
+    final target = find.byKey(state.targetKey);
+    final top = tester.getTopLeft(target).dy;
+    final extent = state.controller.position.maxScrollExtent;
+    state.update(lead: 960);
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump();
+    expect(state.controller.position.maxScrollExtent, extent);
+    expect(_opacity(tester), 1);
+    expect(state.reveals, 0);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(target).dy, closeTo(top, 1));
+    expect(state.reveals, 1);
+  });
+
+  testWidgets('同一坐标已揭开后临时不可定位，不把继续阅读的用户拉回入口', (tester) async {
+    final key = GlobalKey<_HarnessState>();
+    await tester.pumpWidget(_app(key));
+    await tester.pumpAndSettle();
+    final state = key.currentState!;
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -330));
+    await tester.pumpAndSettle();
+    final y = state.controller.offset;
+    state.update(ready: false);
+    await tester.pump();
+    expect(find.byKey(const Key('discussion-target-cover')), findsNothing);
+    state.update(ready: true);
+    await tester.pumpAndSettle();
+    expect(state.reveals, 1);
+    expect(state.controller.offset, closeTo(y, 1));
+  });
+
+  testWidgets('返回时原楼层已缩短，失效的条目内偏移不能把读者送到下一楼', (tester) async {
+    final key = GlobalKey<_HarnessState>();
+    await tester.pumpWidget(_app(key, ready: false));
+    key.currentState!
+      ..offset = 900
+      ..update(ready: true);
+    await tester.pumpAndSettle();
+    expect(key.currentState!.reveals, 1);
+    expect(find.text('目标操作').hitTestable(), findsOneWidget);
+    expect(key.currentState!.controller.offset, closeTo(900, 1));
+  });
+
   testWidgets('目标稳定后按 Foundation 淡出，结束前隔离操作和读屏且不移动正文', (tester) async {
     final semantics = tester.ensureSemantics();
     final key = GlobalKey<_HarnessState>();
@@ -36,6 +105,36 @@ void main() {
     await tester.tap(find.text('目标操作'));
     expect(key.currentState!.taps, 1);
     semantics.dispose();
+  });
+
+  testWidgets('淡出时目标后的图片增高，原本受短尾限制的楼层重新顶齐', (tester) async {
+    final key = GlobalKey<_HarnessState>();
+    await tester.pumpWidget(_app(key, ready: false));
+    key.currentState!
+      ..tail = 0
+      ..update(ready: true);
+    await _untilFading(tester);
+    expect(key.currentState!.controller.offset, lessThan(900));
+    key.currentState!
+      ..tail = 1000
+      ..update();
+    await tester.pumpAndSettle();
+    expect(key.currentState!.controller.offset, closeTo(900, 1));
+    expect(key.currentState!.reveals, 1);
+  });
+
+  testWidgets('淡出期间文字重排但外框不变，揭开前重取书签落点', (tester) async {
+    final key = GlobalKey<_HarnessState>();
+    await tester.pumpWidget(_app(key, ready: false));
+    var rowOffset = 20.0;
+    key.currentState!.resolver = () => rowOffset;
+    key.currentState!.update(ready: true);
+    await _untilFading(tester);
+    expect(key.currentState!.controller.offset, closeTo(920, 1));
+    rowOffset = 80;
+    await tester.pumpAndSettle();
+    expect(key.currentState!.controller.offset, closeTo(980, 1));
+    expect(key.currentState!.reveals, 1);
   });
 
   testWidgets('淡出途中切换坐标立即盖回，旧动画不能揭开新目标', (tester) async {
@@ -203,14 +302,20 @@ class _HarnessState extends State<_Harness> {
   final controller = ScrollController();
   late bool ready = widget.ready;
   bool issue = false;
+  double lead = 900;
+  double? tail;
+  double Function()? resolver;
+  double? offset;
   String target = 'first';
   int reveals = 0, taps = 0, backs = 0;
 
-  void update({String? target, bool? ready, bool? issue}) => setState(() {
-    this.target = target ?? this.target;
-    this.ready = ready ?? this.ready;
-    this.issue = issue ?? this.issue;
-  });
+  void update({String? target, bool? ready, bool? issue, double? lead}) =>
+      setState(() {
+        this.lead = lead ?? this.lead;
+        this.target = target ?? this.target;
+        this.ready = ready ?? this.ready;
+        this.issue = issue ?? this.issue;
+      });
 
   @override
   void dispose() {
@@ -231,6 +336,8 @@ class _HarnessState extends State<_Harness> {
       scrollController: controller,
       targetIndex: 1,
       itemCount: 3,
+      targetOffset: offset,
+      targetOffsetResolver: resolver,
       canLocate: ready,
       isLoadingPage: false,
       hasMore: false,
@@ -245,7 +352,7 @@ class _HarnessState extends State<_Harness> {
           SliverList.list(
             key: listKey,
             children: [
-              const SizedBox(height: 900),
+              SizedBox(height: lead),
               SizedBox(
                 key: targetKey,
                 height: 300,
@@ -259,7 +366,7 @@ class _HarnessState extends State<_Harness> {
                   ],
                 ),
               ),
-              const SizedBox(height: 1000),
+              SizedBox(height: tail ?? 1900 - lead),
             ],
           ),
         ],

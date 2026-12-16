@@ -397,7 +397,7 @@ void main() {
     expect(repository.createdCalls, 2);
   });
 
-  testWidgets('公开主题和最近回复进入稳定主题目标路径', (tester) async {
+  testWidgets('公开主题进入主题页，最近回复直接进入楼中楼并能返回', (tester) async {
     final repository = _FakePublicUserRepository();
     final router = GoRouter(
       initialLocation: '/users/user-1',
@@ -415,6 +415,10 @@ void main() {
             '主题=${state.pathParameters['threadId']};'
             '帖子=${state.uri.queryParameters['post']}',
           ),
+        ),
+        GoRoute(
+          path: '/threads/:threadId/posts/:parentId/replies',
+          builder: (_, state) => Text(state.uri.toString()),
         ),
       ],
     );
@@ -451,7 +455,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('回复正文预览'));
     await tester.pumpAndSettle();
-    expect(find.text('主题=thread-1;帖子=reply-1'), findsOneWidget);
+    expect(
+      find.text('/threads/thread-1/posts/floor-1/replies?post=reply-1'),
+      findsOneWidget,
+    );
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('回复正文预览'), findsOneWidget);
   });
 
   testWidgets('公开统计进入指定用户关注与粉丝稳定路径', (tester) async {

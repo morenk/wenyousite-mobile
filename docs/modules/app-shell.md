@@ -64,6 +64,8 @@ Android 后台消息提醒默认开启，可在账号设置按设备关闭，选
 
 ## 6. 状态模型和数据流
 
+页面转场性能优化已通过验收。共享推入和全屏过渡在同一次动画中复用曲线与方向状态。父动画更换或页面销毁时释放监听。进入途中返回应从当前进度折返，继续遵循系统减少动画设置和已有平台返回手势。验证见[阅读跳转](../architecture/discussion-navigation-performance.md)。
+
 创作可靠性候选／待负责人验收：系统返回由应用 `WenyouRouterDelegate` 处理空初始化配置，并将连续返回合并为一次在途操作；正常 Navigator／Shell、弹层、PopScope 与根 `onExit` 保留优先级。等待退出期间配置变化时终止旧返回，不返回新页面。诊断遇空配置清空旧路由名称。离线证据与 HONOR 未覆盖边界见[创作候选](../architecture/compose-reliability-candidate.md)。
 
 独立文本颜色能力由 `/meta.capabilities.textColorV1Supported` 与 `textColorV1WriteEnabled` 映射，缺失视为 false。正文读取发送 `X-Text-Color-Version: 1`，与已有 `X-Markdown-Contract-Version: 6` 并存；后端缓存和旧端投影负责隔离有色原文。UI 只在支持时显示颜色区，关闭新写时保留读取并禁用改色。最近色存储按当前账号键隔离，由生产组合根注入编辑器端口。
@@ -194,7 +196,7 @@ Android 的 Debug、Profile 和 Release 均仅支持 `arm64-v8a`，使用 ARM64 
 
 ## 13. 最近审查的契约版本和后端提交
 
-2026-12-16 复核已部署 Backend `4e525c50cb16ee169e82f61f51be81da455e0a59`，API `5.45.0-dev.20261215.2`。阅读性能优化与随后合入的排行缓存兼容调整均未改变移动端契约。
+2026-12-17 复核已部署 Backend `1ab27fa3766de7b812c872108b1d9ff555044202`，API `5.45.0-dev.20261215.2`。本次后端更新未改变移动端契约、样例与指南。
 
 2026-12-14 复核 Backend `c60c45bc2192b4b33270ef7be7f32e2bbd1b80f7`，API `5.44.0-dev.20261024.3` 与本模块契约均未变化。
 

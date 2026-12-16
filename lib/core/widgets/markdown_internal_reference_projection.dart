@@ -37,6 +37,7 @@ String _projectSegment(
   String source,
   List<InternalReferencePortal> references,
 ) {
+  if (!source.contains('/') && !source.contains('[')) return source;
   final output = StringBuffer();
   var offset = 0;
   for (final match in _markdownCodePattern.allMatches(source)) {

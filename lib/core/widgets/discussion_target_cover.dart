@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:flutter/semantics.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
@@ -29,7 +30,6 @@ class DiscussionTargetCover extends StatefulWidget {
     required this.onLoadMore,
     required this.onRetry,
     required this.onBack,
-    this.navigationRevision = 0,
     this.targetOffset,
     this.targetOffsetResolver,
     this.issue,
@@ -54,7 +54,6 @@ class DiscussionTargetCover extends StatefulWidget {
   final VoidCallback onLoadMore;
   final VoidCallback onRetry;
   final VoidCallback onBack;
-  final int navigationRevision;
   final double? targetOffset;
   final double? Function()? targetOffsetResolver;
   final Widget? issue;
@@ -67,7 +66,6 @@ class DiscussionTargetCover extends StatefulWidget {
 
 class _DiscussionTargetCoverState extends State<DiscussionTargetCover>
     with SingleTickerProviderStateMixin {
-  static const _settleDuration = Duration(milliseconds: 180);
   static const _slowDuration = Duration(seconds: 5);
 
   final _reveal = DiscussionTargetRevealCoordinator();
@@ -79,9 +77,8 @@ class _DiscussionTargetCoverState extends State<DiscussionTargetCover>
   late final _coverOpacity = _transition
       .drive(CurveTween(curve: wenyouStandardMotionCurve))
       .drive(Tween<double>(begin: 1, end: 0));
-  Timer? _settleTimer;
   Timer? _slowTimer;
-  Rect? _alignedRect;
+  bool _checking = false;
   var _revealed = false;
   var _revealing = false;
   var _transitionAttempt = 0;
@@ -108,19 +105,15 @@ class _DiscussionTargetCoverState extends State<DiscussionTargetCover>
         oldWidget.scope != widget.scope ||
         oldWidget.targetId != widget.targetId;
     if (changedTarget ||
-        (oldWidget.canLocate && !widget.canLocate) ||
+        (!_revealed && oldWidget.canLocate && !widget.canLocate) ||
         (!_revealed && oldWidget.targetIndex >= 0 && widget.targetIndex < 0) ||
         (oldWidget.issue == null && widget.issue != null)) {
       _conceal(restartSlowTimer: changedTarget);
-    }
-    if (oldWidget.navigationRevision != widget.navigationRevision) {
-      _reveal.releaseForUserNavigation();
     }
   }
 
   @override
   void dispose() {
-    _settleTimer?.cancel();
     _slowTimer?.cancel();
     _transition.dispose();
     super.dispose();
@@ -128,6 +121,7 @@ class _DiscussionTargetCoverState extends State<DiscussionTargetCover>
 
   void _cancelTransition() {
     _transitionAttempt++;
+    _checking = false;
     _revealing = false;
     _transition.reset();
   }
@@ -136,9 +130,7 @@ class _DiscussionTargetCoverState extends State<DiscussionTargetCover>
     final wasRevealed = _revealed;
     _revealed = false;
     _cancelTransition();
-    _alignedRect = null;
     _reveal.reset();
-    _settleTimer?.cancel();
     if (restartSlowTimer) {
       _slow = false;
       _startSlowTimer();
@@ -157,70 +149,120 @@ class _DiscussionTargetCoverState extends State<DiscussionTargetCover>
     });
   }
 
-  Rect? _targetRect() {
-    final render = widget.targetKey.currentContext?.findRenderObject();
-    if (render is! RenderBox || !render.attached || !render.hasSize) {
+  ({Rect rect, Size viewport, double max})? _targetGeometry() {
+    final target = widget.targetKey.currentContext;
+    if (target == null ||
+        !DiscussionTargetRevealCoordinator.hasLiveGeometry(target)) {
       return null;
     }
-    return render.localToGlobal(Offset.zero) & render.size;
+    final box = target.findRenderObject();
+    if (box is! RenderBox) return null;
+    final RenderObject? viewport = RenderAbstractViewport.maybeOf(box);
+    if (viewport is! RenderBox || !viewport.hasSize) return null;
+    // 页面入场时整页都在横移，只比较目标在阅读视口内的坐标。
+    final rect = box.localToGlobal(Offset.zero, ancestor: viewport) & box.size;
+    if (!rect.isFinite || rect.isEmpty || !widget.scrollController.hasClients) {
+      return null;
+    }
+    return (
+      rect: rect,
+      viewport: viewport.size,
+      max: widget.scrollController.position.maxScrollExtent,
+    );
   }
 
   void _onAligned() {
-    if (!mounted || !widget.canLocate || widget.issue != null) return;
-    // 揭开途中几何再次变化时，立即恢复不透明遮罩并重新等待稳定。
+    if (!mounted || _revealed || !widget.canLocate || widget.issue != null) {
+      return;
+    }
     if (_revealing) setState(_cancelTransition);
-    _alignedRect = _targetRect();
-    _settleTimer?.cancel();
-    _settleTimer = Timer(_settleDuration, _finishIfStable);
+    _checking = true;
+    // jumpTo 后当前布局仍可能是跳转前的。第一份样本从下一帧开始取。
+    _checkNextFrame(++_transitionAttempt);
   }
 
-  void _finishIfStable() {
-    if (!mounted || !widget.canLocate || widget.issue != null) return;
-    final previous = _alignedRect;
-    final current = _targetRect();
-    if (previous == null ||
-        current == null ||
-        (previous.top - current.top).abs() > 1 ||
-        (previous.left - current.left).abs() > 1 ||
-        (previous.width - current.width).abs() > 1 ||
-        (previous.height - current.height).abs() > 1) {
-      final targetContext = widget.targetKey.currentContext;
-      if (targetContext != null) {
-        alignDiscussionTarget(
-          targetContext,
-          widget.scrollController,
-          offset: widget.targetOffsetResolver?.call() ?? widget.targetOffset,
-        );
-      } else {
+  void _checkNextFrame(
+    int attempt, [
+    ({Rect rect, Size viewport, double max})? previous,
+  ]) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          attempt != _transitionAttempt ||
+          _revealed ||
+          !widget.canLocate ||
+          widget.issue != null) {
+        return;
+      }
+      final current = _targetGeometry();
+      if (current == null) {
+        // 布局回收了目标，交还原有按行查找流程，避免对空窗口逐帧轮询。
+        if (_revealing) setState(_cancelTransition);
+        _checking = false;
         _reveal.handleLayoutChange(
           isMounted: () => mounted,
           requestRebuild: () => setState(() {}),
         );
+        return;
       }
-      _alignedRect = _targetRect();
-      _settleTimer = Timer(_settleDuration, _finishIfStable);
-      return;
-    }
-    if (_revealed || _revealing) return;
-    final attempt = ++_transitionAttempt;
-    if (wenyouAnimationsDisabled(context)) {
-      _completeReveal(attempt);
-      return;
-    }
-    setState(() => _revealing = true);
-    _transition
-        .forward(from: 0)
-        .whenCompleteOrCancel(() => _completeReveal(attempt));
+      final changed =
+          previous == null ||
+          previous.viewport != current.viewport ||
+          !_sameBounds(previous.rect, current.rect);
+      final complete =
+          _transition.isCompleted || wenyouAnimationsDisabled(context);
+      // 短尾增长会解除边界限制。字形重排也可能只改变原字符的落点，
+      // 因此淡出前后复核书签，不在每一帧遍历正文。
+      final recheck =
+          changed || previous.max != current.max || !_revealing || complete;
+      final moved =
+          recheck &&
+          alignDiscussionTarget(
+            widget.targetKey.currentContext!,
+            widget.scrollController,
+            offset: widget.targetOffsetResolver?.call() ?? widget.targetOffset,
+          );
+      if (changed || moved) {
+        if (_revealing) {
+          setState(_cancelTransition);
+          _checking = true;
+        }
+        if (!moved && !current.rect.overlaps(Offset.zero & current.viewport)) {
+          _checking = false;
+          return;
+        }
+        _checkNextFrame(_transitionAttempt, moved ? null : current);
+        return;
+      }
+      if (complete) {
+        _completeReveal(attempt);
+        return;
+      }
+      if (!_revealing) {
+        setState(() => _revealing = true);
+        _transition.forward(from: 0);
+      }
+      // 淡出期间复用动画帧。即使前后高度变化互相抵消，也能捕获目标偏移。
+      _checkNextFrame(attempt, current);
+    });
+    if (!_revealing) WidgetsBinding.instance.ensureVisualUpdate();
   }
+
+  static bool _sameBounds(Rect a, Rect b) =>
+      (a.top - b.top).abs() <= 1 &&
+      (a.left - b.left).abs() <= 1 &&
+      (a.width - b.width).abs() <= 1 &&
+      (a.height - b.height).abs() <= 1;
 
   void _completeReveal(int attempt) {
     if (!mounted || attempt != _transitionAttempt || _revealed) return;
     _slowTimer?.cancel();
+    _checking = false;
     _revealing = false;
     setState(() => _revealed = true);
     // 已揭开的正文由阅读锚点保留位置，迟到图片／字体不重新拉回目标顶端。
     _reveal.releaseForUserNavigation();
     widget.onRevealed?.call();
+    if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
     unawaited(
       SemanticsService.sendAnnouncement(
         View.of(context),
@@ -236,6 +278,12 @@ class _DiscussionTargetCoverState extends State<DiscussionTargetCover>
   }
 
   bool _onMetrics(ScrollMetricsNotification notification) {
+    if (_revealed ||
+        _checking ||
+        notification.depth != 0 ||
+        notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
     _reveal.handleLayoutChange(
       isMounted: () => mounted,
       requestRebuild: () => setState(() {}),
@@ -246,7 +294,7 @@ class _DiscussionTargetCoverState extends State<DiscussionTargetCover>
   @override
   Widget build(BuildContext context) {
     final canSeek = widget.canLocate && widget.issue == null;
-    if (canSeek && widget.targetIndex >= 0) {
+    if (!_checking && !_revealed && canSeek && widget.targetIndex >= 0) {
       _reveal.schedule(
         targetId: widget.targetId,
         scopeSignature: widget.scope.toString(),
@@ -265,6 +313,8 @@ class _DiscussionTargetCoverState extends State<DiscussionTargetCover>
         targetOffsetResolver: widget.targetOffsetResolver,
       );
     } else {
+      final scope = widget.scope;
+      final targetId = widget.targetId;
       _pageScheduler.schedule(
         shouldPrefetch:
             !_revealed &&
@@ -272,7 +322,16 @@ class _DiscussionTargetCoverState extends State<DiscussionTargetCover>
             widget.targetIndex < 0 &&
             widget.hasMore &&
             !widget.isLoadingPage,
-        isMounted: () => mounted,
+        isMounted: () =>
+            mounted &&
+            widget.scope == scope &&
+            widget.targetId == targetId &&
+            !_revealed &&
+            widget.canLocate &&
+            widget.issue == null &&
+            widget.targetIndex < 0 &&
+            widget.hasMore &&
+            !widget.isLoadingPage,
         prefetch: widget.onLoadMore,
       );
     }

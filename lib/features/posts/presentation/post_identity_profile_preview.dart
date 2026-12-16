@@ -91,9 +91,11 @@ class _PostIdentityProfilePreviewState
 
   Widget _body(BuildContext context, PostItem post) {
     final parent = post.parentPostId;
-    final location = parent == null
-        ? AppRouteLocations.thread(post.threadId, postId: post.id)
-        : AppRouteLocations.postReplies(post.threadId, parent, postId: post.id);
+    final location = AppRouteLocations.postTarget(
+      post.threadId,
+      post.id,
+      parentPostId: parent,
+    );
     final number = post.isBody
         ? '正文'
         : parent == null
