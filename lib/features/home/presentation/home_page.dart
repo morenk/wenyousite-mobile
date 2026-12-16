@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
-import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
@@ -12,6 +11,7 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/home/application/home_feed_controller.dart';
 import 'package:wenyousite_mobile/features/home/domain/home_models.dart';
+import 'package:wenyousite_mobile/features/home/presentation/home_feed_controls.dart';
 import 'package:wenyousite_mobile/features/thread_feed/thread_feed_widgets.dart';
 
 class HomePage extends ConsumerStatefulWidget {
@@ -55,7 +55,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       previous,
       next,
     ) {
-      // 顶栏可在长列表中途切换筛选。仅新查询回顶，详情返回和普通刷新保留位置。
+      // 仅更改分类、排序或状态时回顶，详情返回和普通刷新保留位置。
       if (_scrollController.hasClients && _scrollController.offset > 0) {
         _scrollController.jumpTo(0);
       }
@@ -66,11 +66,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final controller = ref.read(homeFeedControllerProvider.notifier);
     return WenyouBrowseScaffold(
       label: '首页',
-      header: _HomeToolbar(
-        query: hasFilters ? state.query : null,
-        onSortSelected: controller.selectSort,
-        onStatusSelected: controller.selectStatus,
-      ),
+      header: const HomeSearchHeader(),
       body: Column(
         children: [
           if (hasFilters)
@@ -104,6 +100,12 @@ class _HomePageState extends ConsumerState<HomePage> {
                   controller: _scrollController,
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
+                    if (hasFilters)
+                      HomeFeedFilters(
+                        query: state.query,
+                        onSortSelected: controller.selectSort,
+                        onStatusSelected: controller.selectStatus,
+                      ),
                     if (widget.announcement case final announcement?)
                       SliverToBoxAdapter(child: announcement),
                     ..._buildSlivers(context, state),
@@ -332,143 +334,6 @@ class _HomeCategoryTabs extends StatelessWidget {
       ],
       selected: selected ?? allCategories,
       onSelected: (value) => onSelected(value == allCategories ? null : value),
-    );
-  }
-}
-
-class _HomeToolbar extends StatelessWidget {
-  const _HomeToolbar({
-    required this.query,
-    required this.onSortSelected,
-    required this.onStatusSelected,
-  });
-
-  final HomeFeedQuery? query;
-  final ValueChanged<HomeFeedSort> onSortSelected;
-  final ValueChanged<HomeThreadStatusFilter> onStatusSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.wenyouTokens;
-    final text = Theme.of(context).textTheme;
-    final brand = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const WenyouBrandMark.decorative(
-          key: Key('home-brand-mark'),
-          size: WenyouBrandContract.appBarMarkSize,
-        ),
-        SizedBox(width: tokens.space4),
-        Text(WenyouBrandContract.name, style: text.wenyouSectionTitle),
-      ],
-    );
-    final search = IconButton(
-      key: const Key('home-open-search'),
-      onPressed: () => context.pushNamed('search'),
-      tooltip: '搜索',
-      icon: const WenyouIcon(WenyouIconIds.actionSearch),
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final current = query;
-        if (current == null) {
-          return Row(children: [brand, const Spacer(), search]);
-        }
-        final brandWidth =
-            WenyouBrandContract.appBarMarkSize +
-            tokens.space4 +
-            TextPainter.computeWidth(
-              text: TextSpan(
-                text: WenyouBrandContract.name,
-                style: text.wenyouSectionTitle,
-              ),
-              textDirection: Directionality.of(context),
-              textScaler: MediaQuery.textScalerOf(context),
-            );
-        final inlineWidth =
-            (constraints.maxWidth -
-                brandWidth -
-                tokens.minimumTouchTarget -
-                tokens.space4) /
-            2;
-        final stacked =
-            inlineWidth <
-            WenyouDropdownFilter.toolbarWidth(context, characters: 3);
-        final slot = stacked ? constraints.maxWidth / 2 : inlineWidth;
-        final compact =
-            slot < WenyouDropdownFilter.toolbarWidth(context, characters: 4);
-        final showIcons =
-            slot >=
-            WenyouDropdownFilter.toolbarWidth(
-              context,
-              characters: 4,
-              leading: true,
-            );
-        final filters = Row(
-          mainAxisAlignment: stacked
-              ? MainAxisAlignment.spaceBetween
-              : MainAxisAlignment.end,
-          children: [
-            Flexible(
-              child: WenyouDropdownFilter<HomeFeedSort>(
-                key: const Key('home-sort-menu'),
-                tooltip: '选择主题排序',
-                leadingIcon: showIcons ? WenyouIconIds.actionSort : null,
-                appearance: WenyouDropdownFilterAppearance.toolbar,
-                highlighted: current.sort != HomeFeedSort.recommended,
-                options: [
-                  for (final value in HomeFeedSort.values)
-                    WenyouFilterOption(value: value, label: value.label),
-                ],
-                selectedLabel: compact
-                    ? switch (current.sort) {
-                        HomeFeedSort.recommended => '推荐',
-                        HomeFeedSort.newest => '最新',
-                        HomeFeedSort.active => '活跃',
-                      }
-                    : null,
-                selected: current.sort,
-                onSelected: onSortSelected,
-              ),
-            ),
-            Flexible(
-              child: WenyouDropdownFilter<HomeThreadStatusFilter>(
-                key: const Key('home-status-menu'),
-                tooltip: '选择主题状态',
-                leadingIcon: showIcons ? WenyouIconIds.actionFilter : null,
-                appearance: WenyouDropdownFilterAppearance.toolbar,
-                highlighted: current.status != HomeThreadStatusFilter.all,
-                options: [
-                  for (final value in HomeThreadStatusFilter.values)
-                    WenyouFilterOption(value: value, label: value.label),
-                ],
-                selectedLabel:
-                    compact && current.status == HomeThreadStatusFilter.all
-                    ? '状态'
-                    : null,
-                selected: current.status,
-                onSelected: onStatusSelected,
-              ),
-            ),
-          ],
-        );
-        if (stacked) {
-          return Column(
-            children: [
-              Row(children: [brand, const Spacer(), search]),
-              filters,
-            ],
-          );
-        }
-        return Row(
-          children: [
-            brand,
-            SizedBox(width: tokens.space4),
-            Expanded(child: filters),
-            search,
-          ],
-        );
-      },
     );
   }
 }

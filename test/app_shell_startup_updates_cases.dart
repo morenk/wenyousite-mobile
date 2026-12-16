@@ -151,9 +151,22 @@ void registerAppShellStartupUpdatesCases() {
     expect(find.text('我的'), findsOneWidget);
     expect(find.byKey(const Key('global-publish')), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('home-open-search')));
+    final search = find.byKey(const Key('home-open-search'));
+    final box = tester.getRect(search);
+    await tester.tapAt(Offset(box.right - 12, box.center.dy));
     await tester.pumpAndSettle();
-    expect(find.text('输入关键词开始搜索'), findsNothing);
+    final query = find.byKey(const Key('search-query-input'));
+    expect(tester.widget<TextField>(query).focusNode!.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.enterText(query, '星海');
+    expect(find.text('星海'), findsOneWidget);
+    final back = MaterialLocalizations.of(
+      tester.element(query),
+    ).backButtonTooltip;
+    await tester.tap(find.byTooltip(back));
+    await tester.pumpAndSettle();
+    expect(search.hitTestable(), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
   });
 
   testWidgets('中央发布入口在所有主导航分支都先显示类型选择器', (tester) async {

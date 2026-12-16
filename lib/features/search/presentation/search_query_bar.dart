@@ -13,6 +13,7 @@ class SearchQueryBar extends StatelessWidget {
     required this.focusNode,
     required this.onSubmitted,
     required this.onClear,
+    this.autofocus = false,
     super.key,
   });
 
@@ -23,6 +24,7 @@ class SearchQueryBar extends StatelessWidget {
   final FocusNode focusNode;
   final VoidCallback onSubmitted;
   final VoidCallback onClear;
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +42,7 @@ class SearchQueryBar extends StatelessWidget {
                 key: Key('$keyPrefix-query-input'),
                 controller: controller,
                 focusNode: focusNode,
+                autofocus: autofocus,
                 textInputAction: TextInputAction.search,
                 maxLength: 100,
                 style: style,

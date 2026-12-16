@@ -22,7 +22,7 @@
 
 搜索布局候选，待负责人真机验收。全站和主题内搜索把返回、查询框及提交放在同一顶栏。滚动后仍可改词或按键盘搜索键提交。清空时清除当前结果并恢复输入焦点。全站搜索的结果分类也固定在列表上方。结果仍保持既有惰性请求、分页、失败重试和稳定目标路由；新查询与不同分类使用独立滚动键。
 
-首页和动态顶栏的搜索按钮进入独立 `/search` 页面；它不占用底部导航分支。页面包含输入框和“动态 / 主题 / 楼层 / 用户”四个等宽文字页签，320dp 双倍字号下也能同时使用，只响应明确点按，不提供横滑换页。动态、主题帖、楼层内容和用户结果统一占满单列可用宽度，不得随标题、正文或用户名长度收缩；主题帖结果直接复用首页与标签页的整宽主题卡片，并完整呈现服务端投影的状态、作者等级、摘要、封面、标签、玩家/回复/加油计数与默认子贴活跃时间。动态结果进入 `/moments/:momentId`，主题帖结果进入 `/threads/:threadId`，标签进入 `/tags/:tagId`，用户结果进入 `/users/:userId`，楼层内容结果进入 `/threads/:threadId?post=:postId`。主题详情工具栏进入公开 `/threads/:threadId/search`，其楼层结果同样固定为单列全宽，并继续用稳定帖子 ID 回到同一详情定位目标上下文。
+点按首页搜索框任意位置或动态顶栏搜索按钮，进入独立 `/search` 页面并自动聚焦输入框。只有主动提交才发起查询。返回后保留原主栏和列表位置。主题内搜索保持原来的聚焦方式。页面包含输入框和“动态 / 主题 / 楼层 / 用户”四个等宽文字页签，320dp 双倍字号下也能同时使用，只响应明确点按，不提供横滑换页。动态、主题帖、楼层内容和用户结果统一占满单列可用宽度，不得随标题、正文或用户名长度收缩；主题帖结果直接复用首页与标签页的整宽主题卡片，并完整呈现服务端投影的状态、作者等级、摘要、封面、标签、玩家/回复/加油计数与默认子贴活跃时间。动态结果进入 `/moments/:momentId`，主题帖结果进入 `/threads/:threadId`，标签进入 `/tags/:tagId`，用户结果进入 `/users/:userId`，楼层内容结果进入 `/threads/:threadId?post=:postId`。主题详情工具栏进入公开 `/threads/:threadId/search`，其楼层结果同样固定为单列全宽，并继续用稳定帖子 ID 回到同一详情定位目标上下文。
 
 ## 4. 用户操作流程
 
@@ -93,6 +93,8 @@
 
 ## 11. 测试场景与验收条件
 
+- [ ] [首页搜索候选](../architecture/home-search-candidate.md)待负责人真机验收。点按搜索框右侧留白能直接输入，关闭搜索后键盘收起，原分类、排序与列表位置保留。
+
 - [ ] 长列表按需构建候选，待负责人验收。全站四类结果及主题内楼层只构建可视范围和附近缓存区内的卡片。全站搜索滚到底部切换分类再返回，应保留该分类的浏览位置。动态、楼层内容和主题内楼层到达末尾后仍需点按加载更多，失败重试保留已有结果。
 
 - [x] 四个共享纯文字页签全部可见、仅点按并按需加载，动态/楼层内容分页不会触发其他页签请求。
@@ -111,6 +113,8 @@
 不做语音搜索、云历史、结果离线缓存和全文高亮编辑。楼层内容结果通过目标楼层强调，不渲染后端 HTML 高亮片段；综合端点仅作为后端兼容读模型保留，移动端页面不请求或展示综合 Tab。主题帖搜索尚未接入 cursor 分页，当前省略参数的兼容调用最多返回 50 条。
 
 ## 13. 最近审查的契约版本和后端提交
+
+2026-12-17 复核 Backend `1ab27fa3766de7b812c872108b1d9ff555044202`，API `5.45.0-dev.20261215.2`。与固定来源 `4e525c50` 比较，契约及移动端接入指南无变化。首页搜索与筛选仅调整展示和交互。
 
 2026-12-16 复核已部署 Backend `4e525c50cb16ee169e82f61f51be81da455e0a59`，API `5.45.0-dev.20261215.2`。阅读性能优化与随后合入的排行缓存兼容调整均未改变移动端契约。
 
@@ -229,6 +233,6 @@
 
 ## 14. 相关代码与架构文档
 
-代码入口：`lib/features/search/application/search_repository_ports.dart`、`lib/features/search/data/`、`lib/main.dart`。参见[导航](../architecture/navigation.md)、[楼层与回复](posts.md)、[用户与资料](users.md)、[语义图标](../architecture/icons.md)、[Foundation v6.9.0 Flutter profile](https://github.com/morenk/wenyousite-foundation/blob/v6.9.0/docs/platforms/mobile.md)。
+代码入口：`lib/features/search/application/search_repository_ports.dart`、`lib/features/search/data/`、`lib/features/search/presentation/search_page.dart`、`lib/features/search/presentation/search_query_bar.dart`、`lib/main.dart`。参见[导航](../architecture/navigation.md)、[楼层与回复](posts.md)、[用户与资料](users.md)、[语义图标](../architecture/icons.md)、[Foundation v7.6.0 Flutter profile](https://github.com/morenk/wenyousite-foundation/blob/v7.6.0/docs/platforms/mobile.md)。
 
 2026-10-31 发布来源复核：固定已部署 Backend `19a6c4ed48829a781182527faaafce6e788e9e2e`／API `5.44.0-dev.20261024.3`；机器契约和客户端行为不变，见[0.12.0 来源复核](../architecture/backend-contract-source-20261031.md)。

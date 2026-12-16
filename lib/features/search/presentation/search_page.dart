@@ -71,6 +71,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         scope: '全站搜索',
         hint: '动态、主题、楼层或用户',
         keyPrefix: 'search',
+        autofocus: true,
         controller: _queryController,
         focusNode: _focusNode,
         onSubmitted: _submit,
