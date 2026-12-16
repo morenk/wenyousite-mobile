@@ -188,6 +188,102 @@ void registerThreadDetailPageTargetPagingCases() {
     expect(repository.targetPostIds, ['floor-target', 'second-target']);
   });
 
+  testWidgets('重复打开同一楼层时，第二页确认失败不遮住上一页', (tester) async {
+    final windows = <String, Future<ThreadPostTargetModel>>{
+      'floor-1': Future.value(
+        ThreadPostTargetModel(
+          requestedPostId: 'floor-1',
+          threadId: 'thread-1',
+          subthreadId: 'subthread-1',
+          floor: threadDetailPageTestMainFloor,
+        ),
+      ),
+    };
+    final repository = ThreadDetailPageTestFakeThreadDetailRepository(
+      postTargetFutures: windows,
+    );
+    const location = '/threads/thread-1?post=floor-1';
+    await tester.pumpWidget(
+      threadDetailPageTestDetailRouterApp(
+        repository,
+        initialLocation: location,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final router = GoRouter.of(tester.element(find.byType(ThreadDetailPage)));
+    expect(find.byKey(const Key('discussion-target-cover')), findsNothing);
+    final firstPosition = tester.getTopLeft(find.text('第一层内容'));
+    final second = Completer<ThreadPostTargetModel>();
+    windows['floor-1'] = second.future;
+    unawaited(router.push<void>(location));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(repository.targetPostIds, ['floor-1', 'floor-1']);
+    second.completeError(
+      const ApiFailure(userMessage: '确认失败', httpStatus: 500),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('discussion-target-cover')), findsOneWidget);
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('discussion-target-cover')), findsNothing);
+    expect(tester.getTopLeft(find.text('第一层内容')), firstPosition);
+    expect(repository.requestedSubthreads, ['subthread-1']);
+  });
+
+  testWidgets('旧回复入口与弹层同帧就绪，关闭弹层后继续跳转且不闪空主题', (tester) async {
+    final pending = Completer<ThreadPostTargetModel>();
+    final repository = ThreadDetailPageTestFakeThreadDetailRepository(
+      postTargetFuture: pending.future,
+    );
+    await tester.pumpWidget(
+      threadDetailPageTestDetailRouterApp(
+        repository,
+        initialLocation: '/threads/thread-1?post=reply-1',
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    final context = tester.element(find.byType(ThreadDetailPage));
+    tester.binding.addPostFrameCallback((_) {
+      unawaited(
+        showDialog<void>(
+          context: context,
+          builder: (context) => SimpleDialog(
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('知道了'),
+              ),
+            ],
+          ),
+        ),
+      );
+    });
+    pending.complete(
+      ThreadPostTargetModel(
+        requestedPostId: 'reply-1',
+        threadId: 'thread-1',
+        subthreadId: 'subthread-1',
+        floor: threadDetailPageTestMainFloor,
+        focusedReplyId: 'reply-1',
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    final covered = find
+        .byKey(const Key('discussion-target-cover'))
+        .evaluate()
+        .isNotEmpty;
+    expect(find.text('知道了'), findsOneWidget);
+    await tester.tap(find.text('知道了'));
+    await tester.pumpAndSettle();
+    expect(find.text('thread-1/floor-1/reply-1'), findsOneWidget);
+    expect(covered, isTrue);
+    expect(repository.targetPostIds, ['reply-1']);
+    expect(repository.requestedSubthreads, isEmpty);
+  });
+
   testWidgets('同一主题压入两个详情页时各自保留独立子贴状态', (tester) async {
     final repository = ThreadDetailPageTestFakeThreadDetailRepository();
     final router = GoRouter(

@@ -41,8 +41,10 @@ class DiscussionTargetRevealCoordinator {
   final _visitedSeeks = <String>{};
   var _scheduled = false;
   var _releasedByUser = false;
+  int _generation = 0;
 
   void reset() {
+    _generation++;
     _lastContentSignature = null;
     _scopeSignature = null;
     _attemptTargetId = null;
@@ -87,7 +89,9 @@ class DiscussionTargetRevealCoordinator {
       _visitedSeeks.clear();
     }
     _scheduled = true;
+    final generation = _generation;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_generation != generation) return;
       _scheduled = false;
       if (!isMounted() ||
           _releasedByUser ||
@@ -95,7 +99,7 @@ class DiscussionTargetRevealCoordinator {
         return;
       }
       final targetContext = targetKey.currentContext;
-      if (targetContext != null && _canReveal(targetContext)) {
+      if (targetContext != null && hasLiveGeometry(targetContext)) {
         alignDiscussionTarget(
           targetContext,
           scrollController,
@@ -153,10 +157,13 @@ class DiscussionTargetRevealCoordinator {
     });
   }
 
-  static bool _canReveal(BuildContext context) {
+  static bool hasLiveGeometry(BuildContext context) {
     // Kept-alive sliver children retain context after losing layout geometry.
     final target = context.findRenderObject();
     if (target == null || !target.attached) return false;
+    if (target is RenderBox && (!target.hasSize || target.size.isEmpty)) {
+      return false;
+    }
     RenderObject child = target;
     while (child.parent != null) {
       final parent = child.parent!;
@@ -184,9 +191,13 @@ class DiscussionTargetRevealCoordinator {
       return false;
     }
     _lastContentSignature = null;
+    final generation = _generation;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (isMounted()) requestRebuild();
+      if (generation == _generation && !_releasedByUser && isMounted()) {
+        requestRebuild();
+      }
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
     return false;
   }
 
@@ -205,25 +216,32 @@ class DiscussionTargetRevealCoordinator {
   void releaseForUserNavigation() => _releasedByUser = true;
 }
 
-/// 返回使用实际视口坐标，避免把吸顶目录高度重复加入条目内偏移。
-void alignDiscussionTarget(
+/// 返回本次是否移动了视口。书签采用原视口内的文字坐标，
+/// 若正文已缩短到原阅读行不存在，则回到目标开头。
+bool alignDiscussionTarget(
   BuildContext context,
   ScrollController scroll, {
   double? offset,
 }) {
-  if (offset == null) {
-    Scrollable.ensureVisible(context, duration: Duration.zero, alignment: 0);
-    return;
-  }
   final target = context.findRenderObject();
-  if (target == null || !target.attached || !scroll.hasClients) return;
+  if (target == null || !target.attached || !scroll.hasClients) return false;
   final viewport = RenderAbstractViewport.of(target);
   final revealed = viewport.getOffsetToReveal(target, 0);
   final position = scroll.position;
-  scroll.jumpTo(
-    (revealed.offset + revealed.rect.top + offset).clamp(
-      position.minScrollExtent,
-      position.maxScrollExtent,
-    ),
+  final useBookmark =
+      offset != null &&
+      offset.isFinite &&
+      offset > -position.viewportDimension &&
+      (target is! RenderBox || offset + revealed.rect.top < target.size.height);
+  final desired = useBookmark
+      ? revealed.offset + revealed.rect.top + offset
+      : revealed.offset;
+  if (!desired.isFinite) return false;
+  final clamped = desired.clamp(
+    position.minScrollExtent,
+    position.maxScrollExtent,
   );
+  if ((position.pixels - clamped).abs() <= .5) return false;
+  scroll.jumpTo(clamped);
+  return true;
 }

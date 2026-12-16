@@ -9,9 +9,11 @@ Future<void> showDiscussionNavigation<S>({
   required DiscussionNavigation<S> navigation,
   required bool replies,
   required int maxNumber,
+  required VoidCallback onCancelPending,
 }) async {
   navigation.reading.close();
   var completed = false;
+  var locating = false;
   var cleared = false;
   final revision = navigation.revision;
   await showDiscussionNumberSheet(
@@ -20,11 +22,18 @@ Future<void> showDiscussionNavigation<S>({
     currentNumber: navigation.reading.visibleBookmark?.number,
     maxNumber: maxNumber,
     onLocate: (number, active) async {
-      cleared = await navigation.jump(number, active);
-      completed = active() && navigation.revision != revision;
+      locating = true;
+      try {
+        cleared = await navigation.jump(number, active);
+        completed = active() && navigation.revision != revision;
+      } finally {
+        locating = false;
+      }
     },
   );
-  if (!context.mounted || !completed) return;
+  if (!context.mounted) return;
+  if (locating) onCancelPending();
+  if (!completed || ModalRoute.of(context)?.isCurrent == false) return;
   showDiscussionNavigationResult(
     context: context,
     navigation: navigation,
@@ -39,10 +48,18 @@ void showDiscussionNavigationResult<S>({
   required bool replies,
   required bool cleared,
 }) {
+  final route = ModalRoute.of(context);
+  final revision = navigation.revision;
+  bool active() =>
+      context.mounted &&
+      route?.isCurrent != false &&
+      navigation.revision == revision;
   Future<void> returnToPrevious() async {
+    if (!active()) return;
     try {
-      await navigation.returnToPrevious();
+      await navigation.returnToPrevious(active: active);
     } on Object catch (error) {
+      if (!active()) return;
       final failure = mapApplicationFailure(error, '返回失败，请重试。');
       if (failure.httpStatus == 404) navigation.forgetPrevious();
       if (!context.mounted) return;

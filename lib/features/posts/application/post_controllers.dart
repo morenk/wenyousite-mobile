@@ -459,19 +459,32 @@ class PostActionController extends StateNotifier<PostActionState> {
   }
 }
 
-final postDiscussionControllerProvider = StateNotifierProvider.autoDispose
-    .family<
-      PostDiscussionController,
-      PostDiscussionState,
-      PostDiscussionTarget
-    >((ref, target) {
-      ref.watch(viewerScopeProvider);
+/// 同一父楼的页面只交换已确认的变更，窗口、排序和阅读位置各自保留。
+class PostDiscussionChange {
+  PostDiscussionChange({required this.source, this.deletedReplyId});
 
-      return PostDiscussionController(
-        ref.watch(postRepositoryProvider),
-        target,
-      );
-    }, dependencies: [viewerScopeProvider, postRepositoryProvider]);
+  final Object source;
+  final String? deletedReplyId;
+}
+
+final postDiscussionChangeProvider = StateProvider.autoDispose
+    .family<PostDiscussionChange?, String>((ref, rootId) {
+      ref.watch(viewerScopeProvider);
+      return null;
+    }, dependencies: [viewerScopeProvider]);
+
+final postDiscussionControllerProvider = StateNotifierProvider.autoDispose
+    .family<PostDiscussionController, PostDiscussionState, PostDiscussionScope>(
+      (ref, scope) {
+        ref.watch(viewerScopeProvider);
+
+        return PostDiscussionController(
+          ref.watch(postRepositoryProvider),
+          scope.target,
+        );
+      },
+      dependencies: [viewerScopeProvider, postRepositoryProvider],
+    );
 
 final postComposerControllerProvider = StateNotifierProvider.autoDispose
     .family<PostComposerController, PostComposerState, PostComposerTarget>((

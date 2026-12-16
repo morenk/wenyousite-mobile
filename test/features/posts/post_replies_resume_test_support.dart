@@ -32,10 +32,11 @@ Future<void> pumpReplies(WidgetTester tester) async {
 }
 
 /// 保留启动、能力映射、API 仓库和讨论 provider 的生产依赖链；
-/// 仅替换外部 I/O；默认拒绝写入，能力测试仅显式允许内存创建回包。
+/// 仅替换外部 I/O；写入默认拒绝，按用例显式允许指定的内存回包。
 class RepliesResumeHarness {
   RepliesResumeHarness({
     this.focusedReplyId,
+    PostThreadContextLookup? threadContextLookup,
     ProviderContainer Function(List<Override> overrides)? createContainer,
   }) {
     adapter = ScriptedHttpClientAdapter((request) async {
@@ -50,6 +51,14 @@ class RepliesResumeHarness {
             'clientRequestId': input['clientRequestId'],
           }),
         );
+      }
+      final mutation = pendingMutation;
+      if (mutation != null &&
+          ((request.method == 'DELETE' &&
+                  request.path == '/api/v1/posts/reply-13') ||
+              (request.method == 'POST' &&
+                  request.path == '/api/v1/posts/root/pin'))) {
+        return mutation.future;
       }
       if (request.method != 'GET') throw StateError('意外写入：${request.path}');
       if (request.path == '/api/v1/posts/root') {
@@ -76,8 +85,11 @@ class RepliesResumeHarness {
         PostRepliesPageTestFakeSessionRemote(),
       ),
       postThreadContextLookupProvider.overrideWithValue(
-        (_) async =>
-            const PostThreadContext(isPrivate: false, canManageThread: false),
+        threadContextLookup ??
+            (_) async => const PostThreadContext(
+              isPrivate: false,
+              canManageThread: false,
+            ),
       ),
       postDiscussionAuthorDirectoryProvider.overrideWithValue(
         const PostRepliesPageTestFakePostDiscussionAuthorDirectory(),
@@ -97,15 +109,14 @@ class RepliesResumeHarness {
   late final Dio dio;
   late final ProviderContainer container;
   Completer<ScriptedHttpResponse>? rootGate;
+  Completer<ScriptedHttpResponse>? pendingMutation;
+  bool pinned = false;
   String rootContent = '原楼层';
   bool acceptCreates = false;
   final removed = <int>{};
 
   PostDiscussionControllerProvider get provider =>
-      postDiscussionControllerProvider((
-        rootPostId: 'root',
-        focusedReplyId: focusedReplyId,
-      ));
+      postRepliesPageTestProvider(container);
   PostDiscussionController get controller => container.read(provider.notifier);
   PostDiscussionState get state => container.read(provider);
   List<RequestOptions> get postRequests => adapter.requests;
@@ -215,6 +226,7 @@ class RepliesResumeHarness {
     'replyToPostId': null,
     'replyNumber': null,
     'floorNumber': 1,
+    'pinnedAt': pinned ? '2026-10-24T00:00:00.000Z' : null,
     'content': rootContent,
     '_count': {'replies': 40},
     'thread': {'id': 'thread', 'title': '测试主题'},

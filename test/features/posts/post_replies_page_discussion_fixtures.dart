@@ -19,6 +19,7 @@ import 'package:wenyousite_mobile/features/editor/presentation/editor_reader_cli
 import 'package:wenyousite_mobile/features/media/application/media_upload_ports.dart';
 import 'package:wenyousite_mobile/features/media/data/media_upload_repository.dart';
 import 'package:wenyousite_mobile/features/media/domain/media_upload_models.dart';
+import 'package:wenyousite_mobile/features/posts/application/post_controllers.dart';
 import 'package:wenyousite_mobile/features/posts/application/post_discussion_author_directory_ports.dart';
 import 'package:wenyousite_mobile/features/posts/application/post_thread_context_ports.dart';
 import 'package:wenyousite_mobile/features/posts/data/post_repository.dart';
@@ -98,6 +99,14 @@ Future<ProviderContainer> postRepliesPageTestPostContainer(
   }
   return container;
 }
+
+PostDiscussionControllerProvider postRepliesPageTestProvider(
+  ProviderContainer container,
+) => container
+    .getAllProviderElements()
+    .map((element) => element.origin)
+    .whereType<PostDiscussionControllerProvider>()
+    .single;
 
 Widget postRepliesPageTestPostRepliesApp(ProviderContainer container) {
   return UncontrolledProviderScope(

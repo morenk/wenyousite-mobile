@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
+import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
 import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/widgets/discussion_author_filter_restore.dart';
@@ -48,24 +49,22 @@ class PostRepliesPage extends ConsumerStatefulWidget {
 }
 
 class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
+  final _pageInstanceToken = Object();
   final _targetKey = GlobalKey();
   final _countKey = GlobalKey();
   final _itemListKey = GlobalKey();
   final _scrollController = ScrollController();
   final _composeObstructionKey = GlobalKey();
-  late final _quickScroll = ReadingQuickScrollController(
-    scrollController: _scrollController,
-    onUserNavigation: () {
-      _navigationRevision += 1;
-      if (mounted) setState(() {});
-    },
-  );
+  late final ReadingQuickScrollController _quickScroll =
+      ReadingQuickScrollController(
+        scrollController: _scrollController,
+        onUserNavigation: _resumeReading,
+      );
   var _openingComposer = false;
-  var _didInvalidateFocusedEntry = false;
+  bool _wasCurrent = false;
   var _targetAttempt = 0;
   var _targetRevealed = false;
   var _targetCancelled = false;
-  var _navigationRevision = 0;
   final _selection = DiscussionSelectionController();
   late final _prefetch = DiscussionWindowPrefetch(
     reading: _quickScroll,
@@ -92,8 +91,8 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
       )..addListener(_onLocated);
   PostDiscussionControllerProvider get _provider =>
       postDiscussionControllerProvider((
-        rootPostId: rootPostId,
-        focusedReplyId: widget.focusedReplyId,
+        pageInstanceToken: _pageInstanceToken,
+        target: (rootPostId: rootPostId, focusedReplyId: widget.focusedReplyId),
       ));
   void _onLocated() {
     if (mounted) {
@@ -119,14 +118,25 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
     _selection.addListener(() => _prefetch.resume());
   }
 
-  void _openNumber() => unawaited(
-    showDiscussionNavigation(
-      context: context,
-      navigation: _navigation,
-      replies: true,
-      maxNumber: ref.read(_provider).maxNumber,
-    ),
-  );
+  void _resumeReading() {
+    if (_navigation.cancelPending()) {
+      ref.read(_provider.notifier).cancelLocate();
+    }
+  }
+
+  void _openNumber() {
+    _resumeReading();
+    unawaited(
+      showDiscussionNavigation(
+        context: context,
+        navigation: _navigation,
+        replies: true,
+        onCancelPending: _resumeReading,
+        maxNumber: ref.read(_provider).maxNumber,
+      ),
+    );
+  }
+
   final _authorFilterRestore =
       DiscussionAuthorFilterRestoreCoordinator<PostDiscussionAuthor>(
         authorIdOf: (author) => author.userId,
@@ -134,19 +144,15 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
 
   String get threadId => widget.threadId;
   String get rootPostId => widget.rootPostId;
-  String? get focusedReplyId => _navigation.targetId ?? widget.focusedReplyId;
+  String? get focusedReplyId =>
+      _targetCancelled ? null : _navigation.targetId ?? widget.focusedReplyId;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_didInvalidateFocusedEntry || widget.focusedReplyId == null) return;
-    _didInvalidateFocusedEntry = true;
-    ref.invalidate(
-      postDiscussionControllerProvider((
-        rootPostId: rootPostId,
-        focusedReplyId: widget.focusedReplyId,
-      )),
-    );
+    final current = ModalRoute.isCurrentOf(context) != false;
+    if (_wasCurrent && !current) _resumeReading();
+    _wasCurrent = current;
   }
 
   @override
@@ -159,14 +165,6 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
       _targetAttempt += 1;
       _targetRevealed = false;
       _targetCancelled = false;
-      if (focusedReplyId != null) {
-        ref.invalidate(
-          postDiscussionControllerProvider((
-            rootPostId: rootPostId,
-            focusedReplyId: widget.focusedReplyId,
-          )),
-        );
-      }
     }
   }
 
@@ -185,30 +183,50 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
     final provider = _provider;
     final actionsProvider = postActionControllerProvider(threadId);
     final authorsProvider = postReplyDiscussionAuthorsProvider(rootPostId);
-    ref.listen(sessionScopeProvider, (previous, next) {
+    final viewerScope = ref.watch(viewerScopeProvider);
+    ref.listen(postDiscussionChangeProvider(rootPostId), (_, change) {
+      if (change == null || identical(change.source, _pageInstanceToken)) {
+        return;
+      }
+      final controller = ref.read(provider.notifier);
+      final deleted = change.deletedReplyId;
+      final state = ref.read(provider);
+      if (state.phase == PostDiscussionPhase.restricted) return;
+      ref.invalidate(authorsProvider);
+      if (deleted == null) ref.invalidate(postThreadContextProvider(threadId));
+      if (deleted != null && deleted == focusedReplyId) {
+        _navigation.cancelTarget();
+        setState(() => _targetCancelled = true);
+      }
+      if (state.phase != PostDiscussionPhase.ready) {
+        unawaited(controller.load(locateEntry: !_targetCancelled));
+      } else if (deleted != null &&
+          state.replies.any((reply) => reply.id == deleted)) {
+        _quickScroll.preserveVisiblePosition();
+        unawaited(controller.removeDeletedReply(deleted));
+      } else {
+        unawaited(controller.refresh(afterMutation: true));
+      }
+    });
+    ref.listen(viewerScopeProvider, (previous, next) {
       if (previous == null || previous == next) return;
       _navigation.clear();
       _targetAttempt += 1;
       _targetRevealed = false;
       _targetCancelled = false;
-      ref
-        ..invalidate(provider)
-        ..invalidate(actionsProvider)
-        ..invalidate(authorsProvider);
+      if (previous.session != next.session) {
+        ref
+          ..invalidate(actionsProvider)
+          ..invalidate(authorsProvider);
+      }
     });
     final state = ref.watch(provider);
-    final isTargetEntry = focusedReplyId != null && !_targetCancelled;
+    final isTargetEntry = focusedReplyId != null;
     _quickScroll.synchronize(
       hasBefore: state.hasBefore,
       hasAfter: state.hasMore,
       contentRevision: (state.root, state.replies),
-      scope: (
-        threadId,
-        rootPostId,
-        state.order,
-        state.authorId,
-        ref.watch(sessionScopeProvider),
-      ),
+      scope: (threadId, rootPostId, state.order, state.authorId, viewerScope),
       enabled:
           (!isTargetEntry || _targetRevealed) &&
           state.phase == PostDiscussionPhase.ready &&
@@ -221,6 +239,7 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
     _prefetch.update(
       beforeCursor: state.window?.beforeCursor,
       afterCursor: state.window?.afterCursor,
+      paginationRevision: controller.paginationRevision,
       ids: state.replies.map((item) => item.id).toList(),
       ready:
           (!isTargetEntry || _targetRevealed) &&
@@ -233,20 +252,22 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
       load: (before) => controller.loadAdjacent(before: before),
     );
     final actions = ref.watch(actionsProvider);
-    final discussionAuthors = ref.watch(authorsProvider);
+    // 账号或可见范围变更时，不能让新页面沿用上一次的目录和权限。
+    final discussionAuthors = ref.watch(authorsProvider).unwrapPrevious();
     _authorFilterRestore.scheduleIfMissing(
       scopeId: rootPostId,
       selectedAuthorId: state.authorId,
       authors: discussionAuthors,
       readCurrent: () => (
         selectedAuthorId: ref.read(provider).authorId,
-        authors: ref.read(authorsProvider),
+        authors: ref.read(authorsProvider).unwrapPrevious(),
       ),
       clearAuthor: () => ref.read(provider.notifier).setAuthor(null),
       isMounted: () => mounted,
     );
     final threadContext = ref
         .watch(postThreadContextProvider(threadId))
+        .unwrapPrevious()
         .valueOrNull;
     final session = ref.watch(sessionControllerProvider);
     final viewerId = ref.read(sessionControllerProvider.notifier).currentUserId;
@@ -356,7 +377,7 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
               threadId,
               rootPostId,
               focusedReplyId,
-              ref.watch(sessionScopeProvider),
+              viewerScope,
               _targetAttempt,
             ),
             targetId: focusedReplyId!,
@@ -373,7 +394,6 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
             targetOffset: _navigation.targetOffset,
             targetOffsetResolver: () =>
                 _quickScroll.offsetForBookmark(_navigation.targetBookmark),
-            navigationRevision: _navigationRevision,
             onLoadMore: () => unawaited(
               ref.read(provider.notifier).locateReply(focusedReplyId!),
             ),
@@ -421,6 +441,7 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
         ),
         body: ReadingProgressViewport(
           controller: _quickScroll,
+          onUserDrag: _resumeReading,
           hasMore: (!isTargetEntry || _targetRevealed) && state.hasMore,
           loading:
               (!isTargetEntry || _targetRevealed) && state.isPrefetchingReplies,
@@ -483,11 +504,24 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
   }
 
   Future<void> _refreshDiscussion(
-    PostDiscussionControllerProvider provider,
-  ) async {
+    PostDiscussionControllerProvider provider, {
+    bool afterMutation = false,
+  }) async {
     ref.invalidate(postReplyDiscussionAuthorsProvider(rootPostId));
     ref.invalidate(postThreadContextProvider(threadId));
-    await ref.read(provider.notifier).refresh();
+    await ref.read(provider.notifier).refresh(afterMutation: afterMutation);
+  }
+
+  // 写入可能晚于页面退出。只向操作开始时同一父楼、同一访问范围的页面发送确认。
+  VoidCallback _captureChange({String? deletedReplyId}) {
+    final changes = ref.read(postDiscussionChangeProvider(rootPostId).notifier);
+    final change = PostDiscussionChange(
+      source: _pageInstanceToken,
+      deletedReplyId: deletedReplyId,
+    );
+    return () {
+      if (changes.mounted) changes.state = change;
+    };
   }
 
   void _cancelTargetForUserFilter() {
@@ -530,24 +564,24 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
     if (_openingComposer) return;
     _openingComposer = true;
     final openedSessionScope = ref.read(sessionScopeProvider);
+    final notifyReaders = _captureChange();
     try {
       final result = await showPostComposerSheet(
         supportsRpIdentity:
             ref
                 .read(postThreadContextProvider(target.threadId))
+                .unwrapPrevious()
                 .valueOrNull
                 ?.supportsRpIdentity ??
             false,
         context: context,
         target: target,
       );
+      if (result != null) notifyReaders();
       if (!mounted) return;
       if (ref.read(sessionScopeProvider) != openedSessionScope) return;
       if (result != null) {
-        if (target.kind == PostComposerKind.createReply) {
-          ref.invalidate(postReplyDiscussionAuthorsProvider(rootPostId));
-        }
-        await _refreshDiscussion(provider);
+        await _refreshDiscussion(provider, afterMutation: true);
       }
     } finally {
       _openingComposer = false;
@@ -574,8 +608,11 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
       tone: WenyouConfirmationTone.destructive,
     );
     if (confirmed != true || !context.mounted) return;
+    final notifyReaders = _captureChange(deletedReplyId: root ? null : post.id);
     final removed = await ref.read(actionsProvider.notifier).remove(post);
-    if (!removed || !context.mounted) return;
+    if (!removed) return;
+    notifyReaders();
+    if (!context.mounted) return;
     if (root) {
       context.go(AppRouteLocations.thread(threadId));
     } else {
@@ -597,7 +634,9 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
   ) async {
     final actionsProvider = postActionControllerProvider(threadId);
     final actions = ref.read(actionsProvider.notifier);
+    final notifyReaders = _captureChange();
     final updated = await actions.setPinned(post, pinned: !post.isPinned);
+    if (updated) notifyReaders();
     if (!context.mounted) return;
     if (updated) {
       showWenyouSnackBar(
@@ -605,7 +644,7 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
         post.isPinned ? '已取消楼层置顶。' : '楼层已置顶。',
         tone: WenyouSnackBarTone.success,
       );
-      await _refreshDiscussion(provider);
+      await _refreshDiscussion(provider, afterMutation: true);
     } else if (ref.read(actionsProvider).failure?.httpStatus == 403) {
       ref.invalidate(postThreadContextProvider(threadId));
       await _refreshDiscussion(provider);
