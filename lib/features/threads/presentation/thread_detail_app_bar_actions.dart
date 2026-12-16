@@ -17,7 +17,8 @@ List<Widget> buildThreadDetailAppBarActions({
   required String threadId,
   required ThreadDetailState state,
   required VoidCallback onSearch,
-  required ValueChanged<ThreadLatestPostModel> onLatestTarget,
+  required ThreadLatestPostRequest latestRequest,
+  required Future<void> Function(ThreadLatestPostModel) onLatestTarget,
   required ValueChanged<ThreadDetailAppBarAction> onSelected,
 }) {
   final detail = state.detail;
@@ -29,6 +30,7 @@ List<Widget> buildThreadDetailAppBarActions({
       icon: const WenyouIcon(WenyouIconIds.actionSearch),
     ),
     ThreadLatestPostAction(
+      request: latestRequest,
       threadId: threadId,
       detail: detail,
       available: (detail?.postCount ?? 0) > 0 || state.floors.isNotEmpty,
@@ -94,8 +96,41 @@ List<Widget> buildThreadDetailAppBarActions({
   ];
 }
 
-class ThreadLatestPostAction extends ConsumerStatefulWidget {
+/// 查找最新发言和读取其所在窗口共用一次忙碌状态。用户继续阅读可立即重试。
+class ThreadLatestPostRequest extends ValueNotifier<bool> {
+  ThreadLatestPostRequest({this.onStart}) : super(false);
+
+  final VoidCallback? onStart;
+  int _epoch = 0;
+
+  Future<void> run(Future<void> Function(bool Function() active) lookup) async {
+    if (value) return;
+    onStart?.call();
+    final epoch = ++_epoch;
+    value = true;
+    try {
+      await lookup(() => epoch == _epoch);
+    } finally {
+      if (epoch == _epoch) value = false;
+    }
+  }
+
+  void cancel() {
+    if (!value) return;
+    _epoch++;
+    value = false;
+  }
+
+  @override
+  void dispose() {
+    _epoch++;
+    super.dispose();
+  }
+}
+
+class ThreadLatestPostAction extends ConsumerWidget {
   const ThreadLatestPostAction({
+    required this.request,
     required this.threadId,
     required this.detail,
     required this.available,
@@ -106,45 +141,47 @@ class ThreadLatestPostAction extends ConsumerStatefulWidget {
   final String threadId;
   final ThreadDetailModel? detail;
   final bool available;
-  final ValueChanged<ThreadLatestPostModel> onTarget;
+  final ThreadLatestPostRequest request;
+  final Future<void> Function(ThreadLatestPostModel) onTarget;
 
   @override
-  ConsumerState<ThreadLatestPostAction> createState() =>
-      _ThreadLatestPostActionState();
-}
-
-class _ThreadLatestPostActionState
-    extends ConsumerState<ThreadLatestPostAction> {
-  bool _isLoading = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return WenyouAsyncIconButton(
-      key: const Key('thread-detail-latest'),
-      icon: WenyouIconIds.navigationExplore,
-      label: '跳到最新发言',
-      isLoading: _isLoading,
-      onPressed: widget.available ? _locate : null,
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ValueListenableBuilder(
+      valueListenable: request,
+      builder: (context, loading, _) => WenyouAsyncIconButton(
+        key: const Key('thread-detail-latest'),
+        icon: WenyouIconIds.navigationExplore,
+        label: '跳到最新发言',
+        isLoading: loading,
+        onPressed: available
+            ? () => request.run((active) => _locate(context, ref, active))
+            : null,
+      ),
     );
   }
 
-  Future<void> _locate() async {
-    if (_isLoading) return;
-    setState(() => _isLoading = true);
+  Future<void> _locate(
+    BuildContext context,
+    WidgetRef ref,
+    bool Function() active,
+  ) async {
+    final route = ModalRoute.of(context);
+    bool current() => context.mounted && active() && route?.isCurrent != false;
     try {
       final target = await ref
           .read(threadDetailRepositoryProvider)
-          .fetchLatestPost(widget.threadId);
-      if (!mounted) return;
-      if (widget.detail?.subthreadById(target.subthreadId) == null) {
+          .fetchLatestPost(threadId);
+      if (!current()) return;
+      if (target.threadId != threadId ||
+          detail?.subthreadById(target.subthreadId) == null) {
         throw ApiFailure.contractViolation(
           userMessage: '最新发言已经发生变化，请刷新主题后重试。',
           diagnosticCode: 'THREAD_LATEST_SUBTHREAD_MISSING',
         );
       }
-      widget.onTarget(target);
+      await onTarget(target);
     } catch (error) {
-      if (!mounted) return;
+      if (!current() || !context.mounted) return;
       final failure = mapApplicationFailure(error, '最新发言加载失败，请稍后重试。');
       final presentation = UserFacingFailure.fromApi(
         failure,
@@ -161,8 +198,6 @@ class _ThreadLatestPostActionState
         pacing: WenyouSnackBarPacing.extended,
         tone: WenyouSnackBarTone.error,
       );
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
     }
   }
 }

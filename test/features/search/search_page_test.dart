@@ -275,8 +275,8 @@ void main() {
     expect(find.textContaining('DEDUCTION'), findsNothing);
   });
 
-  testWidgets('三类结果分别进入稳定主题、用户和帖子目标路径', (tester) async {
-    final repository = _FakeSearchRepository();
+  testWidgets('搜索进入主题、动态、用户、楼层和楼中楼，返回保留原位置', (tester) async {
+    final repository = _FakeSearchRepository(paginated: true);
     final router = GoRouter(
       initialLocation: '/search',
       routes: [
@@ -293,6 +293,10 @@ void main() {
             '主题=${state.pathParameters['threadId']};'
             '帖子=${state.uri.queryParameters['post']}',
           ),
+        ),
+        GoRoute(
+          path: '/threads/:threadId/posts/:parentId/replies',
+          builder: (_, state) => Text(state.uri.toString()),
         ),
         GoRoute(
           path: '/users/:userId',
@@ -343,9 +347,31 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('search-tab-posts')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('这是一段星海正文'));
+    await tester.tap(find.byKey(const Key('search-post-post-1')));
     await tester.pumpAndSettle();
     expect(find.text('主题=thread-1;帖子=post-1'), findsOneWidget);
+
+    router.pop();
+    await tester.pumpAndSettle();
+    final reply = find.byKey(const Key('search-post-post-10'));
+    await tester.dragUntilVisible(
+      reply,
+      find.byType(ListView),
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    final y = tester.getTopLeft(reply).dy;
+    await tester.tap(reply);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('/threads/thread-1/posts/floor-1/replies?post=post-10'),
+      findsOneWidget,
+    );
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('星海'), findsOneWidget);
+    expect(tester.getTopLeft(reply).dy, closeTo(y, 1));
+    expect(repository.postCalls, 1);
   });
 
   for (final width in [360.0, 400.0, 600.0]) {
@@ -530,7 +556,8 @@ SearchThreadResult _threadResult({int id = 1}) {
 SearchPostResult _postResult([int id = 1]) {
   return SearchPostResult(
     id: 'post-$id',
-    floorNumber: 7,
+    floorNumber: id == 10 ? null : 7,
+    parentPostId: id == 10 ? 'floor-1' : null,
     content: '这是一段星海正文',
     preview: '这是一段星海正文',
     authorId: 'user-1',

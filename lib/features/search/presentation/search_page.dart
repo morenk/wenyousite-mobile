@@ -490,7 +490,11 @@ class _PostResultCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
-    final location = AppRouteLocations.thread(item.threadId, postId: item.id);
+    final location = AppRouteLocations.postTarget(
+      item.threadId,
+      item.id,
+      parentPostId: item.parentPostId,
+    );
     return Semantics(
       button: true,
       label: '打开 ${item.threadTitle} 中的匹配正文',

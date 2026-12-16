@@ -11,6 +11,74 @@ import 'package:wenyousite_mobile/features/threads/domain/thread_detail_models.d
 import '../threads/thread_detail_page_collaboration_repositories.dart';
 
 void main() {
+  for (final result in ['取消', '失败', '成功']) {
+    test('首屏未就绪就跳最新，$result后应有可读窗口，旧首屏不能覆盖', () async {
+      final repo = _Repository(1000);
+      final floors = ThreadDetailController(repo, 'thread', autoStart: false);
+      addTearDown(floors.dispose);
+      final first = repo.pending = Completer<void>();
+      final initial = floors.loadInitial();
+      await Future<void>.delayed(Duration.zero);
+      expect(floors.state.isLoadingFloors, isTrue);
+      final target = repo.pending = Completer<void>();
+      final jump = floors.locate(
+        postId: '850',
+        subthreadId: floors.state.selectedSubthreadId!,
+        order: ThreadFloorOrder.oldest,
+        authorId: null,
+        active: () => true,
+      );
+      repo.pending = null;
+      if (result == '取消') floors.cancelLocate();
+      if (result == '失败') repo.deleted.add(850);
+      target.complete();
+      if (result == '失败') {
+        await expectLater(jump, throwsA(isA<ApiFailure>()));
+      } else {
+        await jump;
+      }
+      first.complete();
+      await initial;
+      await Future<void>.delayed(Duration.zero);
+      expect(floors.state.isLoadingFloors, isFalse);
+      expect(floors.state.isPrefetchingFloors, isFalse);
+      expect(floors.state.window, isNotNull);
+      expect(
+        floors.state.floors.map((item) => item.id),
+        contains(result == '成功' ? '850' : '1'),
+      );
+      expect(repo.requests.length, lessThanOrEqualTo(result == '成功' ? 2 : 3));
+    });
+  }
+
+  test('同父楼编辑后的刷新遇到第二次删除，保留其他编辑及可见楼层', () async {
+    final repo = _Repository(1000);
+    final replies = PostDiscussionController(repo, (
+      rootPostId: 'root',
+      focusedReplyId: null,
+    ), autoStart: false);
+    addTearDown(replies.dispose);
+    await replies.load();
+    replies.visibleReplyId = '14';
+    final held = repo.pending = Completer<void>();
+    repo.version = 2;
+    final edit = replies.refresh(afterMutation: true);
+    await Future<void>.delayed(Duration.zero);
+    expect(replies.state.isRefreshing, isTrue);
+    repo.pending = null;
+    repo.deleted.add(13);
+    await replies.removeDeletedReply('13');
+    held.complete();
+    await edit;
+    expect(replies.state.replies.any((item) => item.id == '13'), isFalse);
+    expect(
+      replies.state.replies.singleWhere((item) => item.id == '14').version,
+      2,
+    );
+    expect(replies.visibleReplyId, '14');
+    expect(replies.state.isRefreshing, isFalse);
+  });
+
   test('回复自动定位跨重建只读一次目标窗口，失败停止并允许显式重试', () async {
     final repo = _Repository(1000);
     final controller = PostDiscussionController(repo, (
@@ -143,6 +211,64 @@ void main() {
     expect(controller.state.replies, same(old));
     expect(repo.requests.length, count + 3);
   });
+
+  for (final result in ['成功', '取消', '失败']) {
+    test('定位接管刷新后$result，两种讨论均释放刷新和定位状态并忽略旧结果', () async {
+      final repo = _Repository(1000);
+      final replies = PostDiscussionController(repo, (
+        rootPostId: 'root',
+        focusedReplyId: null,
+      ), autoStart: false);
+      final floors = ThreadDetailController(repo, 'thread', autoStart: false);
+      addTearDown(replies.dispose);
+      addTearDown(floors.dispose);
+      await replies.load();
+      await floors.loadInitial();
+      final held = Completer<void>();
+      repo.pending = held;
+      final refreshes = Future.wait([replies.refresh(), floors.refresh()]);
+      await Future<void>.delayed(Duration.zero);
+      expect(replies.state.isRefreshing, isTrue);
+      expect(floors.state.isRefreshing, isTrue);
+      repo.pending = null;
+      if (result == '失败') repo.deleted.add(850);
+      var active = true;
+      final locating = Future.wait([
+        replies.locate(
+          number: 850,
+          order: PostReplyOrder.oldest,
+          authorId: null,
+          active: () => active,
+        ),
+        floors.locate(
+          number: 850,
+          subthreadId: floors.state.selectedSubthreadId!,
+          order: ThreadFloorOrder.oldest,
+          authorId: null,
+          active: () => active,
+        ),
+      ]);
+      if (result == '取消') active = false;
+      if (result == '失败') {
+        await expectLater(locating, throwsA(isA<ApiFailure>()));
+      } else {
+        await locating;
+      }
+      held.complete();
+      await refreshes;
+      expect(replies.state.isRefreshing, isFalse);
+      expect(floors.state.isRefreshing, isFalse);
+      expect(replies.state.isPrefetchingReplies, isFalse);
+      expect(floors.state.isPrefetchingFloors, isFalse);
+      final visible = result == '成功' ? '850' : '1';
+      expect(replies.state.replies.map((post) => post.id), contains(visible));
+      expect(floors.state.floors.map((post) => post.id), contains(visible));
+      await replies.refresh();
+      await floors.refresh();
+      expect(replies.state.isRefreshing, isFalse);
+      expect(floors.state.isRefreshing, isFalse);
+    });
+  }
 
   test('关闭与切换筛选后迟到定位不覆盖内容，按住滑块时迟到分页不应用', () async {
     final repo = _Repository(1000);

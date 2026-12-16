@@ -2,6 +2,8 @@
 
 2026-12-17 · 移动端候选，待负责人真机验收
 
+> 负责人选择只同步任务分支，手机保持首页版。以下安装与验证记录对应提交 [56c57b8f](https://github.com/morenk/wenyousite-mobile/commit/56c57b8fc18b29b2535976803f2187a0149de6a4)。任务分支随后同步了 `dev` 的 `eda53955`，包含已验收的长帖阅读与跳转优化。手机未覆盖为同步版本。
+
 本轮延续 [移动端 PR #153](https://github.com/morenk/wenyousite-mobile/pull/153)，基于 `b5810663`。负责人此前确认了旧安装包问题和当时的同排布局，随后要求加宽搜索框，把推荐排序和状态移到分类下方。原验收记录保留在[主栏与功能页布局候选](mobile-ui-space-candidate.md)。本版同时包含[工具箱下线与个人设置入口调整](remove-toolbox-candidate.md)。
 
 ## 布局与操作
@@ -42,6 +44,16 @@ npm run candidate:apk -- test/features/home test/app_shell_test.dart test/featur
 - 通过 `npm run dev` 配合 `--no-hot --no-resident --no-pub --use-application-binary` 安装已核对的 APK。安装前确认 2509FPN0BC 为 ARM64，当前用户原包哈希符合预期，没有其他 Flutter 调试会话占用。安装保护禁止卸载和清空应用数据。
 - 北京时间 2026-12-17 05:32:55 已覆盖更新 Debug 包。首次安装时间仍为 2026-12-16 13:22:43。手机内 `base.apk` 大小和 SHA-256 与本地候选完全一致，启动后进程存在。未操作 Profile 或正式包。安装后只读核对了首页无障碍节点，未检查个人登录内容和本地草稿。
 - 设备宽 1200px、密度 480dpi、默认字号，即 400dp。以安全区下缘为起点，品牌和搜索框位于前 48dp，搜索点击区为 282 × 48dp。四个分类位于 48 至 96dp，排序和状态位于 96 至 144dp。实测“最新发布”处于选中状态，三个排序和“全部状态”均可点按。该记录仅证明布局和读屏选中标识，尚待负责人确认手感。
+
+## 任务分支同步
+
+负责人授权将 `origin/dev` 的 `eda53955` 同步到首页任务分支。已保留新版分类下方排序、搜索聚焦、已知父楼的回复直达和原路返回。合并两侧验收记录时保留工具箱下线结果。同步后未构建替换包、未覆盖手机、未合入 `dev`。
+
+受影响的 17 个 Dart 文件格式无变化，应用全量静态分析、架构检查和 22 个模块的文档检查通过。以下 12 条测试路径共 329 项通过。
+
+```powershell
+flutter test --no-pub --concurrency=2 --reporter expanded test/features/home test/app_shell_test.dart test/features/app_shell/main_tabs_layout_test.dart test/features/app_shell/maintenance_notice_test.dart test/features/search test/core/widgets/wenyou_selection_surfaces_test.dart test/features/threads/thread_detail_page_test.dart test/features/threads/thread_legacy_reply_navigation_test.dart test/features/users/public_user_page_test.dart test/features/users/me_page_test.dart test/features/posts/post_replies_resume_test.dart test/core/navigation/wenyou_page_transitions_test.dart
+```
 
 ## 负责人真机复验
 

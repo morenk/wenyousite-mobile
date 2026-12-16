@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wenyousite_mobile/core/widgets/reading_quick_scroll.dart';
+import 'package:wenyousite_mobile/features/posts/presentation/post_replies_content.dart';
 
 import '../../support/deterministic_test_fonts.dart';
 import 'post_replies_page_test_support.dart';
@@ -66,8 +67,31 @@ void main() {
     final quick = tester
         .widget<ReadingProgressViewport>(find.byType(ReadingProgressViewport))
         .controller;
-    await tester.tap(find.byKey(const Key('reading-quick-scroll-slider')));
+    final list = find.byType(PostDiscussionList);
+    final reading = tester.widget<PostDiscussionList>(list);
+    final slider = find.byKey(const Key('reading-quick-scroll-slider'));
+    final gesture = await tester.startGesture(tester.getCenter(slider));
+    await tester.pump();
+    expect(quick.isDragging, isTrue);
+    await gesture.moveBy(const Offset(0, 12));
+    await tester.pump();
+    await gesture.up();
     await tester.pumpAndSettle();
+    final grabbedOffset = quick.scrollController.offset;
+    expect(grabbedOffset, greaterThan(0));
+    expect(
+      tester.widget<PostDiscussionList>(list),
+      same(reading),
+      reason: '抓住滑块时不重建整页回复',
+    );
+    quick.stepByViewport(1);
+    await tester.pumpAndSettle();
+    expect(quick.scrollController.offset, greaterThan(grabbedOffset));
+    expect(
+      tester.widget<PostDiscussionList>(list),
+      same(reading),
+      reason: '逐屏翻阅沿用讨论列表',
+    );
     quick.seekEdge(true);
     await tester.pumpAndSettle();
     expect(quick.scrollController.position.extentAfter, lessThanOrEqualTo(1));

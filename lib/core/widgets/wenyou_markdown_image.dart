@@ -7,6 +7,7 @@ import 'package:wenyousite_mobile/core/markdown/markdown_content.dart';
 import 'package:wenyousite_mobile/core/media/media_display.dart';
 import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/widgets/content_image_viewer_page.dart';
+import 'package:wenyousite_mobile/core/widgets/discussion_sliver_list.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_cached_image.dart';
 
 class WenyouMarkdownImage extends StatelessWidget {
@@ -112,14 +113,16 @@ class WenyouMarkdownImage extends StatelessWidget {
                 );
               },
             )
-          : LayoutBuilder(
-              builder: (context, constraints) => ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 420),
-                // 旧内容缺少比例时只约束宽度，保留原图比例。
-                child: image(
-                  cacheWidth: constraints.maxWidth.isFinite
-                      ? constraints.maxWidth.ceil()
-                      : null,
+          : DiscussionImageExtent(
+              child: LayoutBuilder(
+                builder: (context, constraints) => ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 420),
+                  // 旧内容缺少比例时只约束宽度，保留原图比例。
+                  child: image(
+                    cacheWidth: constraints.maxWidth.isFinite
+                        ? constraints.maxWidth.ceil()
+                        : null,
+                  ),
                 ),
               ),
             ),

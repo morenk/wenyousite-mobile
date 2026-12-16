@@ -16,11 +16,13 @@ class DiscussionNavigation<S> extends ChangeNotifier {
     required this.reading,
     required this.currentScope,
     required this.locate,
+    this.onReturnStarted,
   });
 
   final ReadingQuickScrollController reading;
   final S Function() currentScope;
   final DiscussionLocator<S> locate;
+  final VoidCallback? onReturnStarted;
   ({ReadingBookmark bookmark, S scope})? _previous;
   var _epoch = 0;
   var _disposed = false;
@@ -57,13 +59,14 @@ class DiscussionNavigation<S> extends ChangeNotifier {
     rememberPrevious: rememberPrevious,
   );
 
-  Future<void> returnToPrevious() async {
+  Future<void> returnToPrevious({bool Function()? active}) async {
     final previous = _previous;
     if (previous == null) return;
     await _navigate(
       postId: previous.bookmark.id,
       scope: previous.scope,
-      active: () => !_disposed,
+      active: active ?? () => true,
+      rememberPrevious: false,
       restore: previous.bookmark,
     );
   }
@@ -88,6 +91,7 @@ class DiscussionNavigation<S> extends ChangeNotifier {
         _pendingActive?.call() == true) {
       return _pending!;
     }
+    if (restore != null) onReturnStarted?.call();
     final epoch = ++_epoch;
     final bookmark = rememberPrevious ? reading.captureBookmark() : null;
     final previousScope = currentScope();
@@ -129,11 +133,18 @@ class DiscussionNavigation<S> extends ChangeNotifier {
     }();
   }
 
-  void cancelTarget() {
+  /// 用户继续阅读或启动其他操作时，只撤销尚未提交的跳转，保留当前坐标和书签。
+  bool cancelPending() {
+    final pending = _pending != null;
     _epoch++;
     _pending = null;
     _pendingTarget = null;
     _pendingActive = null;
+    return pending;
+  }
+
+  void cancelTarget() {
+    cancelPending();
     targetId = null;
     targetOffset = null;
     targetBookmark = null;

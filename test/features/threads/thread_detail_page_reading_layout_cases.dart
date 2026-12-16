@@ -10,7 +10,7 @@ import 'thread_detail_page_test_support.dart';
 
 void registerThreadDetailPageReadingLayoutCases() {
   setUpAll(loadDeterministicTestFonts);
-  testWidgets('楼中楼回复深链直接定位独立讨论，返回后不重复打开', (tester) async {
+  testWidgets('旧版回复深链进入独立讨论，返回原入口且不残留空主题页', (tester) async {
     final repository = ThreadDetailPageTestFakeThreadDetailRepository(
       postTarget: ThreadPostTargetModel(
         requestedPostId: 'reply-1',
@@ -23,9 +23,11 @@ void registerThreadDetailPageReadingLayoutCases() {
     await tester.pumpWidget(
       threadDetailPageTestDetailRouterApp(
         repository,
-        initialLocation: '/threads/thread-1?post=reply-1',
+        initialLocation: '/legacy-link',
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('打开旧版回复链接'));
     await tester.pumpAndSettle();
 
     expect(
@@ -41,6 +43,8 @@ void registerThreadDetailPageReadingLayoutCases() {
       findsNothing,
     );
     expect(find.text('主题详情'), findsNothing);
+    expect(find.text('打开旧版回复链接'), findsOneWidget);
+    expect(repository.requestedSubthreads, isEmpty);
   });
 
   testWidgets('楼中楼最多预览前三条并提供独立讨论入口', (tester) async {

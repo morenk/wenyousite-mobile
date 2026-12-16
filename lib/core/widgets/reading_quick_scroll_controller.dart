@@ -1,29 +1,15 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+import 'package:wenyousite_mobile/core/widgets/reading_bookmarks.dart';
+import 'package:wenyousite_mobile/core/widgets/reading_markdown_cache.dart';
+import 'package:wenyousite_mobile/core/widgets/reading_progress_mapping.dart';
 import 'package:wenyousite_mobile/core/widgets/reading_scroll_spec.dart';
 import 'package:wenyousite_mobile/core/widgets/reading_scroll_velocity_tracker.dart';
 import 'package:wenyousite_mobile/core/widgets/reading_scroll_visibility.dart';
-import 'package:wenyousite_mobile/core/widgets/reading_text_anchor.dart';
 
-/// 只属于当前页面的阅读锚点；编号用于显示，ID 和条目内偏移用于恢复。
-class ReadingBookmark {
-  const ReadingBookmark({
-    required this.id,
-    required this.number,
-    required this.offset,
-    required this.scope,
-    this.textAnchor,
-  });
-
-  final String id;
-  final int? number;
-  final double offset;
-  final Object? scope;
-  final ReadingTextAnchor? textAnchor;
-}
-
-typedef _AnchorInfo = ({String label, String? id, int? number});
+export 'package:wenyousite_mobile/core/widgets/reading_bookmarks.dart'
+    show ReadingBookmark;
 
 /// 页面持有，滚动控制器的生命周期仍归页面；不保存跨页面阅读进度。
 class ReadingQuickScrollController extends ChangeNotifier {
@@ -39,11 +25,10 @@ class ReadingQuickScrollController extends ChangeNotifier {
   final ScrollController scrollController;
   final VoidCallback onUserNavigation;
   final GlobalKey? pinnedHeaderKey;
-  final _anchors = <RenderBox, _AnchorInfo>{};
-  final _textAnchors = ReadingTextAnchors();
+  final markdownCache = ReadingMarkdownCache();
+  late final _bookmarks = ReadingBookmarks(scrollController, pinnedHeaderKey);
   double? _snapshotPixels;
   ReadingBookmark? _pendingBookmark;
-  ReadingBookmark? _visibleBookmark;
   Object? _scope;
   Object? _contentRevision;
   double? _measuredMax;
@@ -54,6 +39,7 @@ class ReadingQuickScrollController extends ChangeNotifier {
   bool _presentationActive = true;
   bool _accessible = false;
   bool _fingerScrolling = false;
+  double? _travel;
   double _samplePosition = 0;
   final _velocity = ReadingScrollVelocityTracker(
     window: const Duration(milliseconds: ReadingScrollSpec.sampleWindowMs),
@@ -81,7 +67,10 @@ class ReadingQuickScrollController extends ChangeNotifier {
   bool _dragging = false;
   bool _dragHasInput = false;
   bool _followingEnd = false;
-  double _fraction = 0;
+  final _progress = ReadingProgressMapping();
+  bool _applyingMove = false;
+  bool _restoring = false;
+  bool _relativeMove = false;
   double _dragMin = 0;
   double _dragMax = 0;
   double? _pendingOffset;
@@ -95,9 +84,13 @@ class ReadingQuickScrollController extends ChangeNotifier {
   bool get enabled => _enabled && _presentationActive;
   bool get isDragging => _dragging;
   bool get isFollowingEnd => _dragging && _followingEnd;
-  double get fraction => _fraction;
+  double get fraction => _progress.fraction;
   String get location => _location;
-  ReadingBookmark? get visibleBookmark => _visibleBookmark;
+  ReadingBookmark? get visibleBookmark => _bookmarks.visible;
+  Object? get scope => _scope;
+
+  /// 列表校正像素坐标时不发 ScrollUpdate；预取只跟随真实阅读位移。
+  double get scrollTravel => _travel ?? scrollController.position.pixels;
   bool get edgeFailed => _failedEdge != null;
   bool get canScroll =>
       !_disposed &&
@@ -111,20 +104,28 @@ class ReadingQuickScrollController extends ChangeNotifier {
     required Object scope,
     required bool enabled,
     Object? contentRevision,
+    bool hasBefore = false,
+    bool hasAfter = false,
   }) {
+    if (_scope != scope || _contentRevision != contentRevision) {
+      markdownCache.clear();
+    }
     if (_scope != scope || !enabled) {
       _cancelMovement();
       _velocity.reset();
       _fingerScrolling = false;
       _visibility.reset();
       _location = '阅读位置';
-      _fraction = 0;
+      _progress.fraction = 0;
       _measuredMax = null;
       _pendingBookmark = null;
-      _visibleBookmark = null;
+      _bookmarks.visible = null;
+      _travel = null;
     }
     if (_contentRevision != contentRevision) _measuredMax = null;
     _contentRevision = contentRevision;
+    _progress.hasBefore = hasBefore;
+    _progress.hasAfter = hasAfter;
     _scope = scope;
     _enabled = enabled;
     // 热重载后同步已有采样器，避免当前页面继续沿用旧门槛。
@@ -171,8 +172,9 @@ class ReadingQuickScrollController extends ChangeNotifier {
     scheduleSnapshot();
   }
 
-  void _cancelMovement() {
+  void _cancelMovement({bool keepProgress = false}) {
     _epoch++;
+    if (!keepProgress) _progress.reset();
     _pendingOffset = null;
     _dragging = false;
     _dragHasInput = false;
@@ -183,19 +185,16 @@ class ReadingQuickScrollController extends ChangeNotifier {
 
   /// 在按下这一刻读取真实位置；不沿用上一帧仍在惯性移动的快照。
   double grab() {
-    if (!enabled || !isOpen || !canScroll) return _fraction;
+    if (!enabled || !isOpen || !canScroll) return fraction;
     final p = scrollController.position;
-    final range = _readingMax(p) - p.minScrollExtent;
-    final value = range <= 0
-        ? 0.0
-        : ((p.pixels - p.minScrollExtent) / range).clamp(0.0, 1.0);
-    beginDrag(value, applyInput: false);
-    return value;
+    _progress.synchronize(p, _readingMax(p));
+    beginDrag(fraction, applyInput: false);
+    return fraction;
   }
 
   void beginDrag(double value, {bool applyInput = true}) {
     if (!enabled || !isOpen || !canScroll) return;
-    _cancelMovement();
+    _cancelMovement(keepProgress: !applyInput);
     onUserNavigation();
     final p = scrollController.position;
     scrollController.jumpTo(p.pixels);
@@ -205,8 +204,9 @@ class ReadingQuickScrollController extends ChangeNotifier {
     _visibility.setPressed(true);
     _dragMin = p.minScrollExtent;
     _dragMax = _readingMax(p);
+    if (!applyInput) _progress.grab(p.pixels);
     _dragging = true;
-    _fraction = value.clamp(0, 1);
+    _progress.fraction = value.clamp(0, 1);
     if (applyInput) updateDrag(value);
     scheduleSnapshot();
   }
@@ -219,18 +219,20 @@ class ReadingQuickScrollController extends ChangeNotifier {
       final p = scrollController.position;
       _dragMin = p.minScrollExtent;
       _dragMax = p.maxScrollExtent;
+      _progress.releaseGrab();
     }
-    _fraction = value.clamp(0, 1);
-    _followingEnd = _fraction == 1;
+    _progress.fraction = value.clamp(0, 1);
+    _followingEnd = fraction == 1;
     _queueMove(
       _followingEnd
           ? scrollController.position.maxScrollExtent
-          : _dragMin + (_dragMax - _dragMin) * _fraction,
+          : _progress.dragOffset(_dragMin, _dragMax),
     );
   }
 
-  void _queueMove(double offset) {
+  void _queueMove(double offset, {bool relative = false}) {
     _pendingOffset = offset;
+    _relativeMove = relative;
     if (_moveScheduled) return;
     _moveScheduled = true;
     WidgetsBinding.instance.scheduleFrameCallback((_) {
@@ -240,12 +242,39 @@ class ReadingQuickScrollController extends ChangeNotifier {
       _pendingOffset = null;
       if (offset != null && scrollController.hasClients) {
         final p = scrollController.position;
-        scrollController.jumpTo(
-          offset.clamp(p.minScrollExtent, p.maxScrollExtent),
-        );
+        final start = p.pixels;
+        _applyingMove = true;
+        try {
+          scrollController.jumpTo(
+            offset.clamp(p.minScrollExtent, p.maxScrollExtent),
+          );
+        } finally {
+          _applyingMove = false;
+        }
+        if (_relativeMove) {
+          _progress.move(_progressMetrics(p), p.pixels - start);
+        }
       }
       scheduleSnapshot();
     });
+  }
+
+  /// Sliver 在布局中已移动了阅读坐标。沿用当前抓取比例和新坐标，
+  /// 防止下一次细微拖动又把正文拉回图片变高或变矮之前的位置。
+  void applyLayoutCorrection(double delta, {required bool insideRow}) {
+    if (!scrollController.hasClients) return;
+    if (enabled) _travel ??= scrollController.position.pixels;
+    if (insideRow) {
+      // Sliver 已按阅读线在图中的比例补偿；同帧再用旧行内偏移会撤销这次校正。
+      _pendingBookmark = null;
+      _snapshotPixels = null;
+      scheduleSnapshot();
+    }
+    if (!_dragging || _followingEnd) return;
+    final corrected = scrollController.position.pixels + delta;
+    _dragMax = (_dragMax + delta).clamp(_dragMin, double.infinity);
+    _progress.grab(corrected);
+    if (_pendingOffset != null) _pendingOffset = corrected;
   }
 
   double? _adjustForMeasuredRange(ScrollMetrics metrics) {
@@ -261,7 +290,7 @@ class ReadingQuickScrollController extends ChangeNotifier {
     _dragMin = metrics.minScrollExtent;
     _dragMax = metrics.maxScrollExtent;
     _measuredMax = _dragMax;
-    return _dragMin + (_dragMax - _dragMin) * _fraction;
+    return _progress.dragOffset(_dragMin, _dragMax);
   }
 
   double _readingMax(ScrollPosition position) =>
@@ -281,15 +310,12 @@ class ReadingQuickScrollController extends ChangeNotifier {
     if (_dragHasInput) updateDrag(value);
     _dragging = false;
     _dragHasInput = false;
+    _progress.releaseGrab();
+    if (fraction == 0 || fraction == 1) _progress.reset();
     _followingEnd = false;
     _visibility.setPressed(false);
     // 最后一个手指位置仍在下一帧应用，不启动惯性或后续自动跟随。
     scheduleSnapshot();
-  }
-
-  void step(double value) {
-    beginDrag(value);
-    endDrag(value);
   }
 
   /// 触摸取消不应用尚未绘制的输入，也不能遗留末端跟随。
@@ -301,10 +327,19 @@ class ReadingQuickScrollController extends ChangeNotifier {
   void stepByViewport(int direction) {
     if (!canScroll || !enabled || !isOpen) return;
     final position = scrollController.position;
-    final range = _readingMax(position) - position.minScrollExtent;
-    if (range <= 0) return;
-    step(
-      (_fraction + direction * position.viewportDimension / range).clamp(0, 1),
+    final start = _pendingOffset ?? position.pixels;
+    _cancelMovement(keepProgress: true);
+    onUserNavigation();
+    _fingerScrolling = false;
+    _velocity.reset();
+    _visibility.setScrolling(false);
+    _progress.start(_progressMetrics(position), visible: isVisible);
+    _queueMove(
+      (start + direction * position.viewportDimension).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      ),
+      relative: true,
     );
   }
 
@@ -348,18 +383,41 @@ class ReadingQuickScrollController extends ChangeNotifier {
     if (edge != null) seekEdge(edge);
   }
 
+  ScrollMetrics _progressMetrics(ScrollMetrics metrics) {
+    final measured = _measuredMax;
+    if (measured == null ||
+        metrics.pixels > measured ||
+        measured >= metrics.maxScrollExtent) {
+      return metrics;
+    }
+    return metrics.copyWith(maxScrollExtent: measured);
+  }
+
   bool handleScroll(ScrollNotification notification) {
-    if (!enabled ||
+    if (_restoring ||
+        !enabled ||
         notification.depth != 0 ||
         notification.metrics.axis != Axis.vertical) {
       return false;
     }
-    if (_dragging) return false;
+    if (notification is ScrollUpdateNotification) {
+      final delta = notification.scrollDelta ?? 0;
+      _travel = (_travel ?? notification.metrics.pixels - delta) + delta;
+    }
+    if (_dragging || _applyingMove) return false;
     if (notification is ScrollStartNotification) {
       _pendingBookmark = null;
       _fingerScrolling =
           notification.dragDetails?.kind == PointerDeviceKind.touch;
-      if (_fingerScrolling) _cancelMovement();
+      if (_fingerScrolling) {
+        _cancelMovement(keepProgress: true);
+        _progress.start(
+          _progressMetrics(notification.metrics),
+          visible: isVisible,
+        );
+      } else {
+        _progress.reset();
+      }
       _velocity.reset();
       _samplePosition = 0;
       _visibility.setScrolling(true);
@@ -369,6 +427,9 @@ class ReadingQuickScrollController extends ChangeNotifier {
       var fast = false;
       final details = notification.dragDetails;
       final delta = notification.scrollDelta;
+      if (delta != null) {
+        _progress.move(_progressMetrics(notification.metrics), delta);
+      }
       if (_fingerScrolling &&
           details != null &&
           delta != null &&
@@ -392,6 +453,7 @@ class ReadingQuickScrollController extends ChangeNotifier {
       _fingerScrolling = false;
       _velocity.reset();
       _visibility.setScrolling(false);
+      scheduleSnapshot();
     }
     return false;
   }
@@ -405,90 +467,56 @@ class ReadingQuickScrollController extends ChangeNotifier {
     scheduleSnapshot();
   }
 
-  void _registerAnchor(RenderBox box, _AnchorInfo info) {
-    _anchors[box] = info;
+  void _registerAnchor(RenderBox box, ReadingAnchorInfo info) {
+    _bookmarks.register(box, info);
     scheduleSnapshot();
   }
 
-  void unregisterAnchor(RenderBox box) => _anchors.remove(box);
+  void unregisterAnchor(RenderBox box) => _bookmarks.unregister(box);
 
   ReadingBookmark? captureBookmark() {
     if (!scrollController.hasClients) return null;
-    _visibleLocation();
-    return _visibleBookmark;
+    _bookmarks.update(_scope);
+    return _bookmarks.visible;
   }
 
-  bool isEntryVisible(GlobalKey key) {
-    if (!scrollController.hasClients) return true;
-    final entry = key.currentContext?.findRenderObject();
-    final view = scrollController.position.context.notificationContext
-        ?.findRenderObject();
-    if (entry is! RenderBox ||
-        !entry.attached ||
-        !entry.hasSize ||
-        !hasLiveScrollGeometry(entry)) {
-      return false;
-    }
-    if (view is! RenderBox || !view.hasSize) return true;
-    final top = view.localToGlobal(Offset.zero).dy;
-    final y = entry.localToGlobal(Offset.zero).dy;
-    return y < top + view.size.height && y + entry.size.height > top;
-  }
+  bool isEntryVisible(GlobalKey key) => _bookmarks.isEntryVisible(key);
 
   /// 在窗口数据变化前调用；下一次布局中校正，不先绘制错误位置。
   void preserveVisiblePosition() {
-    if (_fingerScrolling || _dragging) return;
-    final bookmark = captureBookmark();
-    _pendingBookmark = bookmark;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (identical(_pendingBookmark, bookmark)) _pendingBookmark = null;
-    });
+    if (_fingerScrolling ||
+        _dragging ||
+        !scrollController.hasClients ||
+        scrollController.position.isScrollingNotifier.value) {
+      return;
+    }
+    _pendingBookmark = captureBookmark();
+    scheduleSnapshot();
   }
 
-  double? _adjustForBookmark(ScrollMetrics metrics) {
+  double? _adjustForBookmark(
+    ScrollMetrics metrics, {
+    bool afterLayout = false,
+  }) {
     final bookmark = _pendingBookmark;
     if (_fingerScrolling ||
         _dragging ||
         bookmark == null ||
+        (!afterLayout && bookmark.textAnchor != null) ||
         bookmark.scope != _scope) {
       return null;
     }
-    for (final entry in _anchors.entries) {
-      if (entry.value.id != bookmark.id) continue;
-      final box = entry.key;
-      if (!box.attached || !box.hasSize || !hasLiveScrollGeometry(box)) {
-        continue;
-      }
-      final viewport = RenderAbstractViewport.maybeOf(box);
-      if (viewport == null) return null;
-      final delta =
-          box.localToGlobal(Offset.zero, ancestor: viewport).dy +
-          _offsetInBox(box, bookmark);
-      if (delta.abs() <= .5) {
-        _pendingBookmark = null;
-        return null;
-      }
-      return metrics.pixels + delta;
+    final delta = _bookmarks.adjustment(bookmark);
+    if (delta == null) return null;
+    if (delta.abs() <= .5) {
+      _pendingBookmark = null;
+      return null;
     }
-    return null;
+    return metrics.pixels + delta;
   }
 
-  double _offsetInBox(RenderBox box, ReadingBookmark bookmark) =>
-      bookmark.textAnchor == null
-      ? bookmark.offset
-      : _textAnchors.offset(box, bookmark.textAnchor!) ?? bookmark.offset;
-
-  double? offsetForBookmark(ReadingBookmark? bookmark) {
-    if (bookmark == null) return null;
-    for (final entry in _anchors.entries) {
-      if (entry.value.id == bookmark.id &&
-          entry.key.attached &&
-          entry.key.hasSize) {
-        return _offsetInBox(entry.key, bookmark);
-      }
-    }
-    return bookmark.offset;
-  }
+  double? offsetForBookmark(ReadingBookmark? bookmark) =>
+      _bookmarks.offsetForBookmark(bookmark);
 
   void _beforeAnchorLayout() {
     if (!_enabled ||
@@ -500,7 +528,7 @@ class ReadingQuickScrollController extends ChangeNotifier {
         (scrollController.offset - _snapshotPixels!).abs() > .5) {
       return;
     }
-    _pendingBookmark ??= _visibleBookmark;
+    _pendingBookmark ??= _bookmarks.visible;
     scheduleSnapshot();
   }
 
@@ -514,13 +542,21 @@ class ReadingQuickScrollController extends ChangeNotifier {
       if (scrollController.hasClients) {
         final p = scrollController.position;
         if (p.hasContentDimensions && _pendingBookmark != null) {
-          final adjusted = _adjustForBookmark(p);
+          // 字体、选区等子树的独立布局可能晚于视口；只能在本帧
+          // 完成后查字符坐标，不能在 ScrollPhysics 内读取脏段落。
+          final adjusted = _adjustForBookmark(p, afterLayout: true);
           _pendingBookmark = null;
           if (adjusted != null && (adjusted - p.pixels).abs() > .5) {
             _snapshotPixels = null;
-            scrollController.jumpTo(
-              adjusted.clamp(p.minScrollExtent, p.maxScrollExtent),
-            );
+            _travel ??= p.pixels;
+            _restoring = true;
+            try {
+              scrollController.jumpTo(
+                adjusted.clamp(p.minScrollExtent, p.maxScrollExtent),
+              );
+            } finally {
+              _restoring = false;
+            }
             scheduleSnapshot();
             return;
           }
@@ -536,76 +572,21 @@ class ReadingQuickScrollController extends ChangeNotifier {
           }
         }
         if (p.hasContentDimensions && !_dragging && _pendingOffset == null) {
-          final range = _readingMax(p) - p.minScrollExtent;
-          _fraction = range <= 0
-              ? 0
-              : ((p.pixels - p.minScrollExtent) / range).clamp(0, 1);
+          _progress.synchronize(p, _readingMax(p));
         }
-        _location = _visibleLocation();
+        _location = _bookmarks.update(
+          _scope,
+          includeText:
+              enabled &&
+              !_dragging &&
+              !_fingerScrolling &&
+              !p.isScrollingNotifier.value,
+        );
         _snapshotPixels = p.pixels;
       }
       notifyListeners();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
-  }
-
-  String _visibleLocation() {
-    final view = scrollController.position.context.notificationContext
-        ?.findRenderObject();
-    if (view is! RenderBox || !view.hasSize) return '阅读位置';
-    final viewportTop = view.localToGlobal(Offset.zero).dy;
-    var top = viewportTop;
-    final bottom = top + view.size.height;
-    final header = pinnedHeaderKey?.currentContext?.findRenderObject();
-    if (header is RenderBox && header.hasSize && header.attached) {
-      final headerTop = header.localToGlobal(Offset.zero).dy;
-      if ((headerTop - top).abs() <= 1) top += header.size.height;
-    }
-    var nearest = double.infinity;
-    var label = '阅读位置';
-    ReadingBookmark? bookmark;
-    for (final entry in _anchors.entries) {
-      final box = entry.key;
-      if (!box.attached || !box.hasSize || !hasLiveScrollGeometry(box)) {
-        continue;
-      }
-      final y = box.localToGlobal(Offset.zero).dy;
-      if (!y.isFinite || y + box.size.height <= top || y >= bottom) continue;
-      final distance = y <= top ? 0.0 : y - top;
-      if (distance < nearest) {
-        nearest = distance;
-        label = entry.value.label;
-        bookmark = entry.value.id == null
-            ? null
-            : ReadingBookmark(
-                id: entry.value.id!,
-                number: entry.value.number,
-                offset: viewportTop - y,
-                scope: _scope,
-                textAnchor: _textAnchors.capture(
-                  box,
-                  readingTop: top,
-                  viewportTop: viewportTop,
-                  viewportBottom: bottom,
-                ),
-              );
-      }
-    }
-    _visibleBookmark = bookmark;
-    return label;
-  }
-
-  static bool hasLiveScrollGeometry(RenderObject target) {
-    RenderObject child = target;
-    while (child.parent != null) {
-      final parent = child.parent!;
-      if (parent is RenderSliver && parent.childScrollOffset(child) == null) {
-        return false;
-      }
-      if (parent is RenderAbstractViewport) return true;
-      child = parent;
-    }
-    return false;
   }
 
   @override
@@ -614,7 +595,8 @@ class ReadingQuickScrollController extends ChangeNotifier {
     _cancelMovement();
     _visibility.removeListener(scheduleSnapshot);
     _visibility.dispose();
-    _anchors.clear();
+    markdownCache.clear();
+    _bookmarks.clear();
     scrollController.removeListener(_onScroll);
     super.dispose();
   }
@@ -687,7 +669,7 @@ class _ReadingAnchor extends RenderProxyBox {
   _ReadingAnchor(this.controller, this.info);
 
   ReadingQuickScrollController controller;
-  _AnchorInfo info;
+  ReadingAnchorInfo info;
   Size? _lastSize;
 
   @override
@@ -700,7 +682,7 @@ class _ReadingAnchor extends RenderProxyBox {
     _lastSize = size;
   }
 
-  void update(ReadingQuickScrollController next, _AnchorInfo nextInfo) {
+  void update(ReadingQuickScrollController next, ReadingAnchorInfo nextInfo) {
     controller.unregisterAnchor(this);
     controller = next;
     info = nextInfo;

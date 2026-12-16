@@ -36,6 +36,15 @@ abstract final class AppRouteLocations {
   static String messageCenter({String? section}) =>
       _withQuery(notifications, {'section': ?section});
 
+  /// 已知父楼时直达独立讨论，旧链接和主楼层仍由主题页校验目标。
+  static String postTarget(
+    String threadId,
+    String postId, {
+    required String? parentPostId,
+  }) => parentPostId == null || parentPostId.isEmpty
+      ? thread(threadId, postId: postId)
+      : postReplies(threadId, parentPostId, postId: postId);
+
   static String postReplies(
     String threadId,
     String parentPostId, {

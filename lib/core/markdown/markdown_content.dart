@@ -419,8 +419,12 @@ class MarkdownContent {
   }
 
   static bool _hasUnescapedPipe(String line) {
-    for (var index = 0; index < line.length; index++) {
-      if (line[index] == '|' && !_isEscaped(line, index)) return true;
+    for (
+      var index = line.indexOf('|');
+      index >= 0;
+      index = line.indexOf('|', index + 1)
+    ) {
+      if (!_isEscaped(line, index)) return true;
     }
     return false;
   }
@@ -431,6 +435,7 @@ class MarkdownContent {
   }
 
   static bool _hasHardBreak(String line) {
+    if (!line.endsWith('  ') && !line.endsWith(r'\')) return false;
     // Whitespace after an empty quote marker separates quoted paragraphs;
     // it is not a hard break in text.
     if (isEmptyQuoteLine(line) ||
