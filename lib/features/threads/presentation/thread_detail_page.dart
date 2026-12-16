@@ -66,15 +66,19 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
   final _itemListKey = GlobalKey();
   final _entryTargetCoordinator = ThreadDetailEntryTargetCoordinator();
   final _publishedNavigation = ThreadPublishedFloorNavigation();
+  late final _latestRequest = ThreadLatestPostRequest(
+    onStart: _cancelPendingLocate,
+  );
+  bool _entryDismissed = false;
+  bool _wasCurrent = false;
   int? _publishedMetadataRevision;
   late final ReadingQuickScrollController _quickScroll =
       ReadingQuickScrollController(
         scrollController: _subthreadScroll.controller,
         pinnedHeaderKey: _subthreadScroll.headerKey,
         onUserNavigation: () {
-          _entryTargetCoordinator.cancelForUserSelection();
+          _cancelPendingNavigation();
           _publishedNavigation.release();
-          _navigation.cancelTarget();
         },
       );
   String? _lastOpenedReplyTargetId;
@@ -86,14 +90,20 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
         !_selection.active && ModalRoute.of(context)?.isCurrent == true,
   );
   ThreadPostTargetModel? _numberTarget;
-  ThreadDetailEntryTarget get _entryTarget => _navigation.targetId == null
-      ? widget.entryTarget
-      : ThreadDetailEntryTarget.post(_navigation.targetId!);
+  ThreadDetailEntryTarget get _entryTarget {
+    final id = _navigation.targetId;
+    if (id != null) return ThreadDetailEntryTarget.post(id);
+    return _entryDismissed
+        ? const ThreadDetailEntryTarget.none()
+        : widget.entryTarget;
+  }
+
   late final _navigation =
       DiscussionNavigation<
           ({String subthreadId, ThreadFloorOrder order, String? authorId})
         >(
           reading: _quickScroll,
+          onReturnStarted: _latestRequest.cancel,
           currentScope: () {
             final state = ref.read(_detailProvider);
             return (
@@ -122,6 +132,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
         .firstOrNull;
     if (floor == null) return;
     setState(() {
+      if (!_publishedNavigation.loading) _publishedNavigation.clear();
       _numberTarget = ThreadPostTargetModel(
         requestedPostId: floor.id,
         threadId: widget.threadId,
@@ -150,18 +161,34 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
   }
 
   void _openNumber() {
-    setState(_cancelNumberNavigation);
+    _cancelPendingNavigation();
+    if (_publishedNavigation.loading) _publishedNavigation.release();
     unawaited(
       showDiscussionNavigation(
         context: context,
         navigation: _navigation,
         replies: false,
+        onCancelPending: _cancelPendingNavigation,
         maxNumber: ref.read(_detailProvider).maxNumber,
       ),
     );
   }
 
+  void _cancelPendingNavigation() {
+    _latestRequest.cancel();
+    _cancelPendingLocate();
+  }
+
+  // 查最新发言和返回原楼的请求可能先后到达，以最后一次点击为准。
+  void _cancelPendingLocate() {
+    if (_navigation.cancelPending()) {
+      ref.read(_detailProvider.notifier).cancelLocate();
+    }
+  }
+
   void _cancelNumberNavigation() {
+    _latestRequest.cancel();
+    _entryDismissed = true;
     _publishedNavigation.clear();
     _navigation.clear();
     _numberTarget = null;
@@ -170,24 +197,20 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
 
   final _renderDiagnostics = ThreadDetailRenderDiagnosticCoordinator();
   final _renderGeometry = ThreadDetailRenderGeometryProbe();
-  var _didInvalidateInitialTarget = false;
   var _targetAttempt = 0;
   var _targetRevealed = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_didInvalidateInitialTarget) return;
-    _didInvalidateInitialTarget = true;
-    final postId = widget.entryTarget.postId;
-    if (postId != null) {
-      // 新坐标必须重新核验；Riverpod 曾缓存的结果不能先显示一帧。
-      ref.invalidate(threadPostTargetProvider(postId));
-    }
+    final current = ModalRoute.isCurrentOf(context) != false;
+    if (_wasCurrent && !current) _cancelPendingNavigation();
+    _wasCurrent = current;
   }
 
   @override
   void dispose() {
+    _latestRequest.dispose();
     _publishedNavigation.dispose();
     _selection.dispose();
     _prefetch.dispose();
@@ -203,16 +226,14 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.threadId != widget.threadId ||
         oldWidget.entryTarget != widget.entryTarget) {
+      _latestRequest.cancel();
+      _entryDismissed = false;
       _lastOpenedReplyTargetId = null;
       _publishedNavigation.clear();
       _navigation.clear();
       _numberTarget = null;
       _targetAttempt += 1;
       _targetRevealed = false;
-      final postId = widget.entryTarget.postId;
-      if (postId != null) {
-        ref.invalidate(threadPostTargetProvider(postId));
-      }
     }
   }
 
@@ -220,7 +241,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
   Widget build(BuildContext context) {
     final provider = _detailProvider;
     final actionsProvider = postActionControllerProvider(widget.threadId);
-    final sessionScope = ref.watch(sessionScopeProvider);
+    final sessionScope = ref.watch(viewerScopeProvider);
     _entryTargetCoordinator.synchronize(
       threadId: widget.threadId,
       target: _entryTarget,
@@ -231,8 +252,11 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
         _publishedNavigation.post == null &&
         targetPostId != null &&
         _entryTargetCoordinator.allowsTargetEffects;
-    ref.listen(sessionScopeProvider, (previous, next) {
+    ref.listen(viewerScopeProvider, (previous, next) {
       if (previous == null || previous == next) return;
+      _latestRequest.cancel();
+      _entryDismissed = false;
+      _lastOpenedReplyTargetId = null;
       _publishedNavigation.clear();
       _navigation.clear();
       _numberTarget = null;
@@ -294,6 +318,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
     _prefetch.update(
       beforeCursor: state.window?.beforeCursor,
       afterCursor: state.window?.afterCursor,
+      paginationRevision: controller.paginationRevision,
       ids: state.floors.map((item) => item.id).toList(),
       ready:
           !_publishedNavigation.loading &&
@@ -316,9 +341,9 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
         : null;
     final target = targetPostId == null
         ? null
-        : _numberTarget != null
+        : _numberTarget?.requestedPostId == targetPostId
         ? AsyncValue<ThreadPostTargetModel>.data(_numberTarget!)
-        : ref.watch(threadPostTargetProvider(targetPostId));
+        : ref.watch(_postTargetProvider(targetPostId));
     final resolvedTarget = resolvedThreadPostTarget(target);
     _applyEntryTarget(
       _entryTargetCoordinator.resolve(state: state, postTarget: resolvedTarget),
@@ -402,9 +427,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
       ),
     };
     final readingWithTarget =
-        isPostTarget &&
-            state.phase != ThreadDetailPhase.failed &&
-            effectiveTarget?.focusedReplyId == null
+        isPostTarget && state.phase != ThreadDetailPhase.failed
         ? DiscussionTargetCover(
             scope: (
               widget.threadId,
@@ -460,7 +483,6 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
             onUserScroll: () {
               _entryTargetCoordinator.cancelForUserSelection();
               _publishedNavigation.release();
-              _navigation.cancelTarget();
             },
             child: readingBody,
           );
@@ -486,6 +508,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
                   ),
                 ...buildThreadDetailAppBarActions(
                   threadId: widget.threadId,
+                  latestRequest: _latestRequest,
                   state: state,
                   onSearch: () => context.pushNamed(
                     'thread-post-search',
@@ -503,6 +526,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
       ),
       body: ReadingProgressViewport(
         controller: _quickScroll,
+        onUserDrag: _cancelPendingNavigation,
         hasMore: (!isPostTarget || _targetRevealed) && state.hasMore,
         loading:
             (!isPostTarget || _targetRevealed) && state.isPrefetchingFloors,
@@ -576,6 +600,13 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
     initialSubthreadId: widget.entryTarget.subthreadId,
   ));
 
+  AutoDisposeFutureProvider<ThreadPostTargetModel> _postTargetProvider(
+    String postId,
+  ) => threadPostTargetProvider((
+    pageInstanceToken: _pageInstanceToken,
+    postId: postId,
+  ));
+
   String get _location => AppRouteLocations.thread(
     widget.threadId,
     postId: widget.entryTarget.postId,
@@ -615,8 +646,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
       );
     }
     if (target.requestedPostId != _entryTarget.postId ||
-        (target.focusedReplyId == null &&
-            target.floor.id != target.requestedPostId)) {
+        (target.focusedReplyId ?? target.floor.id) != target.requestedPostId) {
       return WenyouStatusBanner(
         tone: WenyouStatusTone.error,
         message: '目标内容定位失败，请重试。',
@@ -645,8 +675,10 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
     _targetAttempt += 1;
     _targetRevealed = false;
     _entryTargetCoordinator.rearmForRetry();
-    final postId = widget.entryTarget.postId;
-    if (postId != null) ref.invalidate(threadPostTargetProvider(postId));
+    final postId = _entryTarget.postId;
+    if (postId != null && _navigation.targetId == null) {
+      ref.invalidate(_postTargetProvider(postId));
+    }
     if (ref.read(_detailProvider).phase == ThreadDetailPhase.ready) {
       final controller = ref.read(_detailProvider.notifier);
       final localTarget = _navigation.targetId;
@@ -665,9 +697,9 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
     if (selected != null) {
       ref.invalidate(postFloorDiscussionAuthorsProvider(selected));
     }
-    final routeTarget = widget.entryTarget.postId;
+    final routeTarget = _entryTarget.postId;
     if (routeTarget != null && _navigation.targetId == null) {
-      ref.invalidate(threadPostTargetProvider(routeTarget));
+      ref.invalidate(_postTargetProvider(routeTarget));
     }
     await ref.read(_detailProvider.notifier).refresh();
   }
@@ -770,16 +802,37 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
     final focusedReplyId = target?.focusedReplyId;
     if (target == null ||
         focusedReplyId == null ||
+        target.requestedPostId != _entryTarget.postId ||
+        focusedReplyId != target.requestedPostId ||
+        target.floor.isDeleted ||
         target.threadId != widget.threadId ||
         state.phase != ThreadDetailPhase.ready ||
+        state.detail?.subthreadById(target.subthreadId) == null ||
         state.selectedSubthreadId != target.subthreadId ||
+        ModalRoute.isCurrentOf(context) == false ||
         _lastOpenedReplyTargetId == target.requestedPostId) {
       return;
     }
-    _lastOpenedReplyTargetId = target.requestedPostId;
+    final attempt = _targetAttempt;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _openDiscussion(target.floor, focusedReplyId: focusedReplyId);
+      if (!mounted ||
+          _lastOpenedReplyTargetId == focusedReplyId ||
+          attempt != _targetAttempt ||
+          _entryTarget.postId != focusedReplyId ||
+          !_entryTargetCoordinator.allowsTargetEffects ||
+          ModalRoute.of(context)?.isCurrent == false ||
+          ref.read(_detailProvider).selectedSubthreadId != target.subthreadId) {
+        return;
+      }
+      _lastOpenedReplyTargetId = focusedReplyId;
+      // 旧链接没有父楼坐标，归属核验完后移除仅用于查找的空主题页。
+      context.replace(
+        AppRouteLocations.postReplies(
+          widget.threadId,
+          target.floor.id,
+          postId: focusedReplyId,
+        ),
+      );
     });
   }
 
@@ -821,21 +874,26 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
       await _locatePublished(result);
       return;
     }
-    await controller.refreshMetadata();
-    if (!mounted || ref.read(sessionScopeProvider) != openedSessionScope) {
+    if (target.kind == PostComposerKind.createReply) {
+      unawaited(controller.refreshMetadata(background: true));
+      if (ModalRoute.of(context)?.isCurrent == false) return;
+      final parent = result.parentPostId;
+      final verifiedParent =
+          result.threadId == widget.threadId &&
+          result.subthreadId == target.subthreadId &&
+          parent == target.parentPostId;
+      unawaited(
+        context.push<void>(
+          AppRouteLocations.postTarget(
+            widget.threadId,
+            result.id,
+            parentPostId: verifiedParent ? parent : null,
+          ),
+        ),
+      );
       return;
     }
-    switch (target.kind) {
-      case PostComposerKind.createFloor || PostComposerKind.editPost:
-        break;
-      case PostComposerKind.createReply:
-        ref.invalidate(threadPostTargetProvider(result.id));
-        context.replace(
-          AppRouteLocations.thread(widget.threadId, postId: result.id),
-        );
-      case PostComposerKind.upsertBody:
-        break;
-    }
+    await controller.refreshMetadata();
   }
 
   void _publishedChanged() {
@@ -853,6 +911,8 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
   Future<void> _locatePublished(PostItem post) async {
     final scope = ref.read(sessionScopeProvider);
     final controller = ref.read(_detailProvider.notifier);
+    _latestRequest.cancel();
+    _entryDismissed = true;
     _navigation.clear();
     _numberTarget = null;
     _entryTargetCoordinator.cancelForUserSelection();
@@ -913,11 +973,12 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
     final session = ref.read(sessionScopeProvider);
     final state = ref.read(_detailProvider);
     if (state.selectedSubthreadId == null) return;
-    setState(() {
-      _publishedNavigation.clear();
-      _entryTargetCoordinator.cancelForUserSelection();
-    });
-    bool active() => mounted && ref.read(sessionScopeProvider) == session;
+    if (_publishedNavigation.loading) _publishedNavigation.release();
+    final route = ModalRoute.of(context);
+    bool active() =>
+        mounted &&
+        route?.isCurrent != false &&
+        ref.read(sessionScopeProvider) == session;
     try {
       final result = await _navigation.goToPost(
         target.id,
@@ -962,19 +1023,14 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
     if (!removed || !mounted) return;
     showWenyouSnackBar(context, '楼层已删除。', tone: WenyouSnackBarTone.success);
     final targetId = _entryTarget.postId;
-    final target = targetId == null
-        ? null
-        : resolvedThreadPostTarget(
-            ref.read(threadPostTargetProvider(targetId)),
-          );
-    if (targetId == floor.id || target?.floor.id == floor.id) {
+    if (targetId == floor.id) {
       setState(_cancelNumberNavigation);
       context.replace(
         AppRouteLocations.thread(widget.threadId, subthreadId: subthread.id),
       );
     }
     _quickScroll.preserveVisiblePosition();
-    ref.invalidate(threadPostTargetProvider(floor.id));
+    ref.invalidate(_postTargetProvider(floor.id));
     ref.invalidate(postFloorDiscussionAuthorsProvider(subthread.id));
     await ref.read(_detailProvider.notifier).removeDeletedFloor(floor.id);
   }

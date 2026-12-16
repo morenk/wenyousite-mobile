@@ -47,13 +47,16 @@ class DiscussionWindowPrefetch {
     required bool ready,
     required bool hasBefore,
     required bool hasAfter,
+    int paginationRevision = 0,
     String? beforeCursor,
     String? afterCursor,
     required Future<void> Function(bool before) load,
   }) {
-    final changed = _scope != reading.scope;
+    // 同一条件下定位、取消或刷新也会废弃原窗口，不能继续等待旧补页。
+    final scope = (reading.scope, paginationRevision);
+    final changed = _scope != scope;
     if (changed) {
-      _scope = reading.scope;
+      _scope = scope;
       _generation++;
       _busy = false;
       _pendingBefore = null;
@@ -177,7 +180,7 @@ class DiscussionWindowPrefetch {
     try {
       await _load?.call(before);
     } finally {
-      // 旧子贴或旧筛选的慢请求不应抢占新窗口的请求状态。
+      // 已失效的慢请求不能释放新窗口的补页。
       if (!_disposed && generation == _generation) {
         final elapsed = (_now - started).inMicroseconds / 1000000;
         if (elapsed > 0) _latencySeconds = elapsed;

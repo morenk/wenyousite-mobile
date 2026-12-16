@@ -13,6 +13,7 @@ class ReadingProgressViewport extends StatelessWidget {
     this.hasMore = false,
     this.loading = false,
     this.loadFailed = false,
+    this.onUserDrag,
     this.bottomObstructionKey,
     super.key,
   });
@@ -22,6 +23,7 @@ class ReadingProgressViewport extends StatelessWidget {
   final bool hasMore;
   final bool loading;
   final bool loadFailed;
+  final VoidCallback? onUserDrag;
   final GlobalKey? bottomObstructionKey;
 
   @override
@@ -44,7 +46,15 @@ class ReadingProgressViewport extends StatelessWidget {
             return false;
           },
           child: NotificationListener<ScrollNotification>(
-            onNotification: controller.handleScroll,
+            onNotification: (notification) {
+              if (notification is ScrollStartNotification &&
+                  notification.depth == 0 &&
+                  notification.metrics.axis == Axis.vertical &&
+                  notification.dragDetails != null) {
+                onUserDrag?.call();
+              }
+              return controller.handleScroll(notification);
+            },
             child: child,
           ),
         ),

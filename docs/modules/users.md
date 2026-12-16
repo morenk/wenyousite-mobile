@@ -129,9 +129,11 @@ Android 账号设置新增“后台消息提醒”设备开关，默认开启；
 
 本人、公开资料和关系列表头像缺图或加载失败时显示用户名首个可读字符；匿名身份才使用中性用户图标，停用身份使用不可用图标。关注与粉丝数按 Foundation 阈值紧凑显示，TalkBack 朗读完整值。
 
-关系写操作由 social 管理，users 只负责身份排除和展示同步；“我的”温油统计入口与钱包详情按同一会话 key 观察 `WalletController.summary.balance`，不会用用户资料中的累计收款 `receivedTipTotal` 代替余额；温油流水与用户加油仍由 wallet 管理，成功后 users 重读公开收款统计；社区举报由 reports 提交，users 只提供稳定公开 userId 并排除本人；私聊联系状态、权限和正文由 direct-messages 管理；头像上传由 media；密码、邮箱、会话和注销由 settings/auth。提及候选虽由 Users API 返回，但由 editor 按真实主题上下文管理输入、防抖、竞态和原子插入，users 页面不缓存或展示该隐私投影。注销后的公开身份、头像和内容归属严格采用服务端匿名化投影，不由客户端自行拼装。搜索、Markdown 和私聊入口只传 userId，目标页面重新校验可见性。最近回复复用 threads 的帖子目标定位，Markdown 摘要走统一安全纯文本转换。
+关系写操作由 social 管理，users 只负责身份排除和展示同步；“我的”温油统计入口与钱包详情按同一会话 key 观察 `WalletController.summary.balance`，不会用用户资料中的累计收款 `receivedTipTotal` 代替余额；温油流水与用户加油仍由 wallet 管理，成功后 users 重读公开收款统计；社区举报由 reports 提交，users 只提供稳定公开 userId 并排除本人；私聊联系状态、权限和正文由 direct-messages 管理；头像上传由 media；密码、邮箱、会话和注销由 settings/auth。提及候选虽由 Users API 返回，但由 editor 按真实主题上下文管理输入、防抖、竞态和原子插入，users 页面不缓存或展示该隐私投影。注销后的公开身份、头像和内容归属严格采用服务端匿名化投影，不由客户端自行拼装。搜索、Markdown 和私聊入口只传 userId，目标页面重新校验可见性。最近回复中的主楼层由 threads 定位，带父楼 ID 的楼中楼直达 posts 的独立讨论并定位该回复，Markdown 摘要走统一安全纯文本转换。
 
 ## 11. 测试场景与验收条件
+
+- [x] [阅读跳转](../architecture/discussion-navigation-performance.md)已通过验收。从最近回复进入楼中楼，普通返回应回到原资料页，不能先出现中间主题页。
 
 - 2026-09-28 “我的”关注／粉丝数与列表差异：真实页面下拉、粉丝移除后返回及旧刷新迟到的消费者回归在原应用实现上验证，应用源码未变；服务端统计已注销互关对象的口径差异交 Backend 修复，原问题待负责人复验。详见[关系数量排查](../architecture/profile-follow-counts-investigation.md)。
 

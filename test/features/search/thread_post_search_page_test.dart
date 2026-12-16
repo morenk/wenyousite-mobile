@@ -55,8 +55,8 @@ void main() {
     expect(repository.threadPostCalls, 3);
   });
 
-  testWidgets('主题内搜索校验短词、展示结果并定位目标楼层', (tester) async {
-    final repository = _FakeSearchRepository();
+  testWidgets('主题内搜索校验短词，定位目标楼层或楼中楼并能返回原位置', (tester) async {
+    final repository = _FakeSearchRepository(paginated: true);
     final router = GoRouter(
       initialLocation: '/threads/thread-1/search',
       routes: [
@@ -72,6 +72,10 @@ void main() {
             '主题=${state.pathParameters['threadId']};'
             '帖子=${state.uri.queryParameters['post']}',
           ),
+        ),
+        GoRoute(
+          path: '/threads/:threadId/posts/:parentId/replies',
+          builder: (_, state) => Text(state.uri.toString()),
         ),
       ],
     );
@@ -94,12 +98,44 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('thread-search-submit')));
     await tester.pumpAndSettle();
-    expect(find.text('主题内命中正文'), findsOneWidget);
+    expect(
+      find.byKey(const Key('thread-search-result-post-1')),
+      findsOneWidget,
+    );
     expect(repository.threadPostCalls, 1);
 
     await tester.tap(find.byKey(const Key('thread-search-result-post-1')));
     await tester.pumpAndSettle();
     expect(find.text('主题=thread-1;帖子=post-1'), findsOneWidget);
+
+    router.pop();
+    await tester.pumpAndSettle();
+    final reply = find.byKey(const Key('thread-search-result-post-10'));
+    await tester.dragUntilVisible(
+      reply,
+      find.byType(ListView),
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    final y = tester.getTopLeft(reply).dy;
+    await tester.tap(reply);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('/threads/thread-1/posts/floor-1/replies?post=post-10'),
+      findsOneWidget,
+    );
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(reply).dy, closeTo(y, 1));
+    final query = find.byKey(const Key('thread-search-query-input'));
+    await tester.dragUntilVisible(
+      query,
+      find.byType(ListView),
+      const Offset(0, 300),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(query).controller!.text, '星海');
+    expect(repository.threadPostCalls, 1);
   });
 
   testWidgets('主题内搜索失败展示请求 ID 并可重试', (tester) async {
@@ -242,7 +278,8 @@ class _FakeSearchRepository implements SearchRepository {
 SearchPostResult _post(int id) {
   return SearchPostResult(
     id: 'post-$id',
-    floorNumber: 7,
+    floorNumber: id == 10 ? null : 7,
+    parentPostId: id == 10 ? 'floor-1' : null,
     content: '主题内命中正文',
     preview: '主题内命中正文',
     authorId: 'user-1',

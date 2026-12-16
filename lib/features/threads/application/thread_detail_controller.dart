@@ -130,6 +130,8 @@ class ThreadDetailController extends StateNotifier<ThreadDetailState> {
   final String? initialSubthreadId;
   final Future<ThreadPostTargetModel> Function(String)? resolveEntryTarget;
   int _requestEpoch = 0;
+  int get paginationRevision => _requestEpoch;
+  int? _locatingEpoch;
   int _actionCountsEpoch = 0;
   int _metadataEpoch = 0;
   ApiFailure? _actionCountsFailure;
@@ -581,6 +583,24 @@ class ThreadDetailController extends StateNotifier<ThreadDetailState> {
     }
   }
 
+  /// 保留现有楼层，手指接管后不必等已取消的定位返回才允许补页。
+  void cancelLocate() {
+    if (_locatingEpoch != _requestEpoch || !state.isPrefetchingFloors) return;
+    final epoch = ++_requestEpoch;
+    // 路由切换可能发生在构建期间，不能在此同步通知页面。
+    scheduleMicrotask(() => _finishLocate(epoch));
+  }
+
+  void _finishLocate(int epoch) {
+    if (!_isCurrent(epoch) || !state.isPrefetchingFloors) return;
+    if (state.isLoadingFloors && state.window == null) {
+      // 跳最新可以抢在首屏之前。若未能落位，原首屏已过期，不能留下假空列表。
+      unawaited(retryFloors());
+      return;
+    }
+    state = state.copyWith(isPrefetchingFloors: false);
+  }
+
   Future<({String id, bool clearedAuthor})?> locate({
     int? number,
     String? postId,
@@ -594,7 +614,11 @@ class ThreadDetailController extends StateNotifier<ThreadDetailState> {
       return null;
     }
     final epoch = ++_requestEpoch;
+    _locatingEpoch = epoch;
+    // 主动定位接替初次分页或刷新，旧请求完成时不会再清理这些标志。
     state = state.copyWith(
+      isRefreshing: false,
+      isLoadingFloors: state.window == null && state.isLoadingFloors,
       isLoadingMore: false,
       isPrefetchingFloors: true,
       transientFailure: null,
@@ -637,10 +661,9 @@ class ThreadDetailController extends StateNotifier<ThreadDetailState> {
       }
       rethrow;
     } finally {
+      if (_locatingEpoch == epoch) _locatingEpoch = null;
       // 关闭导航也要释放本次加载状态；迟到请求不能释放新请求的状态。
-      if (_isCurrent(epoch) && state.isPrefetchingFloors) {
-        state = state.copyWith(isPrefetchingFloors: false);
-      }
+      _finishLocate(epoch);
     }
   }
 
@@ -834,14 +857,24 @@ final threadDetailControllerProvider = StateNotifierProvider.autoDispose
         scope.threadId,
         initialPostId: scope.initialPostId,
         initialSubthreadId: scope.initialSubthreadId,
-        resolveEntryTarget: (id) =>
-            ref.read(threadPostTargetProvider(id).future),
+        resolveEntryTarget: (id) => ref.read(
+          threadPostTargetProvider((
+            pageInstanceToken: scope.pageInstanceToken,
+            postId: id,
+          )).future,
+        ),
       );
     }, dependencies: [viewerScopeProvider, threadDetailRepositoryProvider]);
 
+/// 只在本页的入口校验与窗口读取之间合并请求。重复打开同一楼时分别核验。
 final threadPostTargetProvider = FutureProvider.autoDispose
-    .family<ThreadPostTargetModel, String>((ref, postId) {
-      ref.watch(viewerScopeProvider);
+    .family<ThreadPostTargetModel, ({Object pageInstanceToken, String postId})>(
+      (ref, scope) {
+        ref.watch(viewerScopeProvider);
 
-      return ref.watch(threadDetailRepositoryProvider).fetchPostTarget(postId);
-    }, dependencies: [threadDetailRepositoryProvider, viewerScopeProvider]);
+        return ref
+            .watch(threadDetailRepositoryProvider)
+            .fetchPostTarget(scope.postId);
+      },
+      dependencies: [threadDetailRepositoryProvider, viewerScopeProvider],
+    );

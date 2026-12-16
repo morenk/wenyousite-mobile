@@ -11,6 +11,8 @@ import 'package:wenyousite_mobile/features/app_shell/domain/contract_info.dart';
 import 'package:wenyousite_mobile/features/posts/application/post_controllers.dart';
 import 'package:wenyousite_mobile/features/posts/data/post_repository.dart';
 import 'package:wenyousite_mobile/features/posts/domain/post_models.dart';
+import 'package:wenyousite_mobile/features/posts/presentation/post_replies_content.dart';
+import 'package:wenyousite_mobile/features/posts/presentation/post_replies_page.dart';
 
 import '../../support/deterministic_test_fonts.dart';
 import '../../support/scripted_http_client_adapter.dart';
@@ -19,6 +21,80 @@ import 'post_replies_resume_test_support.dart';
 
 void main() {
   setUpAll(loadDeterministicTestFonts);
+
+  for (final target in [null, 'reply-3']) {
+    testWidgets('重复进入同一讨论再返回，保留前页窗口、排序和第14条行内位置 target=$target', (
+      tester,
+    ) async {
+      final h = RepliesResumeHarness(focusedReplyId: target);
+      addTearDown(h.close);
+      await h.mount(tester);
+      final before = await h.readAt(tester, 14);
+      final first = h.controller;
+      final window = h.state.window;
+      final navigator = Navigator.of(
+        tester.element(find.byType(PostRepliesPage)),
+      );
+      final popped = navigator.push<void>(
+        MaterialPageRoute(
+          builder: (context) => PostRepliesPage(
+            threadId: 'thread',
+            rootPostId: 'root',
+            focusedReplyId: target,
+            timeReference: DateTime.utc(2026, 10, 25),
+          ),
+        ),
+      );
+      await pumpReplies(tester);
+      await pumpReplies(tester);
+      final top = find.byType(PostDiscussionList);
+      tester
+          .widget<PostDiscussionList>(top)
+          .onOrderChanged(PostReplyOrder.newest);
+      await pumpReplies(tester);
+      expect(
+        tester.widget<PostDiscussionList>(top).state.order,
+        PostReplyOrder.newest,
+      );
+      final reads = h.postRequests.length;
+      navigator.pop();
+      await pumpReplies(tester);
+      await popped;
+      h.expectBookmark(tester, before);
+      expect(h.controller, same(first));
+      expect(h.state.window, same(window));
+      expect(h.state.order, PostReplyOrder.oldest);
+      expect(h.postRequests, hasLength(reads));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('同父楼的其他页面确认更改后，更新原楼与删除项并保留本页位置', (tester) async {
+    final h = RepliesResumeHarness();
+    addTearDown(h.close);
+    await h.mount(tester);
+    final before = await h.readAt(tester, 14);
+    final source = Object();
+    final reads = h.postRequests.length;
+    h.container.read(postDiscussionChangeProvider('other').notifier).state =
+        PostDiscussionChange(source: source);
+    await pumpReplies(tester);
+    expect(h.postRequests, hasLength(reads));
+    h.rootContent = '原楼已编辑';
+    h.container.read(postDiscussionChangeProvider('root').notifier).state =
+        PostDiscussionChange(source: source);
+    await pumpReplies(tester);
+    expect(h.state.root?.content, '原楼已编辑');
+    expect(h.state.replies.any((reply) => reply.id == 'reply-13'), isTrue);
+    h.expectBookmark(tester, before);
+    h.removed.add(13);
+    h.container.read(postDiscussionChangeProvider('root').notifier).state =
+        PostDiscussionChange(source: source, deletedReplyId: 'reply-13');
+    await pumpReplies(tester);
+    expect(h.state.replies.any((reply) => reply.id == 'reply-13'), isFalse);
+    expect(h.state.replies.any((reply) => reply.id == 'reply-14'), isTrue);
+    h.expectBookmark(tester, before);
+  });
 
   testWidgets('切回前台收到相同新 meta，第14条中段与已加载窗口保持', (tester) async {
     final h = RepliesResumeHarness();
