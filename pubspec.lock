@@ -1699,11 +1699,11 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/flutter"
-      ref: "v7.6.0"
-      resolved-ref: "1bbd5a5476b50c51d2bba1f2a218f9408a852c4a"
+      ref: "v7.6.1"
+      resolved-ref: a225bbcff2f09b1b84aa1128079d2d8486f2d1c8
       url: "https://github.com/morenk/wenyousite-foundation.git"
     source: git
-    version: "7.6.0"
+    version: "7.6.1"
   win32:
     dependency: transitive
     description:

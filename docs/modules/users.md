@@ -120,7 +120,11 @@ Android 账号设置新增“后台消息提醒”设备开关，默认开启；
 
 ## 10. 跨模块约束
 
-资料头使用全宽单层表面，2:1 封面与 72dp 头像保持；普通工具与内容卡继续复用 Foundation v7.2.0 圆角和间距。头像与封面重叠的部分不再占据资料区高度，昵称靠近头像下方；统计保留最低触控区域并收紧上下留白。签名单独左对齐并保留与昵称的间隔。经验条和数值共用整行，左右边缘与资料正文对齐；数值右对齐，进度条弹性填满剩余空间，两者间隔 8dp。长数值／大字号允许文字在受限宽度内自然换行，仍为进度条保留可见空间。大字号允许统计标签换行。个人工具栏与资料区、内容标签同宽同底色，移除原圆角外框及上下灰色间隔；入口按最长标签和触控区域等宽排列。放大字号后，四项排不下一行时优先排成两行两列，油卡和设置仍然相邻。关闭表情包时，三个入口在支持的手机宽度与字号下等分一行。底部使用细分隔线与内容标签衔接。账号设置仍消费共享设置容器。
+本人和公开资料、主题卡片、帖子与关系列表使用同一个等级徽标。普通与紧凑尺寸只调整排版，都通过当前主题的 Foundation 档位显示 `Lv.N`，不在页面自定义颜色。等级文字保留实际数字，未知的更高等级沿用最高档，无效等级隐藏徽标。
+
+资料头有经验进度时，填充使用当前档的文字色，底轨使用主题的中性底色。经验数值、进度比例、满级和权限沿用原有资料逻辑。普通加载和上传进度继续使用原有样式。
+
+资料头使用全宽单层表面，2:1 封面与 72dp 头像保持；普通工具与内容卡继续复用 Foundation 的圆角和间距。头像与封面重叠的部分不再占据资料区高度，昵称靠近头像下方；统计保留最低触控区域并收紧上下留白。签名单独左对齐并保留与昵称的间隔。经验条和数值共用整行，左右边缘与资料正文对齐；数值右对齐，进度条弹性填满剩余空间，两者间隔 8dp。长数值／大字号允许文字在受限宽度内自然换行，仍为进度条保留可见空间。大字号允许统计标签换行。个人工具栏与资料区、内容标签同宽同底色，移除原圆角外框及上下灰色间隔；入口按最长标签和触控区域等宽排列。放大字号后，四项排不下一行时优先排成两行两列，油卡和设置仍然相邻。关闭表情包时，三个入口在支持的手机宽度与字号下等分一行。底部使用细分隔线与内容标签衔接。账号设置仍消费共享设置容器。
 
 所有主题封面统一复用[只读主题信息流](thread-feed.md)的首帧、半可见立即多张播放／完全离屏停止、省流量与生命周期规则；本模块不另建动画调度器，点击继续进入详情。
 
@@ -132,6 +136,8 @@ Android 账号设置新增“后台消息提醒”设备开关，默认开启；
 关系写操作由 social 管理，users 只负责身份排除和展示同步；“我的”温油统计入口与钱包详情按同一会话 key 观察 `WalletController.summary.balance`，不会用用户资料中的累计收款 `receivedTipTotal` 代替余额；温油流水与用户加油仍由 wallet 管理，成功后 users 重读公开收款统计；社区举报由 reports 提交，users 只提供稳定公开 userId 并排除本人；私聊联系状态、权限和正文由 direct-messages 管理；头像上传由 media；密码、邮箱、会话和注销由 settings/auth。提及候选虽由 Users API 返回，但由 editor 按真实主题上下文管理输入、防抖、竞态和原子插入，users 页面不缓存或展示该隐私投影。注销后的公开身份、头像和内容归属严格采用服务端匿名化投影，不由客户端自行拼装。搜索、Markdown 和私聊入口只传 userId，目标页面重新校验可见性。最近回复中的主楼层由 threads 定位，带父楼 ID 的楼中楼直达 posts 的独立讨论并定位该回复，Markdown 摘要走统一安全纯文本转换。
 
 ## 11. 测试场景与验收条件
+
+- [ ] [等级配色候选](../architecture/level-badge-palette.md)待负责人验收。复查明暗主题下昵称旁的 1、5、6、8、9 级徽标，确认颜色逐档转粉，姓名和正文仍易于辨认。个人经验条应能分辨已完成比例。
 
 检查资料已就绪、加载中、加载失败及关闭表情包四种状态下“设置”只有一个入口，进入账号设置再返回不改变个人资料。游客可使用外观、字号、编辑器工具栏和帮助。核对[普通字号](../../test/features/app_shell/goldens/main_tabs_me_360.png)、[双倍字号](../../test/features/app_shell/goldens/main_tabs_me_320_2x.png)与[游客深色大字](../../test/features/users/goldens/me_guest_320_2x_dark.png)。
 
@@ -181,6 +187,8 @@ Android 账号设置新增“后台消息提醒”设备开关，默认开启；
 不做资料离线缓存、复杂勋章系统或后台用户管理。头像和主页背景只提供当前选图会话内的手动取景，不持久化原图或未确认的取景状态。密码、邮箱、终端与注销已交由 settings/auth 的独立页面管理。“我的”本次不展示本地或云端草稿；契约 5.9 已提供本人协作主题分页，但移动端尚未建立列表入口与任免后的失效链路。契约 5.25 已提供本人关注/粉丝列表的双向关系投影与移除粉丝端点，当前移动端列表仍保持只读，管理按钮、冲突恢复和跨页面缓存失效另行接入。勋章和跨页面关系同步后续接入，公开路由不会绕过关闭的隐私字段。
 
 ## 13. 最近审查的契约版本和后端提交
+
+等级标识与经验条使用 [Foundation v7.6.1 元素契约](https://github.com/morenk/wenyousite-foundation/blob/v7.6.1/docs/elements.md)，正式提交 `a225bbcff2f09b1b84aa1128079d2d8486f2d1c8`。本轮只改变配色，未改动等级或经验字段。
 
 2026-12-17 复核已部署 Backend `1ab27fa3766de7b812c872108b1d9ff555044202`，API `5.45.0-dev.20261215.2`。本次后端更新未改变移动端契约、样例与指南。
 
@@ -303,7 +311,7 @@ Android 账号设置新增“后台消息提醒”设备开关，默认开启；
 
 [个人功能区](../../lib/features/users/presentation/me_personal_tools.dart) · [资料与页签](../../lib/features/users/presentation/me_dashboard.dart) · [设置入口与游客回归](../../test/features/users/me_settings_entry_test.dart)
 
-代码入口：`lib/features/users/application/user_repository_ports.dart`、`lib/features/users/data/`、`lib/main.dart`。参见[动态](moments.md)、[搜索](search.md)、[社交关系](social.md)、[温油钱包](wallet.md)、[社区举报](reports.md)、[治理决定与申诉](moderation.md)、[站内私聊](direct-messages.md)、[设置](settings.md)、[Foundation v6.9.0 Flutter profile](https://github.com/morenk/wenyousite-foundation/blob/v6.9.0/docs/platforms/mobile.md)。
+代码入口：`lib/features/users/application/user_repository_ports.dart`、`lib/features/users/data/`、`lib/features/users/presentation/user_profile_header.dart`、`lib/core/widgets/wenyou_level_badge.dart`、`lib/main.dart`。参见[动态](moments.md)、[搜索](search.md)、[社交关系](social.md)、[温油钱包](wallet.md)、[社区举报](reports.md)、[治理决定与申诉](moderation.md)、[站内私聊](direct-messages.md)、[设置](settings.md)、[Foundation v6.9.0 Flutter profile](https://github.com/morenk/wenyousite-foundation/blob/v6.9.0/docs/platforms/mobile.md)。
 
 个人简介的可见计数、读屏剩余字数和提交校验统一按 trim 后的 Unicode 码点计数；组合 emoji 超过 255 时保留输入并在提交前拦截。
 

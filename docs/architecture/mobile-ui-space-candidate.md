@@ -16,7 +16,7 @@
 | [动态](../../test/features/moments/goldens/moment_waterfall_360.png) | 112 | 56 | 56 | 发现、关注和搜索同排 |
 | [消息](../../test/features/notifications/goldens/notification_tabs_360.png) | 160 | 56 | 104 | 通知、私聊、筛选和全部已读同排 |
 | [我的](https://github.com/morenk/wenyousite-mobile/blob/708ebaaf8dd8e1862d638b5e94790b7fe8ef3eea/test/features/users/goldens/me_page_360_light.png?raw=true) | 540 | 468 | 72 | 从资料头开始，设置跟随内容页签固定 |
-| [收藏](../../test/features/social/goldens/bookmarks_390_light_1x.png) | 160 | 104 | 56 | 内容类型、新建及可用的管理操作同排 |
+| [收藏](https://github.com/morenk/wenyousite-mobile/blob/db23904eda562bc79ae5e1f6ae3dd8fce5b91af6/test/features/social/goldens/bookmarks_390_light_1x.png?raw=true) | 160 | 104 | 56 | 内容类型、新建及可用的管理操作同排 |
 | [子贴管理](../../test/features/threads/goldens/subthread_management_list_360.png) | 152 | 72 | 80 | 添加子贴放到管理页右上角 |
 
 收藏样例宽 390dp，其余宽 360dp，均为默认字号、无公告的独立页面样例。消息启用私聊且有未读，“我的”设置了 2∶1 主页背景和个性签名，子贴管理使用单独的管理页。资料内容、系统安全区、公告、权限、文字缩放与实际分类数量会影响真机位置。大字号下允许额外一行或横向浏览长分类，不缩小系统字号或操作热区。

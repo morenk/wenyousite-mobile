@@ -10,7 +10,7 @@
 
 | 360dp 默认字号 | 400dp 已选条件 | 320dp 双倍字号、深色 |
 | --- | --- | --- |
-| [![首页及底部导航](../../test/features/app_shell/goldens/main_tabs_home_360.png)](../../test/features/app_shell/goldens/main_tabs_home_360.png) | [![演绎、最近活跃、招募中](../../test/features/home/goldens/home_filters_400_light.png)](../../test/features/home/goldens/home_filters_400_light.png) | [![大字下的排序与状态菜单](../../test/features/home/goldens/home_filters_320_dark_2x.png)](../../test/features/home/goldens/home_filters_320_dark_2x.png) |
+| [![首页及底部导航](https://github.com/morenk/wenyousite-mobile/blob/56c57b8fc18b29b2535976803f2187a0149de6a4/test/features/app_shell/goldens/main_tabs_home_360.png?raw=true)](https://github.com/morenk/wenyousite-mobile/blob/56c57b8fc18b29b2535976803f2187a0149de6a4/test/features/app_shell/goldens/main_tabs_home_360.png?raw=true) | [![演绎、最近活跃、招募中](https://github.com/morenk/wenyousite-mobile/blob/56c57b8fc18b29b2535976803f2187a0149de6a4/test/features/home/goldens/home_filters_400_light.png?raw=true)](https://github.com/morenk/wenyousite-mobile/blob/56c57b8fc18b29b2535976803f2187a0149de6a4/test/features/home/goldens/home_filters_400_light.png?raw=true) | [![大字下的排序与状态菜单](https://github.com/morenk/wenyousite-mobile/blob/56c57b8fc18b29b2535976803f2187a0149de6a4/test/features/home/goldens/home_filters_320_dark_2x.png?raw=true)](https://github.com/morenk/wenyousite-mobile/blob/56c57b8fc18b29b2535976803f2187a0149de6a4/test/features/home/goldens/home_filters_320_dark_2x.png?raw=true) |
 
 以上为 Flutter 测试渲染，使用固定字体和示例数据。左侧含系统安全区和底栏，另两张仅含首页内容。以 360dp 默认字号、没有公告的场景为例，从顶部安全区下缘测量。
 

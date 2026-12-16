@@ -15,7 +15,7 @@
 | 游客 | 登录行下方直接显示偏好与帮助，可进入外观、主题帖字号、编辑器工具栏和故障诊断。 |
 | 历史地址 | 旧目录及详情在应用路由内回到“我的”，不带回参数。没有新增 Android 外部链接。 |
 
-[普通字号](../../test/features/app_shell/goldens/main_tabs_me_360.png) · [双倍字号](../../test/features/app_shell/goldens/main_tabs_me_320_2x.png) · [深色大字](../../test/features/users/goldens/me_page_320_2x_dark.png) · [游客](../../test/features/users/goldens/me_guest_400_light.png)
+[普通字号](https://github.com/morenk/wenyousite-mobile/blob/b5810663a7b5ef4933604a9a841c63f4bd342896/test/features/app_shell/goldens/main_tabs_me_360.png?raw=true) · [双倍字号](https://github.com/morenk/wenyousite-mobile/blob/b5810663a7b5ef4933604a9a841c63f4bd342896/test/features/app_shell/goldens/main_tabs_me_320_2x.png?raw=true) · [深色大字](https://github.com/morenk/wenyousite-mobile/blob/b5810663a7b5ef4933604a9a841c63f4bd342896/test/features/users/goldens/me_page_320_2x_dark.png?raw=true) · [游客](../../test/features/users/goldens/me_guest_400_light.png)
 
 ## 验证范围
 
