@@ -133,7 +133,7 @@ Android 账号设置新增“后台消息提醒”设备开关，默认开启；
 
 ## 11. 测试场景与验收条件
 
-- [ ] [阅读跳转候选](../architecture/discussion-navigation-performance.md)待负责人验收。从最近回复进入楼中楼，普通返回应回到原资料页，不能先出现中间主题页。
+- [x] [阅读跳转](../architecture/discussion-navigation-performance.md)已通过验收。从最近回复进入楼中楼，普通返回应回到原资料页，不能先出现中间主题页。
 
 - 2026-09-28 “我的”关注／粉丝数与列表差异：真实页面下拉、粉丝移除后返回及旧刷新迟到的消费者回归在原应用实现上验证，应用源码未变；服务端统计已注销互关对象的口径差异交 Backend 修复，原问题待负责人复验。详见[关系数量排查](../architecture/profile-follow-counts-investigation.md)。
 

@@ -64,7 +64,7 @@ Android 后台消息提醒默认开启，可在账号设置按设备关闭，选
 
 ## 6. 状态模型和数据流
 
-页面转场性能候选，待负责人验收。共享推入和全屏过渡在同一次动画中复用曲线与方向状态。父动画更换或页面销毁时释放监听。进入途中返回应从当前进度折返，继续遵循系统减少动画设置和已有平台返回手势。验证见[阅读跳转候选](../architecture/discussion-navigation-performance.md)。
+页面转场性能优化已通过验收。共享推入和全屏过渡在同一次动画中复用曲线与方向状态。父动画更换或页面销毁时释放监听。进入途中返回应从当前进度折返，继续遵循系统减少动画设置和已有平台返回手势。验证见[阅读跳转](../architecture/discussion-navigation-performance.md)。
 
 创作可靠性候选／待负责人验收：系统返回由应用 `WenyouRouterDelegate` 处理空初始化配置，并将连续返回合并为一次在途操作；正常 Navigator／Shell、弹层、PopScope 与根 `onExit` 保留优先级。等待退出期间配置变化时终止旧返回，不返回新页面。诊断遇空配置清空旧路由名称。离线证据与 HONOR 未覆盖边界见[创作候选](../architecture/compose-reliability-candidate.md)。
 
