@@ -23,8 +23,15 @@ final class MarkdownSourceProtection {
   final _listScopes = <_ListScope>[];
   late final List<String> _parseLines;
 
+  static final _emptyTag = RegExp('<br', caseSensitive: false);
+
+  static bool mayContainEmptyParagraph(String source) =>
+      _emptyTag.hasMatch(source);
+
   static MarkdownSourceProtection analyze(List<String> lines) {
     final raw = _analyze(lines);
+    // 第二遍只增加独占 <br> 行的识别，自定义字号和颜色等标签无需重扫。
+    if (!lines.any(mayContainEmptyParagraph)) return raw;
     return _analyze(lines, protectedCode: raw.codeLines);
   }
 

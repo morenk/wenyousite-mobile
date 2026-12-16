@@ -12,12 +12,15 @@ final class MarkdownInlineSource {
   final code = <MarkdownSourceRange>[];
   final metadata = <MarkdownSourceRange>[];
   final html = <MarkdownSourceRange>[];
+  // 保护范围只包括代码、HTML、链接与图片目标，以及网址和邮箱。
+  static final _candidate = RegExp(r'[`<\[.:@]');
 
   static MarkdownInlineSource analyze(
     String source, {
     void Function(int opening, MarkdownSourceRange target)? onLink,
   }) {
     final result = MarkdownInlineSource._();
+    if (!_candidate.hasMatch(source)) return result;
     md.Document(
       encodeHtml: false,
       extensionSet: md.ExtensionSet.gitHubFlavored,

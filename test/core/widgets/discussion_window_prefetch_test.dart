@@ -23,6 +23,62 @@ class _Reading extends ReadingQuickScrollController {
 }
 
 void main() {
+  testWidgets('同一条目仅更新游标时继续补页，旧子贴的慢请求不阻塞当前子贴', (tester) async {
+    final scroll = ScrollController();
+    final reading = _Reading(scroll)..visibleId = 'end';
+    final prefetch = DiscussionWindowPrefetch(
+      reading: reading,
+      isMounted: () => true,
+    );
+    addTearDown(prefetch.dispose);
+    addTearDown(reading.dispose);
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ListView(
+          controller: scroll,
+          children: const [SizedBox(height: 2600)],
+        ),
+      ),
+    );
+    final first = Completer<void>();
+    final second = Completer<void>();
+    final requests = <String>[];
+    void update(String scope, String cursor) {
+      reading.synchronize(scope: scope, enabled: true);
+      prefetch.update(
+        ids: const ['end'],
+        ready: true,
+        hasBefore: false,
+        hasAfter: true,
+        afterCursor: cursor,
+        load: (_) async {
+          requests.add('$scope-$cursor');
+          if (scope == 'a') await first.future;
+          if (scope == 'b' && cursor == 'x') await second.future;
+        },
+      );
+    }
+
+    update('a', 'x');
+    await tester.pump();
+    update('b', 'x');
+    await tester.pump();
+    expect(requests, ['a-x', 'b-x']);
+    first.complete();
+    await tester.pump();
+    update('b', 'y');
+    await tester.pump();
+    expect(requests, ['a-x', 'b-x']);
+    second.complete();
+    await tester.pumpAndSettle();
+    expect(requests, ['a-x', 'b-x', 'b-y']);
+    update('b', 'y');
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(3));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('同一可见楼层像素抖动不重下已拒绝的相邻页', (tester) async {
     final scroll = ScrollController();
     final reading = _Reading(scroll)..visibleId = '99';
@@ -106,9 +162,12 @@ void main() {
     );
     await tester.pump();
     expect(requests, [false]);
-    now += const Duration(milliseconds: 100);
-    scroll.jumpTo(800);
-    reading.changed();
+    for (var i = 1; i <= 4; i++) {
+      now += const Duration(milliseconds: 16);
+      scroll.jumpTo(1000 - i * .25);
+      reading.changed();
+      if (i < 4) expect(prefetch.canApply, isTrue);
+    }
     expect(prefetch.canApply, isFalse);
     // 主动定位接管后不再调度下一次相邻读取。
     prefetch.update(

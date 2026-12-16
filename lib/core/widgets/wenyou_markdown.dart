@@ -18,6 +18,7 @@ import 'package:wenyousite_mobile/core/markdown/markdown_mention_target.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_quote_line_syntax.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_reader_leading_space_syntax.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_reader_paragraph_syntax.dart';
+import 'package:wenyousite_mobile/core/markdown/markdown_reader_text_run_syntax.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_source_protection.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_text_color.dart';
 import 'package:wenyousite_mobile/core/media/media_audio.dart';
@@ -28,6 +29,7 @@ import 'package:wenyousite_mobile/core/text_fonts/text_font_scope.dart';
 import 'package:wenyousite_mobile/core/widgets/discussion_selection_scope.dart';
 import 'package:wenyousite_mobile/core/widgets/markdown_internal_reference_projection.dart';
 import 'package:wenyousite_mobile/core/widgets/markdown_text_color_builder.dart';
+import 'package:wenyousite_mobile/core/widgets/reading_markdown_cache.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_body_divider.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_dice_node.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_inline_text_elements.dart';
@@ -271,28 +273,54 @@ class _WenyouMarkdownState extends State<WenyouMarkdown>
   }
 
   void _prepareData() {
-    final normalized = MarkdownContent.literalizeUnsupported(
-      MarkdownEmptyParagraphs.recoverLegacy(
-        MarkdownSourceProtection.prepareForReader(widget.data),
-      ),
-      imageAlignment: true,
+    _renderedBody = null;
+    final source = MarkdownEmptyParagraphs.recoverLegacy(
+      MarkdownSourceProtection.prepareForReader(widget.data),
     );
-    final prepared = projectMarkdownInternalReferences(
-      MarkdownEmptyParagraphs.prepareForLineEditor(
+    // 在保护区和段落解析前处理无歧义的普通回复。裸站内地址、下划线
+    // 标题和行尾硬换行仍需走完整投影；换回纯文字时清除上篇的映射。
+    if (widget.enablePlainTextFastPath &&
+        _isUnambiguousPlainText(source) &&
+        !source.contains('/') &&
+        !source.contains('=') &&
+        !source.contains('  \n') &&
+        !source.endsWith('  ')) {
+      _normalizedData = source;
+      _renderSegments = const [];
+      _internalReferences = const [];
+      _imageReferences = const {};
+      _segmentImageStarts = const [];
+      _segmentSeparators = const [];
+      _usesPlainTextFastPath = true;
+      return;
+    }
+    String prepare() {
+      final normalized = MarkdownContent.literalizeUnsupported(
+        source,
+        imageAlignment: true,
+      );
+      return MarkdownEmptyParagraphs.prepareForLineEditor(
         MarkdownInlineBoundary.canonicalizeDocument(normalized),
-      ),
+      );
+    }
+
+    final prepared = projectMarkdownInternalReferences(
+      ReadingMarkdownScope.maybeOf(context)?.putIfAbsent(source, prepare) ??
+          prepare(),
     );
     _normalizedData = prepared.data;
     _renderSegments = prepared.segments;
     _internalReferences = prepared.references;
-    final referenceDocument = md.Document(
-      extensionSet: md.ExtensionSet.gitHubFlavored,
-    );
-    // 没有引用定义起始行时，避免为图片引用映射再解析整篇正文。
-    if (RegExp(r'\]\s*:').hasMatch(_normalizedData)) {
+    if (_normalizedData.contains('![') &&
+        _referenceDefinition.hasMatch(_normalizedData)) {
+      final referenceDocument = md.Document(
+        extensionSet: md.ExtensionSet.gitHubFlavored,
+      );
       referenceDocument.parse(_normalizedData);
+      _imageReferences = referenceDocument.linkReferences;
+    } else {
+      _imageReferences = {};
     }
-    _imageReferences = referenceDocument.linkReferences;
     var imageIndex = 0;
     _segmentImageStarts = _renderSegments.length == 1
         ? [0]
@@ -300,10 +328,12 @@ class _WenyouMarkdownState extends State<WenyouMarkdown>
             for (final segment in _renderSegments)
               () {
                 final start = imageIndex;
-                imageIndex += MarkdownImageOccurrenceSyntax.count(
-                  segment.markdown,
-                  references: _imageReferences,
-                );
+                if (segment.markdown.contains('![')) {
+                  imageIndex += MarkdownImageOccurrenceSyntax.count(
+                    segment.markdown,
+                    references: _imageReferences,
+                  );
+                }
                 return start;
               }(),
           ];
@@ -318,7 +348,6 @@ class _WenyouMarkdownState extends State<WenyouMarkdown>
         prepared.references.isEmpty &&
         _renderSegments.every((segment) => !segment.isAligned) &&
         _isUnambiguousPlainText(prepared.data);
-    _renderedBody = null;
   }
 
   Widget _buildMarkdownSegments() {
@@ -408,17 +437,24 @@ class _WenyouMarkdownState extends State<WenyouMarkdown>
     blockSyntaxes: [
       const md.SetextHeaderSyntax(),
       const MarkdownQuoteLineSyntax(_emptyParagraphTag),
-      MarkdownLiteralRowsSyntax(
-        isAtomicLine: widget.mediaAudios.isEmpty
-            ? null
-            : (line) =>
-                  MarkdownAudioProjection.fromLine(line, widget.mediaAudios) !=
-                  null,
-      ),
-      _EmptyParagraphBlockSyntax(),
-      const MarkdownReaderParagraphSyntax(),
+      if (MarkdownSourceProtection.mayContainEmptyParagraph(data)) ...[
+        MarkdownLiteralRowsSyntax(
+          isAtomicLine: widget.mediaAudios.isEmpty
+              ? null
+              : (line) =>
+                    MarkdownAudioProjection.fromLine(
+                      line,
+                      widget.mediaAudios,
+                    ) !=
+                    null,
+        ),
+        _EmptyParagraphBlockSyntax(),
+      ],
+      if (data.contains('<') || data.contains('\u00a0'))
+        const MarkdownReaderParagraphSyntax(),
     ],
     inlineSyntaxes: [
+      MarkdownReaderTextRunSyntax(),
       MarkdownReaderLeadingSpaceSyntax(),
       MarkdownTextColorSyntax(),
       MarkdownImageOccurrenceSyntax(
@@ -647,6 +683,7 @@ final _markdownMeaningfulCharacter = RegExp(
   unicode: true,
 );
 final _plainTextParagraphBreak = RegExp(r'\n[ \t]*\n+', unicode: true);
+final _referenceDefinition = RegExp(r'\]\s*:');
 
 bool _isUnambiguousPlainText(String data) {
   if (_markdownMeaningfulCharacter.hasMatch(data) || data.contains('\t')) {

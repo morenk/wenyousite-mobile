@@ -95,7 +95,11 @@ abstract final class MarkdownTextColor {
     return valid(nodes) ? nodes : null;
   }
 
+  static final _styleOrLink = RegExp(r'[*_~\[.:@]');
+
   static bool hasCrossingMarks(String value) {
+    // 只有强调、删除线和链接可能跨越样式边界。
+    if (!_styleOrLink.hasMatch(value)) return false;
     bool visit(List<md.Node> nodes, bool styled) => nodes.any((node) {
       if (node is md.Text) {
         return styled &&
@@ -154,6 +158,9 @@ abstract final class MarkdownTextColor {
 class MarkdownTextColorSyntax extends md.InlineSyntax {
   MarkdownTextColorSyntax() : super(MarkdownTextColor.opening.pattern);
 
+  String? _checkedSource;
+  bool _crossing = false;
+
   @override
   bool tryMatch(md.InlineParser parser, [int? startMatchPos]) {
     final match = pattern.matchAsPrefix(
@@ -166,7 +173,12 @@ class MarkdownTextColorSyntax extends md.InlineSyntax {
       allowUnknownFonts: true,
     );
     if (attributes == null) return false;
-    if (MarkdownTextColor.hasCrossingMarks(parser.source)) return false;
+    // 多个标签共用同一段源码，整段交叉检查只需执行一次。
+    if (_checkedSource != parser.source) {
+      _crossing = MarkdownTextColor.hasCrossingMarks(parser.source);
+      _checkedSource = parser.source;
+    }
+    if (_crossing) return false;
     final range = MarkdownTextColor.range(parser.source, match);
     if (range == null) return false;
     final nodes = MarkdownTextColor.parseInner(range.inner);

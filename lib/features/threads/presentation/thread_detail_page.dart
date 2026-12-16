@@ -256,6 +256,8 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
       }
     });
     _quickScroll.synchronize(
+      hasBefore: state.hasBefore,
+      hasAfter: state.hasMore,
       contentRevision: (state.floors, state.selectedSubthread?.body),
       scope: (
         widget.threadId,
@@ -290,6 +292,8 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
     controller.canApplyPage = () => _prefetch.canApply;
     controller.beforeWindowApply = _quickScroll.preserveVisiblePosition;
     _prefetch.update(
+      beforeCursor: state.window?.beforeCursor,
+      afterCursor: state.window?.afterCursor,
       ids: state.floors.map((item) => item.id).toList(),
       ready:
           !_publishedNavigation.loading &&

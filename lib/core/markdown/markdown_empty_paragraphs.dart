@@ -75,7 +75,12 @@ class MarkdownEmptyParagraphs {
   /// paragraphs. This removes only separators adjacent to a protocol marker;
   /// ordinary paragraph boundaries remain unchanged.
   static String prepareForLineEditor(String markdown) {
-    final lines = recoverLegacy(markdown).split('\n');
+    final recovered = recoverLegacy(markdown);
+    // 只有显式空段两侧的分隔行需要二次处理。
+    if (!MarkdownSourceProtection.mayContainEmptyParagraph(recovered)) {
+      return recovered;
+    }
+    final lines = recovered.split('\n');
     final protectedLines = _protectedLineIndexes(lines);
     for (var index = 0; index < lines.length; index++) {
       if (protectedLines.contains(index)) continue;

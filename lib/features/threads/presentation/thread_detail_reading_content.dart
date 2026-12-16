@@ -105,29 +105,35 @@ List<Widget> buildThreadDetailReadingSlivers(
         ),
       )
     else ...[
-      SliverToBoxAdapter(
-        child: WenyouContentFrame(
-          key: subthreadScroll.bodyKey,
-          top: context.wenyouTokens.space8,
-          bottom: context.wenyouTokens.space12,
-          child: KeyedSubtree(
-            key: renderGeometry.bodyKey,
-            child: ReadingPositionAnchor(
-              controller: quickScroll,
-              label: '子贴正文',
-              child: ThreadSubthreadBody(
-                detail,
-                selected!,
-                onEdit: onCompose,
-                galleryOrder: state.floorOrder.name == 'newest'
-                    ? ReadingGalleryOrder.newest
-                    : ReadingGalleryOrder.oldest,
-                galleryAuthorId: state.floorAuthorId,
-                diagnosticMarkdownKey: renderGeometry.markdownKey,
+      DiscussionSliverList(
+        key: ValueKey(('subthread-body', selected!.id)),
+        leading: true,
+        scope: selected.id,
+        onCorrection: quickScroll.applyLayoutCorrection,
+        delegate: SliverChildListDelegate([
+          WenyouContentFrame(
+            key: subthreadScroll.bodyKey,
+            top: context.wenyouTokens.space8,
+            bottom: context.wenyouTokens.space12,
+            child: KeyedSubtree(
+              key: renderGeometry.bodyKey,
+              child: ReadingPositionAnchor(
+                controller: quickScroll,
+                label: '子贴正文',
+                child: ThreadSubthreadBody(
+                  detail,
+                  selected,
+                  onEdit: onCompose,
+                  galleryOrder: state.floorOrder.name == 'newest'
+                      ? ReadingGalleryOrder.newest
+                      : ReadingGalleryOrder.oldest,
+                  galleryAuthorId: state.floorAuthorId,
+                  diagnosticMarkdownKey: renderGeometry.markdownKey,
+                ),
               ),
             ),
           ),
-        ),
+        ]),
       ),
       if (actions.failure != null)
         SliverToBoxAdapter(
@@ -199,6 +205,7 @@ List<Widget> buildThreadDetailReadingSlivers(
         )
       else
         DiscussionSliverList(
+          onCorrection: quickScroll.applyLayoutCorrection,
           key: itemListKey,
           scope: (selected.id, state.floorOrder, state.floorAuthorId),
           delegate: SliverChildBuilderDelegate(

@@ -197,6 +197,29 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('长首楼已测得的滑杆范围在重新触摸正文时不被懒列表估计覆盖', (tester) async {
+    final state = await mountReadingScroll(tester, initialCount: 80);
+    state.quick.setKeyboardFocus(true);
+    await tester.pumpAndSettle();
+    state.quick.beginDrag(.5);
+    await tester.pumpAndSettle();
+    state.quick.endDrag(.5);
+    state.quick.setKeyboardFocus(false);
+    state.quick.close();
+    await tester.pumpAndSettle();
+    expect(state.quick.fraction, closeTo(.5, .01));
+    final drag = await tester.startGesture(const Offset(100, 300));
+    await drag.moveBy(const Offset(0, -40));
+    await tester.pump(const Duration(milliseconds: 16));
+    final position = state.scroll.offset;
+    await drag.moveBy(const Offset(0, -20));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(state.scroll.offset, closeTo(position + 20, .5));
+    expect(state.quick.fraction, inExclusiveRange(.5, .52));
+    await drag.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('校正后的阅读范围在图片撑高和新页到达后失效', (tester) async {
     final state = await mountReadingScroll(tester, initialCount: 80);
     state.quick.setKeyboardFocus(true);

@@ -199,6 +199,8 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
     final state = ref.watch(provider);
     final isTargetEntry = focusedReplyId != null && !_targetCancelled;
     _quickScroll.synchronize(
+      hasBefore: state.hasBefore,
+      hasAfter: state.hasMore,
       contentRevision: (state.root, state.replies),
       scope: (
         threadId,
@@ -217,6 +219,8 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
     controller.canApplyPage = () => _prefetch.canApply;
     controller.beforeWindowApply = _quickScroll.preserveVisiblePosition;
     _prefetch.update(
+      beforeCursor: state.window?.beforeCursor,
+      afterCursor: state.window?.afterCursor,
       ids: state.replies.map((item) => item.id).toList(),
       ready:
           (!isTargetEntry || _targetRevealed) &&

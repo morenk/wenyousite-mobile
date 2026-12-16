@@ -176,11 +176,14 @@ class PostDiscussionList extends StatelessWidget {
               horizontal,
               0,
             ),
-            sliver: SliverList.list(
-              children: [
+            sliver: DiscussionSliverList(
+              leading: true,
+              scope: root.id,
+              onCorrection: quickScroll.applyLayoutCorrection,
+              delegate: SliverChildListDelegate([
                 for (final child in leadingWidgets)
                   WenyouConstrainedWidth(child: child),
-              ],
+              ]),
             ),
           ),
           if (state.replies.isEmpty)
@@ -199,6 +202,7 @@ class PostDiscussionList extends StatelessWidget {
             SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: horizontal),
               sliver: DiscussionSliverList(
+                onCorrection: quickScroll.applyLayoutCorrection,
                 key: itemListKey,
                 scope: (root.id, state.order, state.authorId),
                 delegate: SliverChildBuilderDelegate(

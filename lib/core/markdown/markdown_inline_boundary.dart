@@ -9,6 +9,10 @@ import 'package:wenyousite_mobile/core/markdown/markdown_inline_code_scanner.dar
 abstract final class MarkdownInlineBoundary {
   static const _tokens = <String>['***', '___', '**', '__', '~~', '*', '_'];
 
+  // 只在定界符、转义或保护区可能开始的位置检查语法。前后字符仍从
+  // 原始字符串读取，保留标点边界与代理对的语义。
+  static final _inlineStart = RegExp(r'[\\`<!\[*_~]');
+
   static final _definition = RegExp(r'^ {0,3}\[([^\]\r\n]+)\]:');
   static final _openingFence = RegExp(r'^ {0,3}(`{3,}|~{3,})');
   static final _closingFence = RegExp(r'^ {0,3}(`{3,}|~{3,})[\t ]*\r?$');
@@ -80,6 +84,8 @@ abstract final class MarkdownInlineBoundary {
     var index = 0;
     var changed = false;
     while (index < source.length) {
+      index = source.indexOf(_inlineStart, index);
+      if (index < 0) break;
       // Inspect the escaped character on the next iteration. That lets an
       // escaped opening delimiter consume its own closing delimiter before a
       // later, independent candidate is considered.
@@ -254,6 +260,8 @@ abstract final class MarkdownInlineBoundary {
     var index = start;
     var containsProtected = false;
     while (index < source.length) {
+      index = source.indexOf(_inlineStart, index);
+      if (index < 0) break;
       if (source[index] == r'\') {
         index += index + 1 < source.length ? 2 : 1;
         continue;

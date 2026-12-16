@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:wenyousite_mobile/core/widgets/reading_markdown_cache.dart';
 import 'package:wenyousite_mobile/core/widgets/reading_quick_scroll_controller.dart';
 import 'package:wenyousite_mobile/core/widgets/reading_quick_scroll_overlay.dart';
 
@@ -30,19 +31,22 @@ class ReadingProgressViewport extends StatelessWidget {
     loading: loading,
     loadFailed: loadFailed,
     bottomObstructionKey: bottomObstructionKey,
-    child: Listener(
-      onPointerCancel: (_) => controller.close(),
-      child: NotificationListener<ScrollMetricsNotification>(
-        onNotification: (notification) {
-          if (notification.depth == 0 &&
-              notification.metrics.axis == Axis.vertical) {
-            controller.scheduleSnapshot();
-          }
-          return false;
-        },
-        child: NotificationListener<ScrollNotification>(
-          onNotification: controller.handleScroll,
-          child: child,
+    child: ReadingMarkdownScope(
+      cache: controller.markdownCache,
+      child: Listener(
+        onPointerCancel: (_) => controller.close(),
+        child: NotificationListener<ScrollMetricsNotification>(
+          onNotification: (notification) {
+            if (notification.depth == 0 &&
+                notification.metrics.axis == Axis.vertical) {
+              controller.scheduleSnapshot();
+            }
+            return false;
+          },
+          child: NotificationListener<ScrollNotification>(
+            onNotification: controller.handleScroll,
+            child: child,
+          ),
         ),
       ),
     ),
