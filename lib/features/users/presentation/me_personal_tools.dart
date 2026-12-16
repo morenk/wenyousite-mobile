@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
@@ -6,7 +8,7 @@ import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_settings_row.dart';
 
-/// 私人资源入口独立于资料操作，避免与公开内容或编辑资料混为一组。
+/// 个人常用入口随资料区滚动，内容页签独立吸顶。
 class MePersonalTools extends StatelessWidget {
   const MePersonalTools({required this.stickersEnabled, super.key});
 
@@ -36,10 +38,10 @@ class MePersonalTools extends StatelessWidget {
         onPressed: () => context.pushNamed('wallet'),
       ),
       _ToolEntry(
-        key: const Key('me-open-toolbox'),
-        icon: WenyouIconIds.contentCategory,
-        label: '工具箱',
-        onPressed: () => context.pushNamed(AppRouteNames.toolbox),
+        key: const Key('me-open-settings'),
+        icon: WenyouIconIds.actionSettings,
+        label: '设置',
+        onPressed: () => context.pushNamed(AppRouteNames.meSettings),
       ),
     ];
     return Semantics(
@@ -56,7 +58,7 @@ class MePersonalTools extends StatelessWidget {
           ),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              var minimumWidth = tokens.minimumTouchTarget;
+              var widestLabel = 0.0;
               for (final entry in entries) {
                 final label = TextPainter(
                   text: TextSpan(
@@ -66,18 +68,25 @@ class MePersonalTools extends StatelessWidget {
                   textDirection: Directionality.of(context),
                   textScaler: MediaQuery.textScalerOf(context),
                 )..layout();
-                final width = label.width + tokens.space16;
-                if (width > minimumWidth) minimumWidth = width;
+                widestLabel = math.max(widestLabel, label.width);
                 label.dispose();
               }
-              // 大字按实际标签宽度换行，避免把三个字拆成竖列。
-              final columns = (constraints.maxWidth / minimumWidth)
+              final minimumWidth = math.max(
+                tokens.minimumTouchTarget,
+                widestLabel + tokens.space4 * 2,
+              );
+              final capacity = (constraints.maxWidth / minimumWidth)
                   .floor()
                   .clamp(1, entries.length);
+              // 四项放不下时平分成两排，避免设置独占末行。
+              final rows = (entries.length / capacity).ceil();
+              final columns = (entries.length / rows).ceil();
               final cellWidth = constraints.maxWidth / columns;
+              final iconWithGap = tokens.space32 + tokens.space8;
               final inline =
-                  cellWidth >= minimumWidth + tokens.space32 + tokens.space8;
+                  cellWidth >= widestLabel + iconWithGap + tokens.space8 * 2;
               return Wrap(
+                alignment: WrapAlignment.center,
                 children: [
                   for (final entry in entries)
                     SizedBox(
@@ -130,7 +139,7 @@ class _ToolEntry {
             tokens.minimumTouchTarget,
           ),
           padding: EdgeInsets.symmetric(
-            horizontal: tokens.space8,
+            horizontal: inline ? tokens.space8 : tokens.space4,
             vertical: tokens.space4,
           ),
         ),

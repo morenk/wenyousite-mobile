@@ -101,8 +101,17 @@ void registerMePageDashboardProfileCases() {
     final settings = find.byKey(const Key('me-open-settings'));
     expect(settings.hitTestable(), findsOneWidget);
     expect(
-      tester.getCenter(settings).dy,
-      closeTo(tester.getCenter(find.byKey(const Key('me-content-tabs'))).dy, 1),
+      find.descendant(
+        of: find.byKey(const Key('me-personal-tools')),
+        matching: settings,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.getBottomLeft(settings).dy,
+      lessThanOrEqualTo(
+        tester.getTopLeft(find.byKey(const Key('me-content-tabs'))).dy,
+      ),
     );
     expect(find.text('我的内容'), findsNothing);
     await tester.drag(find.byType(NestedScrollView), const Offset(0, -240));

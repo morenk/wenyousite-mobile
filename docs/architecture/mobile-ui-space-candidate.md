@@ -1,5 +1,7 @@
 # 主栏与功能页布局候选
 
+> 本文保留 `db23904e` 当时的检查和截图。个人功能区后续调整见[当前个人中心](../modules/users.md#11-测试场景与验收条件)。
+
 2026-12-16 · 首页排头同排已获负责人确认，其余范围仍为候选
 
 任务分支 `codex/20261216-mobile-ui-space`，对照基线为 `origin/dev` 的 `0cf460b1`。仅修改移动端展示和页面内操作，不改接口、写入策略、权限、持久化和 Android 配置。
@@ -13,7 +15,7 @@
 | [首页](../../test/features/home/goldens/home_soft_surfaces_360_light.png) | 160 | 104 | 56 | 品牌、排序、招募状态和搜索同排，分类单列一行 |
 | [动态](../../test/features/moments/goldens/moment_waterfall_360.png) | 112 | 56 | 56 | 发现、关注和搜索同排 |
 | [消息](../../test/features/notifications/goldens/notification_tabs_360.png) | 160 | 56 | 104 | 通知、私聊、筛选和全部已读同排 |
-| [我的](../../test/features/users/goldens/me_page_360_light.png) | 540 | 468 | 72 | 从资料头开始，设置跟随内容页签固定 |
+| [我的](https://github.com/morenk/wenyousite-mobile/blob/708ebaaf8dd8e1862d638b5e94790b7fe8ef3eea/test/features/users/goldens/me_page_360_light.png?raw=true) | 540 | 468 | 72 | 从资料头开始，设置跟随内容页签固定 |
 | [收藏](../../test/features/social/goldens/bookmarks_390_light_1x.png) | 160 | 104 | 56 | 内容类型、新建及可用的管理操作同排 |
 | [子贴管理](../../test/features/threads/goldens/subthread_management_list_360.png) | 152 | 72 | 80 | 添加子贴放到管理页右上角 |
 
@@ -25,10 +27,10 @@
 
 | 首页 | 动态 | 消息 | 我的 |
 | --- | --- | --- | --- |
-| [![首页 360dp 默认字号](../../test/features/app_shell/goldens/main_tabs_home_360.png)](../../test/features/app_shell/goldens/main_tabs_home_360.png) | [![动态 360dp 默认字号](../../test/features/app_shell/goldens/main_tabs_moments_360.png)](../../test/features/app_shell/goldens/main_tabs_moments_360.png) | [![消息 360dp 默认字号](../../test/features/app_shell/goldens/main_tabs_messages_360.png)](../../test/features/app_shell/goldens/main_tabs_messages_360.png) | [![我的 360dp 默认字号](../../test/features/app_shell/goldens/main_tabs_me_360.png)](../../test/features/app_shell/goldens/main_tabs_me_360.png) |
-| [![首页 320dp 双倍字号](../../test/features/app_shell/goldens/main_tabs_home_320_2x.png)](../../test/features/app_shell/goldens/main_tabs_home_320_2x.png) | [![动态 320dp 双倍字号](../../test/features/app_shell/goldens/main_tabs_moments_320_2x.png)](../../test/features/app_shell/goldens/main_tabs_moments_320_2x.png) | [![消息 320dp 双倍字号](../../test/features/app_shell/goldens/main_tabs_messages_320_2x.png)](../../test/features/app_shell/goldens/main_tabs_messages_320_2x.png) | [![我的 320dp 双倍字号](../../test/features/app_shell/goldens/main_tabs_me_320_2x.png)](../../test/features/app_shell/goldens/main_tabs_me_320_2x.png) |
+| [![首页 360dp 默认字号](../../test/features/app_shell/goldens/main_tabs_home_360.png)](../../test/features/app_shell/goldens/main_tabs_home_360.png) | [![动态 360dp 默认字号](../../test/features/app_shell/goldens/main_tabs_moments_360.png)](../../test/features/app_shell/goldens/main_tabs_moments_360.png) | [![消息 360dp 默认字号](../../test/features/app_shell/goldens/main_tabs_messages_360.png)](../../test/features/app_shell/goldens/main_tabs_messages_360.png) | [![我的 360dp 默认字号](https://github.com/morenk/wenyousite-mobile/blob/708ebaaf8dd8e1862d638b5e94790b7fe8ef3eea/test/features/app_shell/goldens/main_tabs_me_360.png?raw=true)](https://github.com/morenk/wenyousite-mobile/blob/708ebaaf8dd8e1862d638b5e94790b7fe8ef3eea/test/features/app_shell/goldens/main_tabs_me_360.png?raw=true) |
+| [![首页 320dp 双倍字号](../../test/features/app_shell/goldens/main_tabs_home_320_2x.png)](../../test/features/app_shell/goldens/main_tabs_home_320_2x.png) | [![动态 320dp 双倍字号](../../test/features/app_shell/goldens/main_tabs_moments_320_2x.png)](../../test/features/app_shell/goldens/main_tabs_moments_320_2x.png) | [![消息 320dp 双倍字号](../../test/features/app_shell/goldens/main_tabs_messages_320_2x.png)](../../test/features/app_shell/goldens/main_tabs_messages_320_2x.png) | [![我的 320dp 双倍字号](https://github.com/morenk/wenyousite-mobile/blob/708ebaaf8dd8e1862d638b5e94790b7fe8ef3eea/test/features/app_shell/goldens/main_tabs_me_320_2x.png?raw=true)](https://github.com/morenk/wenyousite-mobile/blob/708ebaaf8dd8e1862d638b5e94790b7fe8ef3eea/test/features/app_shell/goldens/main_tabs_me_320_2x.png?raw=true) |
 
-上排为 360dp 默认字号，下排为 320dp 双倍字号。页面保持原有底部导航及中央发布操作，返回、清除检索、筛选、全部已读等图标保留操作名称。可单独查看[游客消息](../../test/features/notifications/goldens/message_guest_320_2x.png)、[深色大字搜索](../../test/features/search/goldens/search_results_320_2x_dark.png)、[写主题](../../test/features/editor/goldens/thread_compose_text_first_360.png)、[带图动态](../../test/features/moments/goldens/moment_compose_images_360.png)、[相册选择](../../test/features/media/goldens/photo-albums-narrow-large.png)、[主题管理](../../test/features/threads/goldens/thread_management_rp_light_2x.png)和[工具箱复制操作](../../test/features/toolbox/goldens/fancy_zalgo_result_320_2x_dark.png)。行为说明见[模块索引](../modules/README.md)。
+上排为 360dp 默认字号，下排为 320dp 双倍字号。页面保持原有底部导航及中央发布操作，返回、清除检索、筛选、全部已读等图标保留操作名称。可单独查看[游客消息](../../test/features/notifications/goldens/message_guest_320_2x.png)、[深色大字搜索](../../test/features/search/goldens/search_results_320_2x_dark.png)、[写主题](../../test/features/editor/goldens/thread_compose_text_first_360.png)、[带图动态](../../test/features/moments/goldens/moment_compose_images_360.png)、[相册选择](../../test/features/media/goldens/photo-albums-narrow-large.png)、[主题管理](../../test/features/threads/goldens/thread_management_rp_light_2x.png)和[工具箱复制操作](https://github.com/morenk/wenyousite-mobile/blob/708ebaaf8dd8e1862d638b5e94790b7fe8ef3eea/test/features/toolbox/goldens/fancy_zalgo_result_320_2x_dark.png)。行为说明见[模块索引](../modules/README.md)。
 
 ## 自动回归与边界
 

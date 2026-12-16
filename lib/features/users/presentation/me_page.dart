@@ -94,7 +94,6 @@ class _GuestMePage extends StatelessWidget {
               ],
             ),
           ),
-          const _ToolboxEntry(),
           const WenyouSettingsGroup(
             title: '偏好',
             children: [
@@ -137,18 +136,22 @@ class _AuthenticatedMePage extends ConsumerWidget {
               backgroundColor: wenyouPersonalPageBackground(context),
               title: const Text('我的'),
               toolbarHeight: context.wenyouTokens.minimumTouchTarget,
-              actions: const [MeSettingsButton()],
+              // 资料还不可用时，仍允许进入不依赖资料的账号设置。
+              actions: [
+                IconButton(
+                  key: const Key('me-open-settings'),
+                  tooltip: '账号设置',
+                  onPressed: () => context.pushNamed(AppRouteNames.meSettings),
+                  icon: const WenyouIcon(WenyouIconIds.actionSettings),
+                ),
+              ],
             ),
       body: switch (state.phase) {
         MeProfilePhase.loading => const _MePageList(
-          children: [
-            _ToolboxEntry(),
-            WenyouDetailSkeleton(label: '正在加载个人资料'),
-          ],
+          children: [WenyouDetailSkeleton(label: '正在加载个人资料')],
         ),
         MeProfilePhase.failed => _MePageList(
           children: [
-            const _ToolboxEntry(),
             WenyouRetryFailure(
               panel: true,
               icon: WenyouIconIds.statusOffline,
@@ -416,22 +419,6 @@ class MeSettingsPage extends ConsumerWidget {
     );
     return WenyouSettingsTypography(child: page);
   }
-}
-
-class _ToolboxEntry extends StatelessWidget {
-  const _ToolboxEntry();
-
-  @override
-  Widget build(BuildContext context) => WenyouSettingsGroup(
-    children: [
-      WenyouSettingsLink(
-        key: const Key('me-open-toolbox'),
-        icon: WenyouIconIds.contentCategory,
-        title: '工具箱',
-        onTap: () => context.pushNamed(AppRouteNames.toolbox),
-      ),
-    ],
-  );
 }
 
 class _AppearanceSettingsPanel extends ConsumerWidget {

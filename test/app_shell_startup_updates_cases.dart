@@ -24,7 +24,7 @@ import 'features/app_shell/mobile_update_notice_test_support.dart';
 void registerAppShellStartupUpdatesCases() {
   late MemoryNoticeStore noticeStore;
   setUp(() => noticeStore = MemoryNoticeStore());
-  testWidgets('旧更新说明与历史地址安全回到我的，游客没有历史入口', (tester) async {
+  testWidgets('旧更新和已移除工具页面安全回到我的，游客只保留可用入口', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -47,10 +47,23 @@ void registerAppShellStartupUpdatesCases() {
     for (final old in [
       '/mobile-releases',
       '/mobile-releases/100?version=0.9.0',
+      '/tools',
+      '/tools/morse',
+      '/tools/vertical',
+      '/tools/names',
+      '/tools/fancy?theme=dark',
+      '/tools/unknown',
+      '/tools/embed/vertical?theme=dark',
     ]) {
       router.go(old);
       await tester.pumpAndSettle();
-      expect(router.routeInformationProvider.value.uri.path, '/me');
+      expect(
+        router.routeInformationProvider.value.uri.toString(),
+        '/me',
+        reason: old,
+      );
+      expect(find.text('工具箱'), findsNothing);
+      expect(find.text('偏好'), findsOneWidget);
       expect(find.text('更新说明'), findsNothing);
       expect(find.text('我的'), findsWidgets);
     }

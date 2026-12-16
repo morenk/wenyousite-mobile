@@ -396,15 +396,14 @@ void registerMePageSettingsLayoutCases() {
       );
       await tester.ensureVisible(createdTab);
       await tester.pumpAndSettle();
-      final settings = tester.getRect(
-        find.byKey(const Key('me-open-settings')),
-      );
+      final tabs = tester.getRect(find.byKey(const Key('me-content-tabs')));
       final first = tester.getRect(createdTab);
       final last = tester.getRect(repliesTab);
-      expect(first.left, closeTo(width - settings.right, 0.01));
-      expect(last.right, closeTo(settings.left, 0.01));
+      expect(first.left, closeTo(width - last.right, 0.01));
+      expect(first.left, closeTo(tabs.left, 0.01));
+      expect(last.right, closeTo(tabs.right, 0.01));
       expect(first.width, closeTo(last.width, 0.01));
-      expect(first.center.dy, closeTo(settings.center.dy, 0.01));
+      expect(first.center.dy, closeTo(last.center.dy, 0.01));
 
       await tester.tap(createdTab);
       await tester.pumpAndSettle();

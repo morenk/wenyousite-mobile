@@ -13,7 +13,6 @@ abstract final class AppRouteLocations {
   static const appearance = AppRoutePaths.appearance;
   static const threadFont = AppRoutePaths.threadFont;
   static const editorToolbar = AppRoutePaths.editorToolbar;
-  static const toolbox = AppRoutePaths.toolbox;
   static const moderationAppeals = AppRoutePaths.moderationAppeals;
   static const composeThread = AppRoutePaths.composeThread;
   static const composeMoment = AppRoutePaths.composeMoment;
@@ -103,7 +102,9 @@ abstract final class AppRouteLocations {
 }
 
 abstract final class AppRoutePaths {
-  // 仅兼容旧地址回退，不再提供说明／历史页面。
+  // 已移除页面只兼容旧地址回退，不提供命名导航或页面构建器。
+  static const retiredTools = '/tools';
+  static const retiredTool = '/tools/:retiredPath(.*)';
   static const retiredMobileReleases = '/mobile-releases';
   static const retiredMobileRelease = '/mobile-releases/:build';
   static const home = '/home';
@@ -115,8 +116,6 @@ abstract final class AppRoutePaths {
   static const appearance = '/appearance';
   static const threadFont = '/thread-font';
   static const editorToolbar = '/editor-toolbar';
-  static const toolbox = '/tools';
-  static const textToolSegment = ':toolId';
   static const moderationAppeals = '/appeals';
   static const momentBookmarks = '/moments/bookmarks';
   static const momentEdit = '/moments/:momentId/edit';
@@ -177,8 +176,6 @@ abstract final class AppRouteNames {
   static const appearance = 'appearance';
   static const threadFont = 'thread-font';
   static const editorToolbar = 'editor-toolbar';
-  static const toolbox = 'toolbox';
-  static const textTool = 'text-tool';
   static const moderationAppeals = 'moderation-appeals';
   static const momentBookmarks = 'moment-bookmarks';
   static const momentEdit = 'moment-edit';

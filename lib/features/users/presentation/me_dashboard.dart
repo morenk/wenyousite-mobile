@@ -2,8 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
-import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
@@ -18,18 +16,6 @@ import 'package:wenyousite_mobile/features/users/presentation/me_content_dashboa
 import 'package:wenyousite_mobile/features/users/presentation/me_personal_tools.dart';
 import 'package:wenyousite_mobile/features/users/presentation/me_profile_summary.dart';
 import 'package:wenyousite_mobile/features/wallet/application/wallet_controllers.dart';
-
-class MeSettingsButton extends StatelessWidget {
-  const MeSettingsButton({super.key});
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-    key: const Key('me-open-settings'),
-    tooltip: '账号设置',
-    onPressed: () => context.pushNamed('me-settings'),
-    icon: const WenyouIcon(WenyouIconIds.actionSettings),
-  );
-}
 
 void _showRefreshFailure(BuildContext context, ApiFailure failure) {
   final message = wenyouFailureMessage(failure);
@@ -139,24 +125,17 @@ class _MeDashboardState extends ConsumerState<MeDashboard> {
             child: ColoredBox(
               color: context.wenyouTokens.panel,
               child: WenyouContentFrame(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: WenyouContentTabs<MeContentTab>(
-                        key: const Key('me-content-tabs'),
-                        keyPrefix: 'me-content',
-                        semanticsLabel: '我的主页内容',
-                        placement: WenyouTabPlacement.embedded,
-                        options: [
-                          for (final tab in MeContentTab.values)
-                            WenyouFilterOption(value: tab, label: tab.label),
-                        ],
-                        selected: MeContentTab.values[_activeIndex],
-                        onSelected: _selectTab,
-                      ),
-                    ),
-                    const MeSettingsButton(),
+                child: WenyouContentTabs<MeContentTab>(
+                  key: const Key('me-content-tabs'),
+                  keyPrefix: 'me-content',
+                  semanticsLabel: '我的主页内容',
+                  placement: WenyouTabPlacement.embedded,
+                  options: [
+                    for (final tab in MeContentTab.values)
+                      WenyouFilterOption(value: tab, label: tab.label),
                   ],
+                  selected: MeContentTab.values[_activeIndex],
+                  onSelected: _selectTab,
                 ),
               ),
             ),
