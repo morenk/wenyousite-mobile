@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_anchored_popover.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
 
@@ -58,7 +59,7 @@ class _WenyouModalActionMenuState<T> extends State<WenyouModalActionMenu<T>> {
       useRootNavigator: true,
       barrierDismissible: true,
       barrierLabel: '关闭${widget.semanticLabel}',
-      animationStyle: AnimationStyle.noAnimation,
+      animationStyle: wenyouOverlayMotion(context),
       builder: (dialogContext) => _WenyouActionDialog<T>(
         actions: widget.actions,
         semanticLabel: widget.semanticLabel,

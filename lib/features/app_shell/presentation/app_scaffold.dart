@@ -14,6 +14,7 @@ import 'package:wenyousite_mobile/core/diagnostics/debug_diagnostic_console.dart
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/network/session_controller.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_anchored_popover.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_section_transition.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_snack_bar.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_unread_indicator.dart';
 import 'package:wenyousite_mobile/features/app_shell/application/automatic_unread_refresh.dart';
@@ -160,7 +161,12 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
     final shellIndex = widget.navigationShell.currentIndex;
     final navigationIndex = shellIndex < 2 ? shellIndex : shellIndex + 1;
     return Scaffold(
-      body: NotificationPermissionGuidance(child: widget.navigationShell),
+      body: NotificationPermissionGuidance(
+        child: WenyouSectionTransition(
+          selection: shellIndex,
+          child: widget.navigationShell,
+        ),
+      ),
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(
           border: Border(top: BorderSide(color: tokens.border)),
@@ -231,9 +237,8 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
                 selectedIcon: WenyouIcon(WenyouIconIds.navigationMoments),
                 label: '动态',
               ),
-              const NavigationDestination(
-                icon: _PublishNavigationIcon(),
-                selectedIcon: _PublishNavigationIcon(),
+              NavigationDestination(
+                icon: _PublishNavigationIcon(expanded: handle.isOpen),
                 label: '发布',
               ),
               NavigationDestination(
@@ -434,7 +439,9 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
 }
 
 class _PublishNavigationIcon extends StatelessWidget {
-  const _PublishNavigationIcon();
+  const _PublishNavigationIcon({required this.expanded});
+
+  final bool expanded;
 
   @override
   Widget build(BuildContext context) {
@@ -450,10 +457,18 @@ class _PublishNavigationIcon extends StatelessWidget {
           color: tokens.actionSurface,
           borderRadius: BorderRadius.circular(tokens.radiusControl),
         ),
-        child: WenyouIcon(
-          WenyouIconIds.actionAdd,
-          color: tokens.onActionSurface,
-          size: 26,
+        child: AnimatedRotation(
+          turns: expanded ? .125 : 0,
+          duration: wenyouMotionDuration(
+            context,
+            WenyouFoundationMotion.standard,
+          ),
+          curve: wenyouStandardMotionCurve,
+          child: WenyouIcon(
+            WenyouIconIds.actionAdd,
+            color: tokens.onActionSurface,
+            size: 26,
+          ),
         ),
       ),
     );

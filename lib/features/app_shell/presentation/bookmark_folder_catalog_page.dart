@@ -10,6 +10,7 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_bookmark_folder_create_dia
 import 'package:wenyousite_mobile/core/widgets/wenyou_bookmark_folder_management.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_section_transition.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 
 typedef BookmarkFolderContentBuilder =
@@ -164,7 +165,12 @@ class _BookmarkFolderCatalogPageState
                 retryLabel: '重新刷新',
               ),
             ),
-          Expanded(child: _body(state, notifier, selectedFolder)),
+          Expanded(
+            child: WenyouSectionTransition(
+              selection: _kind,
+              child: _body(state, notifier, selectedFolder),
+            ),
+          ),
         ],
       ),
     );

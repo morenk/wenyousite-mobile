@@ -40,6 +40,34 @@ void main() {
     ),
   );
 
+  testWidgets('按压和取消时不带动卡片正文逐帧重绘', (tester) async {
+    var paints = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: WenyouCardButton(
+              onTap: () {},
+              child: CustomPaint(
+                painter: _CardPaintCounter(() => paints++),
+                child: const SizedBox(width: 320, height: 144),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final before = paints;
+    final press = await tester.startGesture(tester.getCenter(button));
+    await tester.pump(const Duration(milliseconds: 125));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await press.cancel();
+    await tester.pumpAndSettle();
+    expect(paints, before);
+  });
+
   testWidgets('按住只收拢内容，外框和命中范围不动，取消后平滑复位', (tester) async {
     var opened = 0;
     await tester.pumpWidget(page(open: () => opened++));
@@ -117,4 +145,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(opened, 1);
   });
+}
+
+class _CardPaintCounter extends CustomPainter {
+  _CardPaintCounter(this.onPaint);
+  final VoidCallback onPaint;
+  @override
+  void paint(Canvas canvas, Size size) => onPaint();
+  @override
+  bool shouldRepaint(_CardPaintCounter oldDelegate) => false;
 }

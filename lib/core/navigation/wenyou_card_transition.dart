@@ -82,9 +82,8 @@ class WenyouCardOrigin {
   Object? toJson() => null;
 }
 
-/// 详情始终按全屏排版，只在合成阶段改变可见轮廓和内容位置。
-/// 避免逐帧改变正文宽度，触发重排、图片重复解码和滚动位置跳动。
-class WenyouCardTransition extends StatefulWidget {
+/// 保留真实来源供更正详情地址时复用。没有来源的路由不会继承上次的卡片。
+class WenyouCardTransition extends StatelessWidget {
   const WenyouCardTransition({
     required this.origin,
     required this.animation,
@@ -97,10 +96,31 @@ class WenyouCardTransition extends StatefulWidget {
   final Widget child;
 
   @override
-  State<WenyouCardTransition> createState() => _WenyouCardTransitionState();
+  Widget build(BuildContext context) =>
+      WenyouPageExpansion(origin: origin, animation: animation, child: child);
 }
 
-class _WenyouCardTransitionState extends State<WenyouCardTransition> {
+/// 全屏页面只改变窗口轮廓和绘制变换。ModalRoute 已缓存正文并提供
+/// RepaintBoundary，转场帧不再通过 LayoutBuilder 重新请求布局。
+class WenyouPageExpansion extends StatefulWidget {
+  const WenyouPageExpansion({
+    required this.animation,
+    required this.child,
+    this.origin,
+    this.surface,
+    super.key,
+  });
+
+  final WenyouCardOrigin? origin;
+  final Color? surface;
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  State<WenyouPageExpansion> createState() => _WenyouPageExpansionState();
+}
+
+class _WenyouPageExpansionState extends State<WenyouPageExpansion> {
   late CurvedAnimation _progress;
   Rect? _bounds;
   bool _opened = false;
@@ -112,141 +132,201 @@ class _WenyouCardTransitionState extends State<WenyouCardTransition> {
   }
 
   void _attach() {
-    _bounds = widget.origin.bounds;
+    _bounds = widget.origin?.bounds;
     _opened = widget.animation.isCompleted;
     _progress = CurvedAnimation(
       parent: widget.animation,
-      curve: wenyouStandardMotionCurve,
-      reverseCurve: wenyouExitMotionCurve,
+      curve: const _ExpansionCurve(),
+      reverseCurve: const _ExpansionCurve(closing: true),
     );
-    widget.animation.addStatusListener(_statusChanged);
+    if (widget.origin != null) {
+      widget.animation.addStatusListener(_statusChanged);
+    }
+  }
+
+  void _detach(WenyouPageExpansion old) {
+    if (old.origin != null) old.animation.removeStatusListener(_statusChanged);
+    _progress.dispose();
   }
 
   void _statusChanged(AnimationStatus status) {
     if (status == AnimationStatus.completed) _opened = true;
     if (status == AnimationStatus.reverse && _opened) {
-      _bounds = widget.origin.returnBounds(context);
+      _bounds = widget.origin?.returnBounds(context);
       _opened = false;
     }
   }
 
   @override
-  void didUpdateWidget(WenyouCardTransition oldWidget) {
+  void didUpdateWidget(WenyouPageExpansion oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.animation != oldWidget.animation) {
-      oldWidget.animation.removeStatusListener(_statusChanged);
-      _progress.dispose();
+    if (!identical(widget.animation, oldWidget.animation) ||
+        widget.origin != oldWidget.origin) {
+      _detach(oldWidget);
       _attach();
     }
   }
 
   @override
   void dispose() {
-    widget.animation.removeStatusListener(_statusChanged);
-    _progress.dispose();
+    _detach(widget);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final t = wenyouAnimationsDisabled(context) ? 1.0 : _progress.value;
     final tokens = context.wenyouTokens;
-    final disabled = wenyouAnimationsDisabled(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final size = constraints.biggest;
-        final full = Offset.zero & size;
-        final start = size == widget.origin.size ? _bounds : null;
-        final t = disabled ? 1.0 : _progress.value;
-        final rect = Rect.lerp(start ?? full, full, t)!;
-        final scale = math.max(
-          rect.width / size.width,
-          rect.height / size.height,
-        );
-        final corners = widget.origin.corners * (1 - t * t);
-        final outline = corners.toRRect(rect);
-        final expanding = start != null && t > 0 && t < 1;
-        // 先盖住原卡片的文字再显出正文。退场沿同一路径，避免两层字叠印。
-        const cover = Interval(0, .16);
-        const content = Interval(.16, .8);
-        final reveal = start == null ? t : content.transform(t);
-        final matrix = Matrix4.identity()
-          ..translateByDouble(
-            rect.center.dx - size.width * scale / 2,
-            rect.top,
-            0,
-            1,
-          )
-          ..scaleByDouble(scale, scale, 1, 1);
-        return ColoredBox(
-          color: Theme.of(context).colorScheme.scrim.withValues(
-            alpha: start == null ? 0 : .4 * t * (1 - t),
-          ),
-          child: ClipRRect(
-            clipBehavior: t == 1 || start == null ? Clip.none : Clip.antiAlias,
-            clipper: _CardOutline(outline),
-            // 夜间列表和详情可能同色。沿原卡片轮廓画一条短暂的内边，
-            // 无需模糊阴影，也不在逐帧变化的矩形内重新排版。
-            child: CustomPaint(
-              foregroundPainter: expanding && rect.shortestSide > 2
-                  ? _CardEdge(
-                      outline,
-                      tokens.border.withValues(
-                        alpha: tokens.border.a * 2.4 * t * (1 - t),
-                      ),
-                    )
-                  : null,
-              child: ColoredBox(
-                color: expanding
-                    ? Color.lerp(
-                        tokens.panel,
-                        tokens.background,
-                        t,
-                      )!.withValues(alpha: cover.transform(t))
-                    : Colors.transparent,
-                child: Transform(
-                  transform: matrix,
-                  child: IgnorePointer(
-                    ignoring: reveal < 1,
-                    child: Opacity(opacity: reveal, child: widget.child),
-                  ),
-                ),
-              ),
+    final origin = widget.origin;
+    final bounds =
+        origin != null && origin.size == MediaQuery.maybeSizeOf(context)
+        ? _bounds
+        : null;
+    final moving = t > 0 && t < 1;
+    final outline = _PageOutline(
+      bounds,
+      bounds == null
+          ? BorderRadius.circular(tokens.radiusPanel)
+          : origin!.corners,
+      t,
+    );
+    // 双列卡片按宽度展开，详情的标题始终跟随卡片左上角。极窄来源限制最小
+    // 绘制比例。正文排版、布局宽度和图片解码尺寸不跟随绘制矩阵变化。
+    final remaining = 1 - t;
+    final matrix = Matrix4.identity();
+    var startScale = _centerScale;
+    if (bounds != null) {
+      final size = origin!.size;
+      final fit = math.max(
+        bounds.width / size.width,
+        bounds.height / size.height,
+      );
+      startScale = math.max(.4, fit);
+      matrix.translateByDouble(
+        bounds.left * remaining,
+        bounds.top * remaining,
+        0,
+        1,
+      );
+    }
+    final scale = 1 - (1 - startScale) * remaining;
+    matrix.scaleByDouble(scale, scale, 1, 1);
+
+    // 先遮住旧文字，再撤掉新页面上方的实色遮片。正文只在 0/1 之间切换，
+    // 无需让两套文字叠印，或为整页半透明内容申请中间缓冲区。
+    final reveal = const Interval(_handoff, .56).transform(t);
+    final lift = 4 * t * remaining;
+    return ColoredBox(
+      color: moving
+          ? Theme.of(context).colorScheme.scrim.withValues(alpha: .11 * lift)
+          : Colors.transparent,
+      child: CustomPaint(
+        foregroundPainter: moving
+            ? _PageSurface(
+                outline,
+                widget.surface ?? tokens.background,
+                tokens.border,
+                reveal,
+                lift,
+              )
+            : null,
+        child: ClipRRect(
+          clipBehavior: t == 1 ? Clip.none : Clip.antiAlias,
+          clipper: outline,
+          child: Transform(
+            alignment: bounds == null ? Alignment.center : Alignment.topLeft,
+            transform: matrix,
+            child: IgnorePointer(
+              ignoring: reveal < 1,
+              child: Opacity(opacity: reveal == 0 ? 0 : 1, child: widget.child),
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
 
-class _CardOutline extends CustomClipper<RRect> {
-  const _CardOutline(this.shape);
-  final RRect shape;
+const _centerScale = .9;
+const _handoff = .065;
+
+/// 长行程在起步时渐进加速，再交给 Foundation 缓动收尾。
+/// CurvedAnimation 在未完成时折返会保留原方向，轮廓、正文和遮罩共用一条时间线。
+class _ExpansionCurve extends Curve {
+  const _ExpansionCurve({this.closing = false});
+  final bool closing;
 
   @override
-  RRect getClip(Size size) => shape;
-
-  @override
-  bool shouldReclip(_CardOutline oldClipper) => shape != oldClipper.shape;
+  double transformInternal(double t) => closing
+      ? wenyouExitMotionCurve.transform(1 - (1 - t) * (1 - t))
+      : wenyouStandardMotionCurve.transform(t * (.08 + .92 * t));
 }
 
-class _CardEdge extends CustomPainter {
-  const _CardEdge(this.shape, this.color);
-  final RRect shape;
-  final Color color;
+class _PageOutline extends CustomClipper<RRect> {
+  const _PageOutline(this.source, this.corners, this.progress);
+
+  final Rect? source;
+  final BorderRadius corners;
+  final double progress;
+
+  @override
+  RRect getClip(Size size) {
+    final full = Offset.zero & size;
+    final start =
+        source ??
+        Rect.fromCenter(
+          center: full.center,
+          width: size.width * _centerScale,
+          height: size.height * _centerScale,
+        );
+    return (corners * (1 - progress * progress)).toRRect(
+      Rect.lerp(start, full, progress)!,
+    );
+  }
+
+  @override
+  bool shouldReclip(_PageOutline oldClipper) =>
+      progress != oldClipper.progress ||
+      source != oldClipper.source ||
+      corners != oldClipper.corners;
+}
+
+class _PageSurface extends CustomPainter {
+  const _PageSurface(
+    this.outline,
+    this.surface,
+    this.border,
+    this.reveal,
+    this.lift,
+  );
+
+  final _PageOutline outline;
+  final Color surface;
+  final Color border;
+  final double reveal;
+  final double lift;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRRect(
-      shape.deflate(.5),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = color,
-    );
+    final paint = Paint();
+    final shape = outline.getClip(size);
+    if (reveal < 1) {
+      final cover = const Interval(0, _handoff).transform(outline.progress);
+      paint.color = surface.withValues(alpha: cover * (1 - reveal));
+      canvas.drawRRect(shape, paint);
+    }
+    if (shape.shortestSide <= 2) return;
+    // 同色的暗面板以细轮廓区分前后层，不用模糊阴影。
+    paint
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = border.withValues(alpha: border.a * .55 * lift);
+    canvas.drawRRect(shape, paint);
   }
 
   @override
-  bool shouldRepaint(_CardEdge oldDelegate) =>
-      shape != oldDelegate.shape || color != oldDelegate.color;
+  bool shouldRepaint(_PageSurface oldDelegate) =>
+      outline.shouldReclip(oldDelegate.outline) ||
+      border != oldDelegate.border ||
+      surface != oldDelegate.surface;
 }

@@ -1,26 +1,20 @@
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_section_transition.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_selection_menu.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 
+export 'wenyou_section_transition.dart' show WenyouSwipeTabRegion;
 export 'wenyou_selection_menu.dart' show WenyouFilterOption;
 
 enum WenyouDropdownFilterAppearance { outlined, quiet, toolbar }
 
 enum WenyouTabPlacement { page, embedded, toolbar }
-
-Color _tabSurface(BuildContext context) {
-  // 已访问的主栏会复用子树。即使 Scaffold 显式设置了底色，也要订阅主题变更。
-  final theme = Theme.of(context);
-  return Scaffold.maybeOf(context)?.widget.backgroundColor ??
-      theme.scaffoldBackgroundColor;
-}
 
 /// 表单字段与筛选复用同一选项菜单，保留 Form 的校验和重置行为。
 class WenyouDropdownFormField<T> extends StatelessWidget {
@@ -163,144 +157,8 @@ class WenyouContentTabs<T> extends StatelessWidget {
     }
 
     return ColoredBox(
-      color: backgroundColor ?? _tabSurface(context),
+      color: backgroundColor ?? wenyouSectionSurface(context),
       child: WenyouContentFrame(child: tabs),
-    );
-  }
-}
-
-/// Adds adjacent-tab switching to a page's content region.
-///
-/// The horizontal recognizer does not claim vertical drags, so feed scrolling
-/// and pull-to-refresh remain owned by the child. Keep horizontally scrollable
-/// tab bars outside this region when their own drag interaction is required.
-class WenyouSwipeTabRegion<T> extends StatefulWidget {
-  const WenyouSwipeTabRegion({
-    required this.values,
-    required this.selected,
-    required this.onSelected,
-    required this.child,
-    this.minimumDragDistance = 48,
-    super.key,
-  }) : assert(minimumDragDistance > 0);
-
-  final List<T> values;
-  final T selected;
-  final ValueChanged<T> onSelected;
-  final Widget child;
-  final double minimumDragDistance;
-
-  @override
-  State<WenyouSwipeTabRegion<T>> createState() =>
-      _WenyouSwipeTabRegionState<T>();
-}
-
-class _WenyouSwipeTabRegionState<T> extends State<WenyouSwipeTabRegion<T>>
-    with SingleTickerProviderStateMixin {
-  late final _shift = AnimationController.unbounded(vsync: this);
-  late final _position = _shift.drive(
-    Tween(begin: Offset.zero, end: const Offset(1, 0)),
-  );
-  bool _dragging = false;
-  bool _disabled = false;
-  double _distance = 0;
-  double _start = 0;
-  double _width = 1;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _disabled = wenyouAnimationsDisabled(context);
-    if (_disabled) _shift.value = 0;
-  }
-
-  @override
-  void didUpdateWidget(covariant WenyouSwipeTabRegion<T> oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.selected == widget.selected) return;
-    _dragging = false;
-    final previous = widget.values.indexOf(oldWidget.selected);
-    final current = widget.values.indexOf(widget.selected);
-    if (previous < 0 || current < 0 || _disabled) {
-      _shift.value = 0;
-      return;
-    }
-    // 连续切栏时缩短行程。实际列表只切换一次，不预建另一栏。
-    final direction = current > previous ? 1 : -1;
-    _shift.value = direction * (.06 - _shift.value.abs() * .5);
-    _settle(WenyouFoundationMotion.standard);
-  }
-
-  void _settle(Duration duration) {
-    if (_shift.value == 0) return;
-    _shift.animateTo(0, duration: duration, curve: wenyouStandardMotionCurve);
-  }
-
-  int? _target() {
-    final current = widget.values.indexOf(widget.selected);
-    if (current < 0 || _distance == 0) return null;
-    final next = current + (_distance < 0 ? 1 : -1);
-    return next >= 0 && next < widget.values.length ? next : null;
-  }
-
-  void _dragStart(DragStartDetails details) {
-    _dragging = true;
-    _distance = 0;
-    _width = math.max(1.0, context.size?.width ?? 1);
-    _shift.stop();
-    _start = _shift.value;
-  }
-
-  void _dragUpdate(DragUpdateDetails details) {
-    if (!_dragging) return;
-    _distance += details.primaryDelta ?? 0;
-    if (_disabled) return;
-    // 手指直接驱动位移，接近上限时逐渐加大阻力。边界不露出虚构页面。
-    final limit = math.min(_width * .09, 36.0);
-    final follow = _distance.abs() / (_distance.abs() + limit * 2);
-    final offset = _target() == null ? 0.0 : _distance.sign * limit / _width;
-    _shift.value = _start + (offset - _start) * follow;
-  }
-
-  void _finishDrag([DragEndDetails? details]) {
-    if (!_dragging) return;
-    _dragging = false;
-    _settle(WenyouFoundationMotion.fast);
-    final target = _target();
-    if (details == null || target == null) return;
-    final velocity = details.primaryVelocity ?? 0;
-    final flick = velocity.abs() >= 550;
-    if (flick && velocity.sign != _distance.sign) return;
-    final threshold = widget.minimumDragDistance * (flick ? 2 / 3 : 1);
-    if (_distance.abs() >= threshold) widget.onSelected(widget.values[target]);
-  }
-
-  @override
-  void dispose() {
-    _shift.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // 已赢得手势的横拖被系统中断时，Flutter 仍会发送一次 dragEnd。
-    // 先处理原始取消事件，避免松开前误切到相邻栏。
-    return Listener(
-      onPointerCancel: (_) => _finishDrag(),
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        dragStartBehavior: DragStartBehavior.down,
-        onHorizontalDragStart: _dragStart,
-        onHorizontalDragUpdate: _dragUpdate,
-        onHorizontalDragCancel: _finishDrag,
-        onHorizontalDragEnd: _finishDrag,
-        child: ClipRect(
-          child: ColoredBox(
-            color: _tabSurface(context),
-            child: SlideTransition(position: _position, child: widget.child),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -439,19 +297,35 @@ class _WenyouAdaptiveTabBarState<T> extends State<_WenyouAdaptiveTabBar<T>> {
             start: 0,
             bottom: 0,
             child: IgnorePointer(
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(
-                  end:
-                      widths.take(index).fold<double>(0, (a, b) => a + b) +
-                      (widths[index] - tokens.space24) / 2,
+              child: TweenAnimationBuilder<Rect>(
+                tween: _TabUnderlineTween(
+                  Rect.fromCenter(
+                    center: Offset(
+                      widths
+                              .take(index)
+                              .fold<double>(0, (sum, width) => sum + width) +
+                          widths[index] / 2,
+                      0,
+                    ),
+                    width: tokens.space24,
+                    height: 2,
+                  ),
                 ),
                 duration: wenyouMotionDuration(
                   context,
                   WenyouFoundationMotion.standard,
                 ),
                 curve: wenyouStandardMotionCurve,
-                builder: (context, dx, child) => Transform.translate(
-                  offset: Offset(sign * dx, 0),
+                builder: (context, rect, child) => Transform(
+                  alignment: Alignment.center,
+                  transform: Matrix4.identity()
+                    ..translateByDouble(
+                      sign * (rect.center.dx - tokens.space24 / 2),
+                      0,
+                      0,
+                      1,
+                    )
+                    ..scaleByDouble(rect.width / tokens.space24, 1, 1, 1),
                   child: child,
                 ),
                 child: Container(
@@ -529,6 +403,23 @@ class _WenyouAdaptiveTabBarState<T> extends State<_WenyouAdaptiveTabBar<T>> {
         }
       }
     });
+  }
+}
+
+/// 途中略微拉长，落点仍是原来的短线。连续改选时从当前宽度和中心接续。
+class _TabUnderlineTween extends Tween<Rect> {
+  _TabUnderlineTween(Rect target) : super(end: target);
+
+  @override
+  Rect lerp(double t) {
+    final rect = Rect.lerp(begin, end, t)!;
+    final travel = (end!.center.dx - begin!.center.dx).abs();
+    final stretch = math.min(end!.width * .4, travel * .08) * 4 * t * (1 - t);
+    return Rect.fromCenter(
+      center: rect.center,
+      width: rect.width + stretch,
+      height: rect.height,
+    );
   }
 }
 

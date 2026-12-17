@@ -10,7 +10,7 @@
 npm run perf:android -- -DeviceSerial <serial>
 ```
 
-脚本不修改设备刷新率，也不访问公网业务数据。它以固定离线内容依次覆盖外观切换、标准页面进出、动态卡片流滚动和 Markdown 长时间线滚动，预热后执行三轮 Profile 采样；每轮保存 Flutter build/raster 原始帧时间，最终报告写入 `build/performance/<timestamp>/summary.json`。脚本结束时重新安装专用 Profile APK，供维护者继续非破坏性目测；Debug 与正式包保持原样。
+脚本不修改设备刷新率，也不访问公网业务数据。它以固定离线内容依次覆盖外观切换、标准页面进出、动态窄卡片进出、动态卡片流滚动和 Markdown 长时间线滚动，预热后执行三轮 Profile 采样；每轮保存 Flutter build/raster 原始帧时间，最终报告写入 `build/performance/<timestamp>/summary.json`。脚本结束时重新安装专用 Profile APK，供维护者继续非破坏性目测；Debug 与正式包保持原样。
 
 ## 阻断预算
 
@@ -18,7 +18,9 @@ npm run perf:android -- -DeviceSerial <serial>
 
 失败时先查看具体场景的 build/raster 分布：build 偏高通常意味着同步重建、布局或解析过多；raster 偏高通常意味着过度绘制、裁剪、阴影、图片解码或昂贵合成。先在 Profile 中复现并用 DevTools 时间线定位，不能仅因 Debug 目测卡顿就删除有明确交互价值的共享转场。
 
-## 当前真机基线
+新增的 `card_navigation` 使用离线动态瀑布流与真实卡片路由，预热时核对来源，复用 `standard_navigation` 的详情内容。两条路径分开统计，均使用上述预算。此前四项真机数据不覆盖新场景，当前[动效候选](motion-implementation.md#统一页面与手势反馈)待原机采样。
+
+## 历史真机基线
 
 2026-08-26 在 Xiaomi 2509FPN0BC、Android 16、60 Hz、Impeller、Flutter 3.44.8 上完成三轮采样，四个场景全部通过。外观切换的中位数为 build p90/p99 `2.914/4.714 ms`、raster p90/p99 `2.773/4.381 ms`，超预算率 `0%`；标准导航、动态流和 Markdown 时间线也都满足门禁。机器可读结果见 [`tool/performance/android_profile_baseline.json`](../../tool/performance/android_profile_baseline.json)。该文件记录机型与运行时，不记录设备序列号、账号或业务数据。
 

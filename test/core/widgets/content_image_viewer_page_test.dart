@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_theme.dart';
 import 'package:wenyousite_mobile/core/application/image_gallery.dart';
 import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
@@ -93,13 +94,16 @@ void main() {
     final controller = tester
         .widget<InteractiveViewer>(viewer)
         .transformationController!;
-    await _doubleTap(tester, viewer);
-    await tester.pump();
-    expect(controller.value.getMaxScaleOnAxis(), closeTo(2, 0.01));
-
-    await _doubleTap(tester, viewer);
-    await tester.pump();
-    expect(controller.value.getMaxScaleOnAxis(), closeTo(1, 0.01));
+    final duration = WenyouFoundationMotion.standard;
+    final sample = duration ~/ 4;
+    for (final target in [2.0, 1.0]) {
+      await _doubleTap(tester, viewer);
+      await tester.pump();
+      await tester.pump(sample);
+      expect(controller.value.getMaxScaleOnAxis(), inExclusiveRange(1, 2));
+      await tester.pump(duration - sample);
+      expect(controller.value.getMaxScaleOnAxis(), closeTo(target, 0.01));
+    }
 
     await tester.dragFrom(const Offset(180, 180), const Offset(0, 140));
     await tester.pumpAndSettle();

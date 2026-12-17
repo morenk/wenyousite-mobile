@@ -12,6 +12,7 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_pagination.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_section_transition.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/moments/domain/moment_models.dart';
 import 'package:wenyousite_mobile/features/moments/presentation/moment_widgets.dart';
@@ -82,30 +83,33 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         children: [
           WenyouConstrainedWidth(child: _SearchTabs(state: state)),
           Expanded(
-            child: WenyouRefreshIndicator(
-              onRefresh: state.hasQuery
-                  ? () => Future.wait([
-                      ref
-                          .read(searchControllerProvider.notifier)
-                          .refreshActive(),
-                      ref
-                          .read(
-                            threadCategoryCatalogControllerProvider.notifier,
-                          )
-                          .refresh(),
-                    ])
-                  : () async {},
-              child: ListView.custom(
-                key: PageStorageKey((
-                  'search-results-scroll',
-                  state.query,
-                  state.activeTab,
-                )),
-                physics: const AlwaysScrollableScrollPhysics(),
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: _pagePadding(context),
-                childrenDelegate: _searchResults(state, ref),
+            child: WenyouSectionTransition(
+              selection: state.activeTab,
+              child: WenyouRefreshIndicator(
+                onRefresh: state.hasQuery
+                    ? () => Future.wait([
+                        ref
+                            .read(searchControllerProvider.notifier)
+                            .refreshActive(),
+                        ref
+                            .read(
+                              threadCategoryCatalogControllerProvider.notifier,
+                            )
+                            .refresh(),
+                      ])
+                    : () async {},
+                child: ListView.custom(
+                  key: PageStorageKey((
+                    'search-results-scroll',
+                    state.query,
+                    state.activeTab,
+                  )),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: _pagePadding(context),
+                  childrenDelegate: _searchResults(state, ref),
+                ),
               ),
             ),
           ),
