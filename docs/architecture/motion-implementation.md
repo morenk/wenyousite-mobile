@@ -23,7 +23,9 @@
 
 ## 夜间列表与卡片展开
 
-2026-12-17 候选／待负责人验收。Android 用离线样例复现了从日间切到夜间后，动态瀑布流和消息列表的空隙、底部空白区域仍呈浅色。主栏复用了已访问的列表，读取 Scaffold 显式背景色时绕过了主题订阅。现在页签和滑动区域都在自身上下文订阅主题，仍尊重所在页面的指定底色，切换外观无需重新创建列表。诊断浮层的面板和日志也改用主题色。
+2026-12-18 负责人原机验收通过，详见[验收记录](../CHANGELOG.md#2026-12-18-android-104-原机验收通过)。
+
+Android 用离线样例复现了从日间切到夜间后，动态瀑布流和消息列表的空隙、底部空白区域仍呈浅色。主栏复用了已访问的列表，读取 Scaffold 显式背景色时绕过了主题订阅。现在页签和滑动区域都在自身上下文订阅主题，仍尊重所在页面的指定底色，切换外观无需重新创建列表。诊断浮层的面板和日志也改用主题色。
 
 Android 夜间资源原先把冷启动窗口写成白色。现在系统处于夜间模式时，Android 8 至 11 的窗口、Android 12 及更高版本的系统启动画面与 Flutter 接管前的普通窗口统一使用 Foundation 夜间背景。系统启动阶段没有文字、图标或额外等待。若用户在应用中指定与系统不同的外观，仍以 Flutter 首帧恢复的偏好为准。
 
@@ -50,7 +52,7 @@ Android 夜间资源原先把冷启动窗口写成白色。现在系统处于夜
 3. 快速切换页签，展开筛选和底部选择面板。关闭系统动画后重复上述步骤，确认立即展示、列表仍可滑动、消息可读。
 4. 在消息列表慢拖后取消、短距离快速横划、竖向滚动并切回通知。下拉时留意卡片有无消失或跳动，弱网下检查失败后原内容仍可查看。切到首页再切回消息，或锁屏后重新打开，确认已读到的卡片保持可见。私聊下拉后加载下一页，确认迟到的角标不会把新加载的会话挤掉。
 
-自动回归见 `test/features/app_shell/main_tabs_layout_test.dart`、`test/core/navigation/wenyou_card_transition_test.dart`、`test/core/animation/wenyou_motion_test.dart`、`test/core/widgets/wenyou_filter_controls_test.dart`、`test/core/widgets/wenyou_interaction_toggle_test.dart`、`test/core/diagnostics/debug_diagnostic_console_test.dart`、`test/features/direct_messages/` 和 `test/features/notifications/`。离线逐帧预览用于检查起止位置、遮挡和配色，实际刷新率、输入法与手势手感仍待真机复验。
+自动回归见 `test/features/app_shell/main_tabs_layout_test.dart`、`test/core/navigation/wenyou_card_transition_test.dart`、`test/core/animation/wenyou_motion_test.dart`、`test/core/widgets/wenyou_filter_controls_test.dart`、`test/core/widgets/wenyou_interaction_toggle_test.dart`、`test/core/diagnostics/debug_diagnostic_console_test.dart`、`test/features/direct_messages/` 和 `test/features/notifications/`。离线逐帧预览用于检查起止位置、遮挡和配色。实测帧率与输入法专项测量不在本次原机验收范围内。
 
 ## 防止分散实现
 
