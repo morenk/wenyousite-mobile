@@ -10,9 +10,9 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 
 export 'wenyou_selection_menu.dart' show WenyouFilterOption;
 
-enum WenyouDropdownFilterAppearance { outlined, quiet }
+enum WenyouDropdownFilterAppearance { outlined, quiet, toolbar }
 
-enum WenyouTabPlacement { page, embedded }
+enum WenyouTabPlacement { page, embedded, toolbar }
 
 /// 表单字段与筛选复用同一选项菜单，保留 Form 的校验和重置行为。
 class WenyouDropdownFormField<T> extends StatelessWidget {
@@ -146,8 +146,9 @@ class WenyouContentTabs<T> extends StatelessWidget {
       semanticsLabel: semanticsLabel,
       keyPrefix: keyPrefix,
       enabled: enabled,
+      toolbar: placement == WenyouTabPlacement.toolbar,
     );
-    if (placement == WenyouTabPlacement.embedded) {
+    if (placement != WenyouTabPlacement.page) {
       return backgroundColor == null
           ? tabs
           : ColoredBox(color: backgroundColor!, child: tabs);
@@ -276,6 +277,7 @@ class _WenyouAdaptiveTabBar<T> extends StatefulWidget {
     required this.semanticsLabel,
     required this.keyPrefix,
     required this.enabled,
+    required this.toolbar,
   });
 
   final List<WenyouFilterOption<T>> options;
@@ -284,6 +286,7 @@ class _WenyouAdaptiveTabBar<T> extends StatefulWidget {
   final String semanticsLabel;
   final String keyPrefix;
   final bool enabled;
+  final bool toolbar;
 
   @override
   State<_WenyouAdaptiveTabBar<T>> createState() =>
@@ -302,9 +305,12 @@ class _WenyouAdaptiveTabBarState<T> extends State<_WenyouAdaptiveTabBar<T>> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
-    final labelStyle = Theme.of(
-      context,
-    ).textTheme.wenyouLabel.copyWith(fontWeight: FontWeight.w600);
+    final textTheme = Theme.of(context).textTheme;
+    final labelStyle =
+        (widget.toolbar
+                ? textTheme.wenyouSubsectionTitle
+                : textTheme.wenyouLabel)
+            .copyWith(fontWeight: FontWeight.w600);
     final labelWidths = [
       for (final option in widget.options)
         _measureLabel(context, option.label, labelStyle),
@@ -320,17 +326,25 @@ class _WenyouAdaptiveTabBarState<T> extends State<_WenyouAdaptiveTabBar<T>> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final optionCount = widget.options.length;
-          final horizontalPadding = optionCount == 4
+          final slotWidth = constraints.maxWidth / optionCount;
+          final preferredPadding = widget.toolbar || optionCount == 4
               ? tokens.space8
               : tokens.space12;
+          final horizontalPadding =
+              optionCount == 4 || (widget.toolbar && optionCount == 2)
+              ? math.min(
+                  preferredPadding,
+                  (slotWidth - labelWidths.reduce(math.max)) / 2,
+                )
+              : preferredPadding;
           final canFill =
               optionCount >= 2 &&
               optionCount <= 4 &&
               constraints.maxWidth.isFinite &&
+              slotWidth >= tokens.minimumTouchTarget &&
+              horizontalPadding >= tokens.space4 / 2 &&
               labelWidths.every(
-                (width) =>
-                    width + horizontalPadding * 2 <=
-                    constraints.maxWidth / optionCount,
+                (width) => width + horizontalPadding * 2 <= slotWidth,
               );
           if (canFill) {
             return Row(
@@ -365,6 +379,7 @@ class _WenyouAdaptiveTabBarState<T> extends State<_WenyouAdaptiveTabBar<T>> {
     return _ContentTabButton<T>(
       key: ValueKey('${widget.keyPrefix}-${option.keyValue ?? option.value}'),
       option: option,
+      toolbar: widget.toolbar,
       horizontalPadding: horizontalPadding,
       selected: option.value == widget.selected,
       onSelected: widget.onSelected,
@@ -379,7 +394,9 @@ class _WenyouAdaptiveTabBarState<T> extends State<_WenyouAdaptiveTabBar<T>> {
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
-    return painter.width;
+    final width = painter.width;
+    painter.dispose();
+    return width;
   }
 
   void _scheduleReveal(List<double> widths, double viewportWidth) {
@@ -413,6 +430,7 @@ class _WenyouAdaptiveTabBarState<T> extends State<_WenyouAdaptiveTabBar<T>> {
 class _ContentTabButton<T> extends StatelessWidget {
   const _ContentTabButton({
     required this.option,
+    required this.toolbar,
     required this.horizontalPadding,
     required this.selected,
     required this.onSelected,
@@ -421,6 +439,7 @@ class _ContentTabButton<T> extends StatelessWidget {
   });
 
   final WenyouFilterOption<T> option;
+  final bool toolbar;
   final double horizontalPadding;
   final bool selected;
   final ValueChanged<T> onSelected;
@@ -458,14 +477,20 @@ class _ContentTabButton<T> extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       softWrap: false,
-                      style: Theme.of(context).textTheme.wenyouLabel.copyWith(
-                        color: selected
-                            ? tokens.brandForeground
-                            : tokens.mutedText,
-                        fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                      ),
+                      style:
+                          (toolbar
+                                  ? Theme.of(
+                                      context,
+                                    ).textTheme.wenyouSubsectionTitle
+                                  : Theme.of(context).textTheme.wenyouLabel)
+                              .copyWith(
+                                color: selected
+                                    ? tokens.brandForeground
+                                    : tokens.mutedText,
+                                fontWeight: selected
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                              ),
                     ),
                   ),
                   if (selected)
@@ -528,6 +553,7 @@ class WenyouDropdownFilter<T> extends StatelessWidget {
     this.optionKeyPrefix,
     this.selectedLabel,
     this.leadingIcon,
+    this.highlighted = false,
     super.key,
   });
   final List<WenyouFilterOption<T>> options;
@@ -539,11 +565,26 @@ class WenyouDropdownFilter<T> extends StatelessWidget {
   final String? optionKeyPrefix;
   final String? selectedLabel;
   final String? leadingIcon;
+  final bool highlighted;
+
+  /// 紧凑顶栏只显示一行。按最长中文选项预留宽度，切换选项时保持锚点位置。
+  static double toolbarWidth(
+    BuildContext context, {
+    required int characters,
+    bool leading = false,
+  }) {
+    final tokens = context.wenyouTokens;
+    final caption = Theme.of(context).textTheme.wenyouCaption;
+    final em = MediaQuery.textScalerOf(context).scale(caption.fontSize!);
+    final iconWidth = tokens.space16 + tokens.space4;
+    return tokens.space4 * 2 + em * characters + iconWidth * (leading ? 2 : 1);
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
-    final quiet = appearance == WenyouDropdownFilterAppearance.quiet;
+    final toolbar = appearance == WenyouDropdownFilterAppearance.toolbar;
+    final quiet = appearance != WenyouDropdownFilterAppearance.outlined;
     // 大字优先保留筛选名称，隐藏辅助图标时仍保留展开反馈。
     final showLeading =
         leadingIcon != null && MediaQuery.textScalerOf(context).scale(12) <= 18;
@@ -568,7 +609,11 @@ class WenyouDropdownFilter<T> extends StatelessWidget {
           minHeight: tokens.minimumTouchTarget,
         ),
         padding: EdgeInsets.symmetric(
-          horizontal: quiet ? tokens.space8 : tokens.space12,
+          horizontal: toolbar
+              ? tokens.space4
+              : quiet
+              ? tokens.space8
+              : tokens.space12,
         ),
         decoration: BoxDecoration(
           color: isOpen
@@ -588,7 +633,9 @@ class WenyouDropdownFilter<T> extends StatelessWidget {
               WenyouIcon(
                 leadingIcon!,
                 size: 16,
-                color: isOpen ? tokens.brandForeground : tokens.mutedText,
+                color: isOpen || highlighted
+                    ? tokens.brandForeground
+                    : tokens.mutedText,
               ),
               SizedBox(width: tokens.space4),
             ],
@@ -607,15 +654,23 @@ class WenyouDropdownFilter<T> extends StatelessWidget {
                               ? tokens.mutedText
                               : isOpen
                               ? tokens.onAccentedBackground
+                              : highlighted
+                              ? tokens.brandForeground
                               : quiet
                               ? tokens.mutedText
                               : tokens.text,
-                          fontWeight: quiet ? FontWeight.w500 : FontWeight.w400,
+                          fontWeight: highlighted
+                              ? FontWeight.w600
+                              : quiet
+                              ? FontWeight.w500
+                              : FontWeight.w400,
                         ),
               ),
             ),
-            SizedBox(width: showLeading ? tokens.space4 : tokens.space8),
-            if (leadingIcon != null)
+            SizedBox(
+              width: toolbar || showLeading ? tokens.space4 : tokens.space8,
+            ),
+            if (toolbar || leadingIcon != null)
               _FilterChevron(isOpen: isOpen)
             else
               WenyouIcon(

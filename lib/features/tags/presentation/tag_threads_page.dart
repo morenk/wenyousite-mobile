@@ -5,10 +5,10 @@ import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_page_failure_state.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_pagination.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
-import 'package:wenyousite_mobile/core/widgets/wenyou_tag_chip.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/tags/application/tag_threads_controller.dart';
 import 'package:wenyousite_mobile/features/thread_feed/thread_feed_models.dart';
@@ -52,11 +52,28 @@ class _TagThreadsPageState extends ConsumerState<TagThreadsPage> {
   Widget build(BuildContext context) {
     final provider = tagThreadsControllerProvider(widget.tagId);
     final state = ref.watch(provider);
-    return Scaffold(
-      backgroundColor: wenyouBrowsePageBackground(context),
-      appBar: AppBar(
-        backgroundColor: wenyouBrowsePageBackground(context),
-        title: Text(state.tag == null ? '标签主题' : '#${state.tag!.name}'),
+    final tokens = context.wenyouTokens;
+    final text = Theme.of(context).textTheme;
+    final tag = state.tag;
+    return WenyouBrowseScaffold(
+      label: '标签主题',
+      header: Wrap(
+        spacing: tokens.space12,
+        alignment: WrapAlignment.spaceBetween,
+        runAlignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            tag == null ? '标签主题' : '#${tag.name}',
+            key: tag == null ? null : Key('tag-detail-${tag.id}'),
+            style: text.wenyouSectionTitle,
+          ),
+          if (state.phase == TagThreadsPhase.ready)
+            Text(
+              '已加载 ${state.items.length} 个主题',
+              style: text.wenyouCaption.copyWith(color: tokens.mutedText),
+            ),
+        ],
       ),
       body: switch (state.phase) {
         TagThreadsPhase.loading => const WenyouPageBody(
@@ -77,6 +94,8 @@ class _TagThreadsPageState extends ConsumerState<TagThreadsPage> {
     provider,
   ) {
     final tokens = context.wenyouTokens;
+    final description = state.tag?.description?.trim() ?? '';
+    final descriptionCount = description.isEmpty ? 0 : 1;
     final transientCount = state.transientFailure == null ? 0 : 1;
     final contentCount = state.items.isEmpty ? 1 : state.items.length;
     final footerCount = state.items.isEmpty ? 0 : 1;
@@ -89,41 +108,24 @@ class _TagThreadsPageState extends ConsumerState<TagThreadsPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(
           wenyouHorizontalPagePadding(context),
-          tokens.space16,
+          0,
           wenyouHorizontalPagePadding(context),
           tokens.space32,
         ),
-        itemCount: 1 + transientCount + contentCount + footerCount,
+        itemCount:
+            descriptionCount + transientCount + contentCount + footerCount,
         itemBuilder: (context, index) {
-          var cursor = index;
-          if (cursor == 0) {
+          var cursor = index - descriptionCount;
+          if (cursor < 0) {
             return WenyouConstrainedWidth(
-              child: WenyouPanel(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    WenyouSectionHeader(
-                      title: '#${state.tag!.name}',
-                      subtitle: state.tag!.description,
-                    ),
-                    SizedBox(height: tokens.space12),
-                    WenyouTagChip(
-                      key: Key('tag-detail-${state.tag!.id}'),
-                      name: state.tag!.name,
-                    ),
-                    SizedBox(height: tokens.space8),
-                    Text(
-                      '已加载 ${state.items.length} 个主题',
-                      style: Theme.of(context).textTheme.wenyouCaption.copyWith(
-                        color: tokens.mutedText,
-                      ),
-                    ),
-                  ],
-                ),
+              child: Text(
+                description,
+                style: Theme.of(
+                  context,
+                ).textTheme.wenyouCompactBody.copyWith(color: tokens.mutedText),
               ),
             );
           }
-          cursor -= 1;
           if (state.transientFailure != null) {
             if (cursor == 0) {
               return Padding(
@@ -162,9 +164,7 @@ class _TagThreadsPageState extends ConsumerState<TagThreadsPage> {
           if (cursor < state.items.length) {
             final thread = state.items[cursor];
             return Padding(
-              padding: EdgeInsets.only(
-                top: cursor == 0 ? tokens.space12 : tokens.cardGap,
-              ),
+              padding: EdgeInsets.only(top: tokens.cardGap),
               child: WenyouConstrainedWidth(
                 child: HomeThreadCard(
                   key: Key('tag-thread-${thread.id}'),

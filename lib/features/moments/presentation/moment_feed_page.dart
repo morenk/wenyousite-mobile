@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_nested_scroll.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_pagination.dart';
@@ -28,12 +29,32 @@ class _MomentFeedPageState extends ConsumerState<MomentFeedPage> {
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionControllerProvider);
-    return Scaffold(
-      backgroundColor: wenyouBrowsePageBackground(context),
-      appBar: AppBar(
-        backgroundColor: wenyouBrowsePageBackground(context),
-        title: const Text('动态'),
-        actions: [
+    return WenyouBrowseScaffold(
+      label: '动态',
+      header: Row(
+        children: [
+          Expanded(
+            child: WenyouContentTabs<MomentFeedMode>(
+              key: const Key('moment-feed-filter'),
+              keyPrefix: 'moment-feed',
+              semanticsLabel: '动态信息流',
+              placement: WenyouTabPlacement.toolbar,
+              options: const [
+                WenyouFilterOption(
+                  value: MomentFeedMode.discover,
+                  label: '发现',
+                  keyValue: 'discover',
+                ),
+                WenyouFilterOption(
+                  value: MomentFeedMode.following,
+                  label: '关注',
+                  keyValue: 'following',
+                ),
+              ],
+              selected: _mode,
+              onSelected: _selectMode,
+            ),
+          ),
           IconButton(
             key: const Key('moment-open-search'),
             onPressed: () => context.pushNamed('search'),
@@ -42,49 +63,23 @@ class _MomentFeedPageState extends ConsumerState<MomentFeedPage> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          WenyouContentTabs<MomentFeedMode>(
-            key: const Key('moment-feed-filter'),
-            keyPrefix: 'moment-feed',
-            semanticsLabel: '动态信息流',
-            placement: WenyouTabPlacement.page,
-            options: const [
-              WenyouFilterOption(
-                value: MomentFeedMode.discover,
-                label: '发现',
-                keyValue: 'discover',
-              ),
-              WenyouFilterOption(
-                value: MomentFeedMode.following,
-                label: '关注',
-                keyValue: 'following',
-              ),
-            ],
-            selected: _mode,
-            onSelected: _selectMode,
-          ),
-          Expanded(
-            child: WenyouSwipeTabRegion<MomentFeedMode>(
-              key: const Key('moment-feed-swipe'),
-              values: MomentFeedMode.values,
-              selected: _mode,
-              onSelected: _selectMode,
-              child: IndexedStack(
-                index: MomentFeedMode.values.indexOf(_mode),
-                children: [
-                  for (final mode in MomentFeedMode.values)
-                    _visitedModes.contains(mode)
-                        ? _buildModeContent(
-                            mode,
-                            isAuthenticated: session.isAuthenticated,
-                          )
-                        : const SizedBox.expand(),
-                ],
-              ),
-            ),
-          ),
-        ],
+      body: WenyouSwipeTabRegion<MomentFeedMode>(
+        key: const Key('moment-feed-swipe'),
+        values: MomentFeedMode.values,
+        selected: _mode,
+        onSelected: _selectMode,
+        child: IndexedStack(
+          index: MomentFeedMode.values.indexOf(_mode),
+          children: [
+            for (final mode in MomentFeedMode.values)
+              _visitedModes.contains(mode)
+                  ? _buildModeContent(
+                      mode,
+                      isAuthenticated: session.isAuthenticated,
+                    )
+                  : const SizedBox.expand(),
+          ],
+        ),
       ),
     );
   }

@@ -24,7 +24,8 @@ void registerMePageDashboardProfileCases() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('当前以游客身份浏览'), findsOneWidget);
+    expect(find.text('游客'), findsOneWidget);
+    expect(find.bySemanticsLabel('当前以游客身份浏览'), findsOneWidget);
     expect(find.text('登录'), findsOneWidget);
     expect(find.byKey(const Key('open-appearance-settings')), findsOneWidget);
     expect(find.text('跟随系统'), findsOneWidget);
@@ -97,13 +98,20 @@ void registerMePageDashboardProfileCases() {
     expect(find.text('编辑资料'), findsNothing);
     expect(find.byKey(const Key('me-open-public-profile')), findsNothing);
     expect(find.text('预览公开主页'), findsNothing);
-    expect(find.byKey(const Key('me-open-settings')), findsOneWidget);
+    final settings = find.byKey(const Key('me-open-settings'));
+    expect(settings.hitTestable(), findsOneWidget);
     expect(
       find.descendant(
-        of: find.byType(AppBar),
-        matching: find.byKey(const Key('me-open-settings')),
+        of: find.byKey(const Key('me-personal-tools')),
+        matching: settings,
       ),
       findsOneWidget,
+    );
+    expect(
+      tester.getBottomLeft(settings).dy,
+      lessThanOrEqualTo(
+        tester.getTopLeft(find.byKey(const Key('me-content-tabs'))).dy,
+      ),
     );
     expect(find.text('我的内容'), findsNothing);
     await tester.drag(find.byType(NestedScrollView), const Offset(0, -240));

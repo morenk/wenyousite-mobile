@@ -1,48 +1,30 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
+import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/application/appearance_preference.dart';
 import 'package:wenyousite_mobile/core/application/background_execution.dart';
 import 'package:wenyousite_mobile/core/application/session_logout_controller.dart';
 import 'package:wenyousite_mobile/core/application/thread_font_preference.dart';
-import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_confirmation_dialog.dart';
-import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
-import 'package:wenyousite_mobile/core/widgets/wenyou_nested_scroll.dart';
-import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_settings_body.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
-import 'package:wenyousite_mobile/features/stickers/application/sticker_collection_controller.dart';
 import 'package:wenyousite_mobile/features/users/application/avatar_controller.dart';
 import 'package:wenyousite_mobile/features/users/application/me_profile_controller.dart';
 import 'package:wenyousite_mobile/features/users/application/profile_cover_controller.dart';
-import 'package:wenyousite_mobile/features/users/application/public_user_controller.dart';
-import 'package:wenyousite_mobile/features/users/domain/me_profile_models.dart';
 import 'package:wenyousite_mobile/features/users/presentation/background_reminder_settings_panel.dart';
 import 'package:wenyousite_mobile/features/users/presentation/me_content_dashboard.dart';
-import 'package:wenyousite_mobile/features/users/presentation/me_personal_tools.dart';
+import 'package:wenyousite_mobile/features/users/presentation/me_dashboard.dart';
 import 'package:wenyousite_mobile/features/users/presentation/me_profile_editor.dart';
 import 'package:wenyousite_mobile/features/users/presentation/me_profile_refresh_boundary.dart';
-import 'package:wenyousite_mobile/features/users/presentation/me_profile_summary.dart';
 import 'package:wenyousite_mobile/features/wallet/application/wallet_controllers.dart';
 import 'package:wenyousite_mobile/features/wallet/presentation/wallet_widgets.dart';
-
-void _showRefreshFailure(BuildContext context, ApiFailure failure) {
-  final message = wenyouFailureMessage(failure);
-  if (message != null) {
-    showWenyouSnackBar(
-      context,
-      message,
-      pacing: WenyouSnackBarPacing.extended,
-      tone: WenyouSnackBarTone.error,
-    );
-  }
-}
 
 class MePage extends ConsumerWidget {
   const MePage({this.userMoments, this.updateSettingsEntry, super.key});
@@ -69,57 +51,69 @@ class _GuestMePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.wenyouTokens;
     return Scaffold(
       backgroundColor: wenyouPersonalPageBackground(context),
-      appBar: AppBar(
-        backgroundColor: wenyouPersonalPageBackground(context),
-        title: const Text('我的'),
-      ),
-      body: WenyouPageBody(
-        maxWidth: 600,
-        bottomPadding: 112,
-        child: Column(
-          children: [
-            WenyouPanel(
-              child: WenyouEmptyState(
-                icon: WenyouIconIds.identityMember,
-                title: '当前以游客身份浏览',
-                action: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () => context.push(
-                      AppRouteLocations.login(returnTo: AppRouteLocations.me),
-                    ),
-                    icon: const WenyouIcon(WenyouIconIds.actionLogin),
-                    label: const Text('登录'),
+      body: WenyouSettingsBody(
+        children: [
+          Semantics(
+            namesRoute: true,
+            container: true,
+            explicitChildNodes: true,
+            label: '我的',
+            child: Row(
+              children: [
+                Container(
+                  width: tokens.minimumTouchTarget,
+                  height: tokens.minimumTouchTarget,
+                  decoration: BoxDecoration(
+                    color: tokens.accentedBackground,
+                    shape: BoxShape.circle,
+                  ),
+                  child: WenyouIcon(
+                    WenyouIconIds.identityMember,
+                    color: tokens.onAccentedBackground,
+                    size: tokens.space24,
                   ),
                 ),
-              ),
-            ),
-            SizedBox(height: context.wenyouTokens.space12),
-            const _ToolboxEntry(),
-            SizedBox(height: context.wenyouTokens.space12),
-            const WenyouSettingsGroup(
-              title: '偏好',
-              children: [
-                _AppearanceSettingsPanel(),
-                _ThreadFontSettingsPanel(),
-                _EditorToolbarSettingsPanel(),
-              ],
-            ),
-            WenyouSettingsGroup(
-              title: '帮助',
-              children: [
-                ?updateSettingsEntry,
-                WenyouSettingsLink(
-                  icon: WenyouIconIds.statusInfo,
-                  title: '故障诊断',
-                  onTap: () => context.pushNamed(AppRouteNames.diagnostics),
+                SizedBox(width: tokens.space12),
+                Expanded(
+                  child: Text(
+                    '游客',
+                    semanticsLabel: '当前以游客身份浏览',
+                    style: Theme.of(context).textTheme.wenyouSectionTitle,
+                  ),
+                ),
+                SizedBox(width: tokens.space8),
+                FilledButton(
+                  onPressed: () => context.push(
+                    AppRouteLocations.login(returnTo: AppRouteLocations.me),
+                  ),
+                  child: const Text('登录'),
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+          const WenyouSettingsGroup(
+            title: '偏好',
+            children: [
+              _AppearanceSettingsPanel(),
+              _ThreadFontSettingsPanel(),
+              _EditorToolbarSettingsPanel(),
+            ],
+          ),
+          WenyouSettingsGroup(
+            title: '帮助',
+            children: [
+              ?updateSettingsEntry,
+              WenyouSettingsLink(
+                icon: WenyouIconIds.statusInfo,
+                title: '故障诊断',
+                onTap: () => context.pushNamed(AppRouteNames.diagnostics),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -134,38 +128,30 @@ class _AuthenticatedMePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(meProfileControllerProvider);
     final notifier = ref.read(meProfileControllerProvider.notifier);
-    ref.listen(
-      meProfileControllerProvider.select((value) => value.refreshFailure),
-      (previous, next) {
-        if (next != null && next != previous) {
-          _showRefreshFailure(context, next);
-        }
-      },
-    );
     return Scaffold(
       backgroundColor: wenyouPersonalPageBackground(context),
-      appBar: AppBar(
-        backgroundColor: wenyouPersonalPageBackground(context),
-        title: const Text('我的'),
-        actions: [
-          IconButton(
-            key: const Key('me-open-settings'),
-            tooltip: '账号设置',
-            onPressed: () => context.pushNamed('me-settings'),
-            icon: const WenyouIcon(WenyouIconIds.actionSettings),
-          ),
-        ],
-      ),
+      appBar: state.phase == MeProfilePhase.ready
+          ? null
+          : AppBar(
+              backgroundColor: wenyouPersonalPageBackground(context),
+              title: const Text('我的'),
+              toolbarHeight: context.wenyouTokens.minimumTouchTarget,
+              // 资料还不可用时，仍允许进入不依赖资料的账号设置。
+              actions: [
+                IconButton(
+                  key: const Key('me-open-settings'),
+                  tooltip: '账号设置',
+                  onPressed: () => context.pushNamed(AppRouteNames.meSettings),
+                  icon: const WenyouIcon(WenyouIconIds.actionSettings),
+                ),
+              ],
+            ),
       body: switch (state.phase) {
         MeProfilePhase.loading => const _MePageList(
-          children: [
-            _ToolboxEntry(),
-            WenyouDetailSkeleton(label: '正在加载个人资料'),
-          ],
+          children: [WenyouDetailSkeleton(label: '正在加载个人资料')],
         ),
         MeProfilePhase.failed => _MePageList(
           children: [
-            const _ToolboxEntry(),
             WenyouRetryFailure(
               panel: true,
               icon: WenyouIconIds.statusOffline,
@@ -179,9 +165,19 @@ class _AuthenticatedMePage extends ConsumerWidget {
             const _LogoutPanel(),
           ],
         ),
-        MeProfilePhase.ready => _MeDashboard(
-          profile: state.profile!,
-          userMoments: userMoments,
+        MeProfilePhase.ready => SafeArea(
+          bottom: false,
+          child: Semantics(
+            container: true,
+            namesRoute: true,
+            explicitChildNodes: true,
+            label: '我的',
+            child: MeDashboard(
+              profile: state.profile!,
+              walletProvider: walletControllerProvider(walletSessionKey(ref)),
+              userMoments: userMoments,
+            ),
+          ),
         ),
       },
     );
@@ -425,22 +421,6 @@ class MeSettingsPage extends ConsumerWidget {
   }
 }
 
-class _ToolboxEntry extends StatelessWidget {
-  const _ToolboxEntry();
-
-  @override
-  Widget build(BuildContext context) => WenyouSettingsGroup(
-    children: [
-      WenyouSettingsLink(
-        key: const Key('me-open-toolbox'),
-        icon: WenyouIconIds.contentCategory,
-        title: '工具箱',
-        onTap: () => context.pushNamed(AppRouteNames.toolbox),
-      ),
-    ],
-  );
-}
-
 class _AppearanceSettingsPanel extends ConsumerWidget {
   const _AppearanceSettingsPanel();
 
@@ -508,7 +488,12 @@ class _MePageList extends StatelessWidget {
     );
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(horizontal, tokens.space16, horizontal, 112),
+      padding: EdgeInsets.fromLTRB(
+        horizontal,
+        tokens.space8,
+        horizontal,
+        tokens.space32,
+      ),
       children: [
         for (var index = 0; index < children.length; index++) ...[
           if (index > 0) SizedBox(height: tokens.space12),
@@ -516,169 +501,6 @@ class _MePageList extends StatelessWidget {
         ],
       ],
     );
-  }
-}
-
-class _MeDashboard extends ConsumerStatefulWidget {
-  const _MeDashboard({required this.profile, required this.userMoments});
-
-  final MeProfileModel profile;
-  final MeUserMomentsIntegration? userMoments;
-
-  @override
-  ConsumerState<_MeDashboard> createState() => _MeDashboardState();
-}
-
-class _MeDashboardState extends ConsumerState<_MeDashboard> {
-  final Set<int> _visitedTabs = {0};
-  final ScrollController _outerScrollController = ScrollController();
-  var _activeIndex = 0;
-  var _refreshGestureEligible = false;
-
-  @override
-  void dispose() {
-    _outerScrollController.dispose();
-    super.dispose();
-  }
-
-  void _selectTab(MeContentTab selected) {
-    if (_activeIndex == selected.index &&
-        _visitedTabs.contains(selected.index)) {
-      return;
-    }
-    setState(() {
-      _activeIndex = selected.index;
-      _visitedTabs.add(selected.index);
-    });
-    final tab = selected.publicUserTab;
-    if (tab != null) {
-      unawaited(
-        ref
-            .read(meUserContentControllerProvider(widget.profile.id).notifier)
-            .selectTab(tab),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final walletProvider = walletControllerProvider(walletSessionKey(ref));
-    final walletState = ref.watch(walletProvider);
-    final stickersEnabled = ref.watch(stickersEnabledProvider);
-    ref.listen(
-      meUserContentControllerProvider(
-        widget.profile.id,
-      ).select((value) => value.transientFailure),
-      (previous, next) {
-        if (next != null && next != previous) {
-          _showRefreshFailure(context, next);
-        }
-      },
-    );
-    return WenyouRefreshIndicator(
-      key: const Key('me-dashboard-refresh'),
-      semanticsLabel: '刷新我的主页',
-      notificationPredicate: _refreshNotificationPredicate,
-      onRefresh: _refreshDashboard,
-      child: NestedScrollView(
-        key: const PageStorageKey('me-dashboard-scroll'),
-        controller: _outerScrollController,
-        headerSliverBuilder: (context, innerBoxIsScrolled) => [
-          SliverToBoxAdapter(
-            child: WenyouConstrainedWidth(
-              child: MeProfileSummary(
-                profile: widget.profile,
-                balance: walletState.summary?.balance,
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: WenyouConstrainedWidth(
-              child: MePersonalTools(stickersEnabled: stickersEnabled),
-            ),
-          ),
-          WenyouPinnedHeader(
-            child: ColoredBox(
-              color: Theme.of(context).scaffoldBackgroundColor,
-              child: WenyouContentTabs<MeContentTab>(
-                key: const Key('me-content-tabs'),
-                keyPrefix: 'me-content',
-                semanticsLabel: '我的主页内容',
-                placement: WenyouTabPlacement.page,
-                backgroundColor: context.wenyouTokens.panel,
-                options: [
-                  for (final tab in MeContentTab.values)
-                    WenyouFilterOption(value: tab, label: tab.label),
-                ],
-                selected: MeContentTab.values[_activeIndex],
-                onSelected: _selectTab,
-              ),
-            ),
-          ),
-        ],
-        body: IndexedStack(
-          index: _activeIndex,
-          children: [
-            for (var index = 0; index < MeContentTab.values.length; index++)
-              _visitedTabs.contains(index)
-                  ? MeContentTabBody(
-                      key: PageStorageKey('me-content-tab-$index'),
-                      tab: MeContentTab.values[index],
-                      userId: widget.profile.id,
-                      userMomentsBuilder: widget.userMoments?.builder,
-                      onSelectTab: _selectTab,
-                    )
-                  : const SizedBox.expand(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  bool _refreshNotificationPredicate(ScrollNotification notification) {
-    if (notification.depth != 1 || notification.metrics.axis != Axis.vertical) {
-      return false;
-    }
-    if (notification is ScrollStartNotification) {
-      _refreshGestureEligible =
-          !_outerScrollController.hasClients ||
-          _outerScrollController.position.pixels <=
-              _outerScrollController.position.minScrollExtent;
-      return _refreshGestureEligible;
-    }
-    final eligible = _refreshGestureEligible;
-    if (notification is ScrollEndNotification) {
-      _refreshGestureEligible = false;
-    }
-    return eligible;
-  }
-
-  Future<void> _refreshDashboard() async {
-    final activeTab = MeContentTab.values[_activeIndex];
-    final walletProvider = walletControllerProvider(walletSessionKey(ref));
-    await Future.wait([
-      ref.read(meProfileControllerProvider.notifier).refresh(),
-      _refreshWallet(walletProvider),
-      switch (activeTab) {
-        MeContentTab.moments =>
-          widget.userMoments?.refresh(widget.profile.id) ?? Future.value(),
-        MeContentTab.createdThreads ||
-        MeContentTab.playedThreads ||
-        MeContentTab.replies =>
-          ref
-              .read(meUserContentControllerProvider(widget.profile.id).notifier)
-              .refreshActive(),
-      },
-    ]);
-  }
-
-  Future<void> _refreshWallet(
-    AutoDisposeStateNotifierProvider<WalletController, WalletState> provider,
-  ) async {
-    await ref.read(provider.notifier).retrySummary();
-    if (!mounted) return;
-    final failure = ref.read(provider).summaryFailure;
-    if (failure != null) _showRefreshFailure(context, failure);
   }
 }
 

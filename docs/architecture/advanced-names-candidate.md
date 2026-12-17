@@ -12,7 +12,7 @@
 
 ## 已提交数据
 
-数据独立 chore 提交 `fa336a80`，来源 Web `accc7f3bf6dfd87669ceefdcea4df386084525e5`。六国 52 风格（34 史实参考、18 文学创作），245 个固定向量；原普通 v1 与历史 v1 数据／算法／向量不变。来源、逐文件摘要、模板及许可见[进阶契约](../../contracts/toolbox/advanced-name-data-contract.md)。历史片段重组不证明真实谱系或贵族资格，文学片段不作为历史依据。
+数据独立 chore 提交 `fa336a80`，来源 Web `accc7f3bf6dfd87669ceefdcea4df386084525e5`。六国 52 风格（34 史实参考、18 文学创作），245 个固定向量；原普通 v1 与历史 v1 数据／算法／向量不变。来源、逐文件摘要、模板及许可见[进阶契约](https://github.com/morenk/wenyousite-mobile/blob/708ebaaf8dd8e1862d638b5e94790b7fe8ef3eea/contracts/toolbox/advanced-name-data-contract.md)。历史片段重组不证明真实谱系或贵族资格，文学片段不作为历史依据。
 
 生成器首次展开才解析词库，本地复用；无工具网络、WebView、翻译 API、持久化或新依赖。仅模板引用的部分消耗随机值；按原文首次去重，最多 count × 40 次。俄语姓及父称使用性别匹配的预编形式，不现场变形。byname 与同一性别 given 不同由已提交数据校验约束。
 

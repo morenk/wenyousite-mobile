@@ -329,8 +329,16 @@ void registerMomentPagesComposeUploadCases() {
       findsOneWidget,
     );
     expect(tester.getSize(content).height, greaterThan(300));
+    expect(images, findsNothing);
     expect(
-      tester.getBottomRight(images).dy,
+      tester.getCenter(addImage).dy,
+      closeTo(
+        tester.getCenter(find.byKey(const Key('moment-compose-title'))).dy,
+        1,
+      ),
+    );
+    expect(
+      tester.getBottomRight(addImage).dy,
       lessThan(tester.getTopLeft(content).dy),
     );
     expect(tester.getSize(addImage).width, greaterThanOrEqualTo(48));

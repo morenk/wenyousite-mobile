@@ -70,22 +70,36 @@ void main() {
       expect(find.byKey(const Key('me-open-edit-profile')), findsNothing);
       final tools = find.byKey(const Key('me-personal-tools'));
       final header = tester.getRect(find.byKey(const Key('me-profile-header')));
+      expect(header.top, 0);
       final toolsRect = tester.getRect(tools);
-      final toolbox = find.byKey(const Key('me-open-toolbox'));
-      expect(find.descendant(of: tools, matching: toolbox), findsOneWidget);
-      expect(tester.getSize(toolbox).height, greaterThanOrEqualTo(48));
-      expect(tester.getSize(toolbox).width, greaterThanOrEqualTo(48));
+      final settings = find.byKey(const Key('me-open-settings'));
+      expect(find.descendant(of: tools, matching: settings), findsOneWidget);
+      expect(find.text('设置'), findsOneWidget);
+      expect(find.text('工具箱'), findsNothing);
+      final wallet = tester.getRect(find.byKey(const Key('me-open-wallet')));
+      final settingsRect = tester.getRect(settings);
+      expect(settingsRect.left, greaterThanOrEqualTo(wallet.right));
+      expect(settingsRect.center.dy, closeTo(wallet.center.dy, 1));
+      expect(tester.getSize(settings).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(settings).width, greaterThanOrEqualTo(48));
       final firstTool = tester.getRect(
         find.byKey(const Key('me-open-bookmarks')),
       );
       if (visual.scale == 1) {
-        expect(tester.getRect(toolbox).top, closeTo(firstTool.top, 1));
+        expect(tester.getRect(settings).top, closeTo(firstTool.top, 1));
       } else {
-        expect(tester.getRect(toolbox).top, greaterThan(firstTool.bottom - 1));
+        expect(tester.getRect(settings).top, greaterThan(firstTool.bottom - 1));
       }
       expect(toolsRect.left, closeTo(header.left, 1));
       expect(toolsRect.right, closeTo(header.right, 1));
       expect(toolsRect.top, closeTo(header.bottom, 1));
+      for (final label in ['主题', '动态', '参与', '回复']) {
+        final tab = find.descendant(
+          of: find.byKey(const Key('me-content-tabs')),
+          matching: find.text(label),
+        );
+        expect(tab.hitTestable(), findsOneWidget);
+      }
       expect(
         tester.getRect(find.byKey(const Key('me-content-tabs'))).top,
         closeTo(toolsRect.bottom, 1),
@@ -97,9 +111,10 @@ void main() {
       await tester.drag(find.byType(NestedScrollView), const Offset(0, -800));
       await tester.pumpAndSettle();
       expect(find.text('主题').hitTestable(), findsOneWidget);
+      expect(settings.hitTestable(), findsNothing);
       expect(
         tester.getRect(find.byKey(const Key('me-content-tabs'))).top,
-        closeTo(tester.getRect(find.byType(AppBar)).bottom, 0.1),
+        closeTo(0, 0.1),
       );
       expect(tester.takeException(), isNull);
     });

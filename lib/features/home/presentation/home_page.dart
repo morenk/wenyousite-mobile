@@ -4,12 +4,14 @@ import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_pagination.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/home/application/home_feed_controller.dart';
 import 'package:wenyousite_mobile/features/home/domain/home_models.dart';
+import 'package:wenyousite_mobile/features/home/presentation/home_feed_controls.dart';
 import 'package:wenyousite_mobile/features/thread_feed/thread_feed_widgets.dart';
 
 class HomePage extends ConsumerStatefulWidget {
@@ -49,34 +51,25 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(homeFeedControllerProvider.select((state) => state.query), (
+      previous,
+      next,
+    ) {
+      // 仅更改分类、排序或状态时回顶，详情返回和普通刷新保留位置。
+      if (_scrollController.hasClients && _scrollController.offset > 0) {
+        _scrollController.jumpTo(0);
+      }
+    });
     final state = ref.watch(homeFeedControllerProvider);
-    return Scaffold(
-      backgroundColor: wenyouBrowsePageBackground(context),
-      appBar: AppBar(
-        backgroundColor: wenyouBrowsePageBackground(context),
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const WenyouBrandMark.decorative(
-              key: Key('home-brand-mark'),
-              size: WenyouBrandContract.appBarMarkSize,
-            ),
-            SizedBox(width: context.wenyouTokens.space8),
-            const Text(WenyouBrandContract.name),
-          ],
-        ),
-        actions: [
-          IconButton(
-            key: const Key('home-open-search'),
-            onPressed: () => context.pushNamed('search'),
-            tooltip: '搜索',
-            icon: const WenyouIcon(WenyouIconIds.actionSearch),
-          ),
-        ],
-      ),
+    final hasFilters =
+        state.categories.isNotEmpty || state.phase == HomeFeedPhase.ready;
+    final controller = ref.read(homeFeedControllerProvider.notifier);
+    return WenyouBrowseScaffold(
+      label: '首页',
+      header: const HomeSearchHeader(),
       body: Column(
         children: [
-          if (state.categories.isNotEmpty || state.phase == HomeFeedPhase.ready)
+          if (hasFilters)
             _HomeCategoryTabs(
               categories: state.categories,
               selected: state.query.categorySlug,
@@ -107,6 +100,12 @@ class _HomePageState extends ConsumerState<HomePage> {
                   controller: _scrollController,
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
+                    if (hasFilters)
+                      HomeFeedFilters(
+                        query: state.query,
+                        onSortSelected: controller.selectSort,
+                        onStatusSelected: controller.selectStatus,
+                      ),
                     if (widget.announcement case final announcement?)
                       SliverToBoxAdapter(child: announcement),
                     ..._buildSlivers(context, state),
@@ -123,7 +122,6 @@ class _HomePageState extends ConsumerState<HomePage> {
   List<Widget> _buildSlivers(BuildContext context, HomeFeedState state) {
     if (state.phase == HomeFeedPhase.loading) {
       return [
-        if (state.categories.isNotEmpty) _queryFiltersSliver(state),
         const SliverFillRemaining(
           hasScrollBody: false,
           child: _HomeCenteredState(child: _HomeLoadingState()),
@@ -132,7 +130,6 @@ class _HomePageState extends ConsumerState<HomePage> {
     }
     if (state.phase == HomeFeedPhase.failed) {
       return [
-        if (state.categories.isNotEmpty) _queryFiltersSliver(state),
         SliverFillRemaining(
           hasScrollBody: false,
           child: _HomeCenteredState(
@@ -147,7 +144,6 @@ class _HomePageState extends ConsumerState<HomePage> {
     }
 
     return [
-      _queryFiltersSliver(state),
       if (state.categoryFailure case final failure?)
         SliverToBoxAdapter(
           child: WenyouContentFrame(
@@ -228,7 +224,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         SliverToBoxAdapter(
           child: WenyouContentFrame(
             top: 12,
-            bottom: 112,
+            bottom: context.wenyouTokens.space32,
             child: _HomeFeedFooter(
               state: state,
               onLoadMore: () =>
@@ -237,18 +233,6 @@ class _HomePageState extends ConsumerState<HomePage> {
           ),
         ),
     ];
-  }
-
-  SliverToBoxAdapter _queryFiltersSliver(HomeFeedState state) {
-    return SliverToBoxAdapter(
-      child: _HomeQueryFilters(
-        state: state,
-        onSortSelected: (sort) =>
-            ref.read(homeFeedControllerProvider.notifier).selectSort(sort),
-        onStatusSelected: (status) =>
-            ref.read(homeFeedControllerProvider.notifier).selectStatus(status),
-      ),
-    );
   }
 }
 
@@ -262,7 +246,11 @@ class _HomeCenteredState extends StatelessWidget {
   Widget build(BuildContext context) {
     return Align(
       alignment: Alignment.topCenter,
-      child: WenyouContentFrame(top: topPadding, bottom: 112, child: child),
+      child: WenyouContentFrame(
+        top: topPadding,
+        bottom: context.wenyouTokens.space32,
+        child: child,
+      ),
     );
   }
 }
@@ -328,7 +316,7 @@ class _HomeCategoryTabs extends StatelessWidget {
   Widget build(BuildContext context) {
     const allCategories = '__all_categories__';
     final categoryLabels = <String, String>{
-      allCategories: '全部分类',
+      allCategories: '全部',
       for (final category in categories) category.slug: category.name,
     };
     return WenyouContentTabs<String>(
@@ -346,58 +334,6 @@ class _HomeCategoryTabs extends StatelessWidget {
       ],
       selected: selected ?? allCategories,
       onSelected: (value) => onSelected(value == allCategories ? null : value),
-    );
-  }
-}
-
-class _HomeQueryFilters extends StatelessWidget {
-  const _HomeQueryFilters({
-    required this.state,
-    required this.onSortSelected,
-    required this.onStatusSelected,
-  });
-
-  final HomeFeedState state;
-  final ValueChanged<HomeFeedSort> onSortSelected;
-  final ValueChanged<HomeThreadStatusFilter> onStatusSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.wenyouTokens;
-    return WenyouContentFrame(
-      child: Row(
-        children: [
-          Flexible(
-            child: WenyouDropdownFilter<HomeFeedSort>(
-              key: const Key('home-sort-menu'),
-              tooltip: '选择主题排序',
-              leadingIcon: WenyouIconIds.actionSort,
-              appearance: WenyouDropdownFilterAppearance.quiet,
-              options: [
-                for (final value in HomeFeedSort.values)
-                  WenyouFilterOption(value: value, label: value.label),
-              ],
-              selected: state.query.sort,
-              onSelected: onSortSelected,
-            ),
-          ),
-          SizedBox(width: tokens.space8),
-          Flexible(
-            child: WenyouDropdownFilter<HomeThreadStatusFilter>(
-              key: const Key('home-status-menu'),
-              tooltip: '选择主题状态',
-              leadingIcon: WenyouIconIds.actionFilter,
-              appearance: WenyouDropdownFilterAppearance.quiet,
-              options: [
-                for (final value in HomeThreadStatusFilter.values)
-                  WenyouFilterOption(value: value, label: value.label),
-              ],
-              selected: state.query.status,
-              onSelected: onStatusSelected,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -21,6 +21,33 @@ import 'package:wenyousite_mobile/features/notifications/domain/notification_mod
 import 'package:wenyousite_mobile/features/notifications/presentation/notification_copy.dart';
 import 'package:wenyousite_mobile/features/notifications/presentation/notification_navigation.dart';
 
+class NotificationFilterMenu extends ConsumerWidget {
+  const NotificationFilterMenu({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(notificationListControllerProvider);
+    final notifier = ref.read(notificationListControllerProvider.notifier);
+    return WenyouDropdownFilter<NotificationFilter>(
+      key: const Key('notification-filter-menu'),
+      optionKeyPrefix: 'notification-filter',
+      tooltip: '筛选通知',
+      appearance: WenyouDropdownFilterAppearance.quiet,
+      options: [
+        for (final filter in NotificationFilters.values)
+          WenyouFilterOption(
+            value: filter,
+            label: filter.label,
+            keyValue: filter.id,
+          ),
+      ],
+      selected: state.filter,
+      enabled: !state.isBusy,
+      onSelected: notifier.selectFilter,
+    );
+  }
+}
+
 class NotificationSection extends ConsumerStatefulWidget {
   const NotificationSection({this.active = true, super.key});
 
@@ -73,64 +100,31 @@ class _NotificationSectionState extends ConsumerState<NotificationSection> {
         ),
       );
     });
-    return Column(
-      children: [
-        Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: wenyouHorizontalPagePadding(context),
-          ),
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: WenyouDropdownFilter<NotificationFilter>(
-              key: const Key('notification-filter-menu'),
-              optionKeyPrefix: 'notification-filter',
-              tooltip: '筛选通知',
-              appearance: WenyouDropdownFilterAppearance.quiet,
-              options: [
-                for (final filter in NotificationFilters.values)
-                  WenyouFilterOption(
-                    value: filter,
-                    label: filter.label,
-                    keyValue: filter.id,
-                  ),
-              ],
-              selected: state.filter,
-              enabled: !state.isBusy,
-              onSelected: notifier.selectFilter,
-            ),
-          ),
-        ),
-        Expanded(
-          child: switch (state.phase) {
-            NotificationListPhase.loading => const Padding(
-              padding: EdgeInsets.all(12),
-              child: WenyouListSkeleton(label: '正在加载通知'),
-            ),
-            NotificationListPhase.failed => _NotificationListFailure(
-              state: state,
-              onRetry: notifier.load,
-            ),
-            NotificationListPhase.ready => _ReadyNotificationList(
-              state: state,
-              scrollController: _scroll,
-              onRefresh: () async {
-                await Future.wait([
-                  notifier.load(),
-                  ref
-                      .read(notificationUnreadControllerProvider.notifier)
-                      .refresh(),
-                ]);
-              },
-              onLoadMore: notifier.loadMore,
-              onOpen: (item) => _openNotification(context, notifier, item),
-              onRead: (id) => unawaited(notifier.markRead(id)),
-              onRemove: (id) => _confirmRemove(context, notifier, id),
-              onDismissFailure: notifier.clearActionFailure,
-            ),
-          },
-        ),
-      ],
-    );
+    return switch (state.phase) {
+      NotificationListPhase.loading => const Padding(
+        padding: EdgeInsets.all(12),
+        child: WenyouListSkeleton(label: '正在加载通知'),
+      ),
+      NotificationListPhase.failed => _NotificationListFailure(
+        state: state,
+        onRetry: notifier.load,
+      ),
+      NotificationListPhase.ready => _ReadyNotificationList(
+        state: state,
+        scrollController: _scroll,
+        onRefresh: () async {
+          await Future.wait([
+            notifier.load(),
+            ref.read(notificationUnreadControllerProvider.notifier).refresh(),
+          ]);
+        },
+        onLoadMore: notifier.loadMore,
+        onOpen: (item) => _openNotification(context, notifier, item),
+        onRead: (id) => unawaited(notifier.markRead(id)),
+        onRemove: (id) => _confirmRemove(context, notifier, id),
+        onDismissFailure: notifier.clearActionFailure,
+      ),
+    };
   }
 
   void _openNotification(
@@ -367,11 +361,14 @@ class _NotificationCardState extends State<_NotificationCard> {
         item.target.kind == NotificationTargetKind.thread &&
         item.target.canOpen;
     // 窄屏大字优先保留通知正文和操作，真实发送者的头像不折叠。
-    final hideDecoration =
-        item.kind == NotificationKind.system &&
-        item.actor == null &&
+    final narrow =
         MediaQuery.sizeOf(context).width < 380 &&
         MediaQuery.textScalerOf(context).scale(16) > 20;
+    final hideDecoration =
+        item.kind == NotificationKind.system && item.actor == null && narrow;
+    final leadingSpace = narrow && !hideDecoration
+        ? tokens.space8
+        : tokens.space12;
     return Semantics(
       button: true,
       hint: opensThread ? _openThreadLabel : null,
@@ -392,7 +389,7 @@ class _NotificationCardState extends State<_NotificationCard> {
               : widget.onOpen,
           child: Padding(
             padding: EdgeInsets.fromLTRB(
-              tokens.space12,
+              leadingSpace,
               tokens.space12,
               tokens.space4,
               system ? tokens.space4 : tokens.space12,
@@ -402,7 +399,7 @@ class _NotificationCardState extends State<_NotificationCard> {
               children: [
                 if (!hideDecoration) ...[
                   _NotificationLeading(item: item),
-                  SizedBox(width: tokens.space12),
+                  SizedBox(width: leadingSpace),
                 ],
                 Expanded(
                   child: _NotificationBody(

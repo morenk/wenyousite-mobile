@@ -12,7 +12,6 @@ class MomentComposeImageStrip extends StatelessWidget {
   const MomentComposeImageStrip({
     required this.images,
     required this.coverMediaId,
-    required this.uploadState,
     required this.pendingImages,
     required this.onAdd,
     required this.onRetry,
@@ -25,7 +24,6 @@ class MomentComposeImageStrip extends StatelessWidget {
 
   final List<UploadedEditorImage> images;
   final String? coverMediaId;
-  final MediaUploadTaskState uploadState;
   final List<MomentPendingComposeImage> pendingImages;
   final VoidCallback? onAdd;
   final ValueChanged<String> onRetry;
@@ -37,43 +35,39 @@ class MomentComposeImageStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
-    if (images.isEmpty &&
-        pendingImages.isEmpty &&
-        !uploadState.isBusy &&
-        uploadState.failure == null) {
-      return Align(
-        key: const Key('moment-compose-images'),
-        alignment: Alignment.centerLeft,
-        child: SizedBox(
-          height: tokens.minimumTouchTarget,
-          child: OutlinedButton.icon(
-            key: const Key('moment-compose-add-image'),
-            onPressed: onAdd,
-            icon: const WenyouIcon(WenyouIconIds.actionAddImage, size: 18),
-            label: const Text('添加图片'),
-          ),
-        ),
-      );
-    }
     return Column(
       key: const Key('moment-compose-images'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
+        Wrap(
+          spacing: tokens.space8,
+          runSpacing: tokens.space4,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Expanded(
-              child: Text(
-                '图片',
-                style: Theme.of(context).textTheme.wenyouCompactTitle,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '图片',
+                  style: Theme.of(context).textTheme.wenyouCompactTitle,
+                ),
+                SizedBox(width: tokens.space8),
+                Text(
+                  '${images.length + pendingImages.length}/9',
+                  key: const Key('moment-compose-image-count'),
+                  style: Theme.of(context).textTheme.wenyouUtilityCaption
+                      .copyWith(color: tokens.mutedText),
+                ),
+              ],
+            ),
+            if (images.length > 1)
+              Text(
+                '点按选择封面，长按调整顺序',
+                style: Theme.of(
+                  context,
+                ).textTheme.wenyouCaption.copyWith(color: tokens.mutedText),
               ),
-            ),
-            Text(
-              '${images.length + pendingImages.length}/9',
-              key: const Key('moment-compose-image-count'),
-              style: Theme.of(
-                context,
-              ).textTheme.wenyouCaption.copyWith(color: tokens.mutedText),
-            ),
           ],
         ),
         SizedBox(height: tokens.space8),
@@ -126,15 +120,6 @@ class MomentComposeImageStrip extends StatelessWidget {
             ],
           ),
         ),
-        if (images.length > 1) ...[
-          SizedBox(height: tokens.space4),
-          Text(
-            '点按选择封面，长按调整顺序',
-            style: Theme.of(
-              context,
-            ).textTheme.wenyouCaption.copyWith(color: tokens.mutedText),
-          ),
-        ],
       ],
     );
   }
@@ -281,6 +266,9 @@ class _AddImageTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
+    final caption = Theme.of(context).textTheme.wenyouCaption;
+    final compact =
+        MediaQuery.textScalerOf(context).scale(caption.fontSize!) * 4 > 88;
     return SizedBox.square(
       dimension: 88,
       child: Material(
@@ -298,7 +286,11 @@ class _AddImageTile extends StatelessWidget {
             children: [
               const WenyouIcon(WenyouIconIds.actionAddImage),
               SizedBox(height: tokens.space4),
-              const Text('添加图片'),
+              Text(
+                compact ? '加图' : '添加图片',
+                semanticsLabel: '添加图片',
+                style: caption,
+              ),
             ],
           ),
         ),

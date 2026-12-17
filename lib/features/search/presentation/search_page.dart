@@ -7,6 +7,7 @@ import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_avatar_button.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_pagination.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
@@ -15,6 +16,7 @@ import 'package:wenyousite_mobile/features/moments/domain/moment_models.dart';
 import 'package:wenyousite_mobile/features/moments/presentation/moment_widgets.dart';
 import 'package:wenyousite_mobile/features/search/application/search_controller.dart';
 import 'package:wenyousite_mobile/features/search/domain/search_models.dart';
+import 'package:wenyousite_mobile/features/search/presentation/search_query_bar.dart';
 import 'package:wenyousite_mobile/features/search/presentation/search_result_rows.dart';
 import 'package:wenyousite_mobile/features/thread_feed/thread_feed_catalog.dart';
 import 'package:wenyousite_mobile/features/thread_feed/thread_feed_widgets.dart';
@@ -55,7 +57,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(searchControllerProvider);
-    final tokens = context.wenyouTokens;
     ref.listen(searchControllerProvider.select((value) => value.query), (
       previous,
       next,
@@ -64,29 +65,20 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         _queryController.clear();
       }
     });
-    return Scaffold(
-      backgroundColor: wenyouBrowsePageBackground(context),
-      appBar: AppBar(
-        backgroundColor: wenyouBrowsePageBackground(context),
-        title: const Text('搜索'),
+    return WenyouBrowseScaffold(
+      label: '全站搜索',
+      header: SearchQueryBar(
+        scope: '全站搜索',
+        hint: '动态、主题、楼层或用户',
+        keyPrefix: 'search',
+        autofocus: true,
+        controller: _queryController,
+        focusNode: _focusNode,
+        onSubmitted: _submit,
+        onClear: () => ref.read(searchControllerProvider.notifier).clear(),
       ),
       body: Column(
         children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              wenyouHorizontalPagePadding(context),
-              tokens.space8,
-              wenyouHorizontalPagePadding(context),
-              tokens.space8,
-            ),
-            child: WenyouConstrainedWidth(
-              child: _SearchForm(
-                controller: _queryController,
-                focusNode: _focusNode,
-                onSubmitted: _submit,
-              ),
-            ),
-          ),
           WenyouConstrainedWidth(child: _SearchTabs(state: state)),
           Expanded(
             child: WenyouRefreshIndicator(
@@ -126,60 +118,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final horizontal = wenyouHorizontalPagePadding(context);
     return EdgeInsets.fromLTRB(
       horizontal,
-      tokens.space16,
+      tokens.cardGap,
       horizontal,
       tokens.space32,
-    );
-  }
-}
-
-class _SearchForm extends StatelessWidget {
-  const _SearchForm({
-    required this.controller,
-    required this.focusNode,
-    required this.onSubmitted,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final Future<void> Function() onSubmitted;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.wenyouTokens;
-    return Semantics(
-      container: true,
-      label: '全站搜索',
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: TextField(
-              key: const Key('search-query-input'),
-              controller: controller,
-              focusNode: focusNode,
-              textInputAction: TextInputAction.search,
-              maxLength: 100,
-              decoration: const InputDecoration(
-                labelText: '关键词',
-                hintText: '动态、主题、用户名或楼层内容',
-                prefixIcon: WenyouIcon(WenyouIconIds.actionSearch),
-                counterText: '',
-              ),
-              onSubmitted: (_) => onSubmitted(),
-            ),
-          ),
-          SizedBox(width: tokens.space8),
-          SizedBox(
-            height: tokens.minimumTouchTarget,
-            child: FilledButton(
-              key: const Key('search-submit'),
-              onPressed: onSubmitted,
-              child: const Text('搜索'),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -204,7 +145,11 @@ class _SearchTabs extends ConsumerWidget {
       placement: WenyouTabPlacement.embedded,
       options: [
         for (final tab in _visibleTabs)
-          WenyouFilterOption(value: tab, label: tab.label, keyValue: tab.name),
+          WenyouFilterOption(
+            value: tab,
+            label: tab == SearchResultTab.posts ? '楼层' : tab.label,
+            keyValue: tab.name,
+          ),
       ],
       selected: state.activeTab,
       onSelected: (tab) =>

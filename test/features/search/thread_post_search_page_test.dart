@@ -53,6 +53,21 @@ void main() {
     );
     expect(more, findsNothing);
     expect(repository.threadPostCalls, 3);
+    final input = find.byKey(const Key('thread-search-query-input'));
+    expect(input.hitTestable(), findsOneWidget);
+    expect(tester.getTopLeft(input).dy, lessThan(16));
+    await tester.tap(find.byKey(const Key('thread-search-clear')));
+    await tester.pumpAndSettle();
+    expect(find.text('输入关键词搜索当前主题'), findsOneWidget);
+    expect(last, findsNothing);
+    await tester.enterText(input, '新词');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('thread-search-result-post-1')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(repository.threadPostCalls, 4);
   });
 
   testWidgets('主题内搜索校验短词，定位目标楼层或楼中楼并能返回原位置', (tester) async {

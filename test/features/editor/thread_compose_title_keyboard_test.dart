@@ -51,6 +51,26 @@ void main() {
         tester.getRect(title).bottom,
         lessThan(scenario.$1.height - scenario.$2),
       );
+      final header = tester.getRect(
+        find.byKey(const Key('compose-header-scroll')),
+      );
+      final controls = tester.getRect(
+        find.byKey(const Key('compose-publish-settings')),
+      );
+      expect(tester.getRect(title).top, greaterThanOrEqualTo(header.top));
+      expect(controls.bottom, lessThanOrEqualTo(header.bottom));
+      expect(
+        tester.getSize(find.byKey(const Key('compose-body'))).height,
+        greaterThanOrEqualTo(48),
+      );
+      for (final key in [
+        'compose-category',
+        'compose-visibility',
+        'compose-tag-count',
+      ]) {
+        final target = find.byKey(Key(key)).hitTestable();
+        expect(tester.getSize(target).shortestSide, greaterThanOrEqualTo(48));
+      }
       await expectLater(
         find.byKey(const Key('compose-text-first-visual')),
         matchesGoldenFile(

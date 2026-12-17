@@ -6,12 +6,14 @@ import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_pagination.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/search/application/search_controller.dart';
 import 'package:wenyousite_mobile/features/search/domain/search_models.dart';
+import 'package:wenyousite_mobile/features/search/presentation/search_query_bar.dart';
 import 'package:wenyousite_mobile/features/search/presentation/search_result_rows.dart';
 
 class ThreadPostSearchPage extends ConsumerStatefulWidget {
@@ -59,62 +61,27 @@ class _ThreadPostSearchPageState extends ConsumerState<ThreadPostSearchPage> {
         _queryController.clear();
       }
     });
-    return Scaffold(
-      backgroundColor: wenyouBrowsePageBackground(context),
-      appBar: AppBar(
-        backgroundColor: wenyouBrowsePageBackground(context),
-        title: const Text('主题内搜索'),
+    return WenyouBrowseScaffold(
+      label: '主题内搜索',
+      header: SearchQueryBar(
+        scope: '主题内搜索',
+        hint: '搜索全部子贴的楼层内容',
+        keyPrefix: 'thread-search',
+        controller: _queryController,
+        focusNode: _focusNode,
+        onSubmitted: _submit,
+        onClear: () => ref.read(provider.notifier).clear(),
       ),
       body: WenyouRefreshIndicator(
         onRefresh: state.isQueryValid
             ? () => ref.read(provider.notifier).retry()
             : () async {},
         child: ListView.custom(
-          key: PageStorageKey('thread-search-${widget.threadId}'),
+          key: PageStorageKey(('thread-search', widget.threadId, state.query)),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: _pagePadding(context),
           childrenDelegate: _results(state),
-        ),
-      ),
-    );
-  }
-
-  Widget _form() {
-    final tokens = context.wenyouTokens;
-    return Padding(
-      padding: EdgeInsets.only(bottom: tokens.space16),
-      child: Semantics(
-        container: true,
-        label: '搜索当前主题的楼层内容',
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: TextField(
-                key: const Key('thread-search-query-input'),
-                controller: _queryController,
-                focusNode: _focusNode,
-                maxLength: 100,
-                textInputAction: TextInputAction.search,
-                decoration: const InputDecoration(
-                  labelText: '主题内关键词',
-                  hintText: '搜索全部子贴的楼层内容',
-                  prefixIcon: WenyouIcon(WenyouIconIds.actionSearch),
-                  counterText: '',
-                ),
-                onSubmitted: (_) => _submit(),
-              ),
-            ),
-            SizedBox(width: tokens.space8),
-            SizedBox(
-              height: tokens.minimumTouchTarget,
-              child: FilledButton(
-                key: const Key('thread-search-submit'),
-                onPressed: _submit,
-                child: const Text('搜索'),
-              ),
-            ),
-          ],
         ),
       ),
     );
@@ -128,8 +95,8 @@ class _ThreadPostSearchPageState extends ConsumerState<ThreadPostSearchPage> {
         state.items.isNotEmpty) {
       return searchResultRows(
         items: state.items,
-        header: _form(),
-        buildCard: (item) => _ThreadSearchResultCard(item: item),
+        buildCard: (item) =>
+            WenyouConstrainedWidth(child: _ThreadSearchResultCard(item: item)),
         footer: WenyouPaginationFooter(
           hasMore: state.hasMore,
           isLoading: state.isLoadingMore,
@@ -142,7 +109,6 @@ class _ThreadPostSearchPageState extends ConsumerState<ThreadPostSearchPage> {
       );
     }
     return SliverChildListDelegate([
-      _form(),
       if (!search.hasQuery)
         const WenyouPanel(
           child: WenyouEmptyState(
@@ -193,7 +159,7 @@ class _ThreadPostSearchPageState extends ConsumerState<ThreadPostSearchPage> {
     final horizontal = wenyouHorizontalPagePadding(context);
     return EdgeInsets.fromLTRB(
       horizontal,
-      tokens.space16,
+      tokens.cardGap,
       horizontal,
       tokens.space32,
     );

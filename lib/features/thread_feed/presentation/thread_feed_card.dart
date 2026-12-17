@@ -122,10 +122,10 @@ class ThreadFeedCard extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: style,
     );
-    if (!dense) return title;
+    final scaler = MediaQuery.textScalerOf(context);
+    if (!dense && scaler.scale(16) <= 20) return title;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final scaler = MediaQuery.textScalerOf(context);
         final em = scaler.scale(style.fontSize!);
         final width = constraints.maxWidth;
         // 只对估计有 1 至 3 字短尾的标题试排一次。混排实际能放一行或
@@ -145,9 +145,13 @@ class ThreadFeedCard extends StatelessWidget {
             painter.maxIntrinsicWidth > width && !painter.didExceedMaxLines;
         painter.dispose();
         if (!fits) return title;
-        return ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: limit),
-          child: title,
+        return Align(
+          alignment: AlignmentDirectional.centerStart,
+          widthFactor: 1,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: limit),
+            child: title,
+          ),
         );
       },
     );
@@ -298,19 +302,41 @@ class _ThreadMetadata extends StatelessWidget {
           key: Key('home-thread-identity-${thread.id}'),
           children: [
             Expanded(
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      thread.ownerName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.wenyouCaptionEmphasis,
-                    ),
-                  ),
-                  SizedBox(width: tokens.space4),
-                  WenyouLevelBadge(level: thread.ownerLevel),
-                ],
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final style = Theme.of(
+                    context,
+                  ).textTheme.wenyouCaptionEmphasis;
+                  final name = Text(
+                    thread.ownerName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: style,
+                  );
+                  // 时间按实际长度占位。超大字号下剩余宽度不足以并排放下昵称和等级时改为上下排列。
+                  final em = MediaQuery.textScalerOf(
+                    context,
+                  ).scale(style.fontSize!);
+                  if (constraints.maxWidth < em * 4.5) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        name,
+                        WenyouLevelBadge(
+                          level: thread.ownerLevel,
+                          compact: true,
+                        ),
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Flexible(child: name),
+                      SizedBox(width: tokens.space4),
+                      WenyouLevelBadge(level: thread.ownerLevel),
+                    ],
+                  );
+                },
               ),
             ),
             SizedBox(width: tokens.space12),

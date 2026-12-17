@@ -427,6 +427,44 @@ void main() {
     expect(tester.getSize(find.text('楼层内容')).height, lessThan(24));
   });
 
+  testWidgets('窄屏双倍字号下收藏类型在返回与两个操作之间仍可直接切换', (tester) async {
+    var selected = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: SizedBox(
+            width: 320 - 12 * 2 - 48 * 3,
+            child: WenyouContentTabs<int>(
+              semanticsLabel: '收藏类型',
+              placement: WenyouTabPlacement.toolbar,
+              options: const [
+                WenyouFilterOption(value: 0, label: '主题'),
+                WenyouFilterOption(value: 1, label: '动态'),
+              ],
+              selected: selected,
+              onSelected: (value) => selected = value,
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final index in [0, 1]) {
+      final button = find.byKey(ValueKey('content-tab-$index'));
+      expect(tester.getSize(button).width, 76);
+      expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+    }
+    await tester.tap(find.text('动态'));
+    expect(selected, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('长分类和放大字号自动横滑并把选中项带入视口', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 240);

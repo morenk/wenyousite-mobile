@@ -8,6 +8,7 @@ import 'package:wenyousite_mobile/core/application/bookmark_folder_catalog_contr
 import 'package:wenyousite_mobile/core/models/bookmark_folder_models.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_bookmark_folder_create_dialog.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_bookmark_folder_management.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 
@@ -46,12 +47,33 @@ class _BookmarkFolderCatalogPageState
     final state = ref.watch(provider);
     final notifier = ref.read(provider.notifier);
     final selectedFolder = _selectedFolder(state);
-    return Scaffold(
-      backgroundColor: wenyouBrowsePageBackground(context),
-      appBar: AppBar(
-        backgroundColor: wenyouBrowsePageBackground(context),
-        title: const Text('我的收藏'),
-        actions: [
+    return WenyouBrowseScaffold(
+      label: '我的收藏',
+      header: Row(
+        children: [
+          Expanded(
+            child: WenyouContentTabs<BookmarkFolderContentKind>(
+              key: const Key('bookmark-kind-tabs'),
+              keyPrefix: 'bookmark-kind',
+              semanticsLabel: '收藏类型',
+              placement: WenyouTabPlacement.toolbar,
+              options: const [
+                WenyouFilterOption(
+                  value: BookmarkFolderContentKind.thread,
+                  label: '主题',
+                  keyValue: 'thread',
+                ),
+                WenyouFilterOption(
+                  value: BookmarkFolderContentKind.moment,
+                  label: '动态',
+                  keyValue: 'moment',
+                ),
+              ],
+              selected: _kind,
+              enabled: !state.isBusy,
+              onSelected: (kind) => setState(() => _kind = kind),
+            ),
+          ),
           if (selectedFolder != null && !selectedFolder.isDefault)
             WenyouAsyncIconButton(
               key: Key('bookmark-folder-manage-${_kind.name}'),
@@ -77,27 +99,6 @@ class _BookmarkFolderCatalogPageState
       ),
       body: Column(
         children: [
-          WenyouContentTabs<BookmarkFolderContentKind>(
-            key: const Key('bookmark-kind-tabs'),
-            keyPrefix: 'bookmark-kind',
-            semanticsLabel: '收藏类型',
-            placement: WenyouTabPlacement.page,
-            options: const [
-              WenyouFilterOption(
-                value: BookmarkFolderContentKind.thread,
-                label: '主题',
-                keyValue: 'thread',
-              ),
-              WenyouFilterOption(
-                value: BookmarkFolderContentKind.moment,
-                label: '动态',
-                keyValue: 'moment',
-              ),
-            ],
-            selected: _kind,
-            enabled: !state.isBusy,
-            onSelected: (kind) => setState(() => _kind = kind),
-          ),
           if (state.phase == BookmarkFolderCatalogPhase.ready &&
               selectedFolder != null)
             Padding(
@@ -108,25 +109,28 @@ class _BookmarkFolderCatalogPageState
                 child: Row(
                   key: const Key('bookmark-folder-filter-row'),
                   children: [
-                    Flexible(
-                      child: WenyouDropdownFilter<String>(
-                        key: const Key('bookmark-folder-menu'),
-                        optionKeyPrefix: 'bookmark-folder',
-                        tooltip: '切换收藏夹',
-                        appearance: WenyouDropdownFilterAppearance.quiet,
-                        enabled: !state.isBusy,
-                        selected: selectedFolder.id,
-                        options: [
-                          for (final folder in state.folders)
-                            WenyouFilterOption(
-                              value: folder.id,
-                              keyValue: folder.id,
-                              label: folder.name,
-                              supportingLabel: '${folder.bookmarkCount} 条收藏',
-                            ),
-                        ],
-                        onSelected: (folderId) => setState(
-                          () => _selectedFolderIds[_kind] = folderId,
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: WenyouDropdownFilter<String>(
+                          key: const Key('bookmark-folder-menu'),
+                          optionKeyPrefix: 'bookmark-folder',
+                          tooltip: '切换收藏夹',
+                          appearance: WenyouDropdownFilterAppearance.quiet,
+                          enabled: !state.isBusy,
+                          selected: selectedFolder.id,
+                          options: [
+                            for (final folder in state.folders)
+                              WenyouFilterOption(
+                                value: folder.id,
+                                keyValue: folder.id,
+                                label: folder.name,
+                                supportingLabel: '${folder.bookmarkCount} 条收藏',
+                              ),
+                          ],
+                          onSelected: (folderId) => setState(
+                            () => _selectedFolderIds[_kind] = folderId,
+                          ),
                         ),
                       ),
                     ),
