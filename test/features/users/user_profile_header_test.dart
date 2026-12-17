@@ -3,7 +3,9 @@ import 'dart:ui' as ui;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_theme.dart';
+import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/features/users/domain/profile_cover_models.dart';
 import 'package:wenyousite_mobile/features/users/presentation/user_profile_header.dart';
 
@@ -16,6 +18,39 @@ void main() {
     (name: '亮色', theme: AppTheme.light, golden: 'profile_header_360_light.png'),
     (name: '黑夜', theme: AppTheme.dark, golden: 'profile_header_360_dark.png'),
   ]) {
+    testWidgets('${themeCase.name}经验条跟随等级文字色，进度和底轨保持独立', (tester) async {
+      final dark = themeCase.theme.brightness == Brightness.dark;
+      for (final level in [1, 3, 5, 6, 8, 9, 10]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: themeCase.theme,
+            home: Scaffold(
+              body: UserProfileHeader(
+                username: '温柔测试员',
+                level: level,
+                levelProgress: .75,
+                levelProgressLabel: '150 / 200 经验',
+                stats: const [],
+              ),
+            ),
+          ),
+        );
+        final finder = find.byType(LinearProgressIndicator);
+        final progress = tester.widget<LinearProgressIndicator>(finder);
+        final tier = dark
+            ? WenyouDarkLevelContract.resolve(level)
+            : WenyouLevelContract.resolve(level);
+        expect(progress.color, tier!.foreground, reason: 'Lv.$level');
+        expect(
+          progress.backgroundColor,
+          tester.element(finder).wenyouTokens.softPanel,
+        );
+        expect(progress.value, .75);
+        expect(find.text('150 / 200 经验'), findsOneWidget);
+        expect(find.text('Lv.$level'), findsOneWidget);
+      }
+    });
+
     testWidgets('个人资料在${themeCase.name}模式使用单层资料表面', (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(360, 800);
