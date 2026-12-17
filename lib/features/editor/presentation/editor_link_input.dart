@@ -6,7 +6,7 @@ final _sharedWebUrl = RegExp(
   r'(?:^|\s)((?:https?://|mailto:)[^\s]+)',
   caseSensitive: false,
 );
-final _unsupportedLinkCharacters = RegExp(r'[\s()<>\x00-\x1f\x7f]');
+final _unsupportedLinkCharacters = RegExp(r'[\s()<>\\\p{Cc}]', unicode: true);
 
 /// 分享口令只在链接输入面板解析，不改变正文粘贴或已有文档的目标。
 /// 提取结果由面板预览；含多个地址时不替用户选择。

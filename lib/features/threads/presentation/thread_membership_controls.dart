@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_confirmation_dialog.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/threads/application/thread_member_management_controller.dart';
@@ -14,6 +15,7 @@ Future<void> showThreadPlayerExitSheet({
 }) {
   return showModalBottomSheet<void>(
     context: context,
+    sheetAnimationStyle: wenyouOverlayMotion(context, sheet: true),
     useSafeArea: true,
     showDragHandle: true,
     builder: (sheetContext) {

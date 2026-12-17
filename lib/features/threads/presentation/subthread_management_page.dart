@@ -8,7 +8,9 @@ import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_card_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_confirmation_dialog.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_reorder_feedback.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_settings_body.dart';
@@ -28,6 +30,7 @@ class SubthreadManagementPage extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: wenyouPersonalPageBackground(context),
         title: const Text('子贴管理'),
+        actions: [SubthreadCreateButton(threadId: threadId)],
       ),
       body: SubthreadManagementContent(threadId: threadId),
     );
@@ -104,14 +107,8 @@ class _SubthreadDirectory extends ConsumerWidget {
               onRefresh: () => ref.read(provider.notifier).load(),
             ),
           ],
-          SizedBox(height: tokens.space16),
-          FilledButton.icon(
-            key: const Key('subthread-management-create'),
-            onPressed: state.isBusy ? null : () => _openCreate(context, ref),
-            icon: const WenyouIcon(WenyouIconIds.actionAdd),
-            label: const Text('添加子贴'),
-          ),
-          SizedBox(height: tokens.space16),
+          if (state.failure != null || state.actionOutcome != null)
+            SizedBox(height: tokens.space12),
           if (items.isEmpty)
             const WenyouEmptyState(
               icon: WenyouIconIds.contentList,
@@ -156,6 +153,38 @@ class _SubthreadDirectory extends ConsumerWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+class SubthreadCreateButton extends ConsumerWidget {
+  const SubthreadCreateButton({required this.threadId, super.key});
+
+  final String threadId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(subthreadManagementControllerProvider(threadId));
+    if (state.phase != SubthreadManagementPhase.ready) {
+      return const SizedBox.shrink();
+    }
+    const key = Key('subthread-management-create');
+    const icon = WenyouIcon(WenyouIconIds.actionAdd);
+    const label = '添加子贴';
+    final onPressed = state.isBusy ? null : () => _openCreate(context, ref);
+    if (MediaQuery.textScalerOf(context).scale(16) > 20) {
+      return IconButton(
+        key: key,
+        tooltip: label,
+        onPressed: onPressed,
+        icon: icon,
+      );
+    }
+    return TextButton.icon(
+      key: key,
+      onPressed: onPressed,
+      icon: icon,
+      label: const Text(label),
     );
   }
 
@@ -206,7 +235,7 @@ class _SubthreadRow extends ConsumerWidget {
           const CustomSemanticsAction(label: '下移子贴'): () =>
               ref.read(provider.notifier).move(item.id, 1),
       },
-      child: InkWell(
+      child: WenyouCardButton(
         key: ValueKey('subthread-edit-${item.id}'),
         onTap: state.isBusy ? null : () => _openEdit(context, ref),
         child: ConstrainedBox(
@@ -267,6 +296,7 @@ class _SubthreadRow extends ConsumerWidget {
   Future<void> _openEdit(BuildContext context, WidgetRef ref) async {
     final changed = await context.push<bool>(
       AppRouteLocations.subthreadEdit(threadId, item.id),
+      extra: WenyouCardOrigin.capture(context),
     );
     if (changed == true && context.mounted) {
       await ref

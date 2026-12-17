@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -103,6 +105,66 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('会话=request-1'), findsOneWidget);
+  });
+
+  testWidgets('从会话卡片返回只刷新一次列表，独立未读轮询仍能更新', (tester) async {
+    final repository = _FakeRepository();
+    final container = ProviderContainer(overrides: _overrides(repository));
+    addTearDown(container.dispose);
+    final router = _router();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(theme: AppTheme.dark, routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('小油'));
+    await tester.pumpAndSettle();
+    expect(find.text('会话=conversation-1'), findsOneWidget);
+    repository.views.clear();
+    repository.unreadCount = 0;
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(repository.views, [DirectConversationView.inbox]);
+    expect(find.text('2'), findsNothing);
+
+    repository.unreadCount = 3;
+    await container.read(directUnreadControllerProvider.notifier).refresh();
+    await tester.pumpAndSettle();
+    expect(repository.views.length, 2);
+    expect(find.text('3'), findsOneWidget);
+  });
+
+  testWidgets('下拉后先翻页，稍后返回的同轮未读数不会把已加载会话挤掉', (tester) async {
+    final repository = _FakeRepository();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _overrides(repository),
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const DirectMessagesPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    repository.views.clear();
+    final badge = repository.holdUnread = Completer<void>();
+    final pull = tester
+        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+        .onRefresh();
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('direct-messages-load-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('第二位用户'), findsOneWidget);
+
+    badge.complete();
+    await pull;
+    await tester.pumpAndSettle();
+    expect(find.text('第二位用户'), findsOneWidget);
+    expect(repository.views.length, 2);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('未读总数刷新后同步会话列表，显示具体未读会话', (tester) async {
@@ -288,6 +350,7 @@ class _FakeRepository implements DirectMessageRepository {
   bool failLoadMoreOnce;
   final String firstPreview;
   int unreadCount;
+  Completer<void>? holdUnread;
   final List<DirectConversationView> views = [];
 
   @override
@@ -327,6 +390,7 @@ class _FakeRepository implements DirectMessageRepository {
 
   @override
   Future<DirectUnreadCounts> fetchUnreadCounts() async {
+    if (holdUnread != null) await holdUnread!.future;
     return DirectUnreadCounts(unreadMessages: unreadCount, pendingRequests: 1);
   }
 

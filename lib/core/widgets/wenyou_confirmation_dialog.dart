@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_async_button.dart';
 
 enum WenyouConfirmationTone { normal, destructive }
@@ -120,6 +121,7 @@ Future<bool> showWenyouConfirmationDialog({
 }) async {
   final result = await showDialog<bool>(
     context: context,
+    animationStyle: wenyouOverlayMotion(context),
     barrierDismissible: barrierDismissible,
     useRootNavigator: useRootNavigator,
     builder: (dialogContext) {

@@ -162,72 +162,80 @@ class _DraftCard extends ConsumerWidget {
       '${draft.subthreadCount} 个子贴',
       '${draft.postCount} 条内容',
     ];
+    final text = Theme.of(context).textTheme;
+    final caption = text.wenyouCaption.copyWith(color: tokens.mutedText);
     return WenyouPanel(
-      padding: EdgeInsets.all(tokens.space16),
+      padding: EdgeInsets.fromLTRB(
+        tokens.space12,
+        tokens.space12,
+        tokens.space12,
+        tokens.space4,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  draft.displayTitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.wenyouRowTitle,
-                ),
-              ),
-              if (isCurrent)
-                const Chip(
-                  avatar: WenyouIcon(WenyouIconIds.actionEdit, size: 16),
-                  label: Text('正在编辑'),
-                ),
-            ],
-          ),
-          SizedBox(height: tokens.space8),
           Text(
-            metadata.join(' · '),
-            style: Theme.of(
-              context,
-            ).textTheme.wenyouCaption.copyWith(color: tokens.mutedText),
+            draft.displayTitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: text.wenyouRowTitle,
           ),
           SizedBox(height: tokens.space4),
-          WenyouTimeText(
-            value: draft.updatedAt,
-            prefix: '更新于 ',
-            semanticsPrefix: '更新于 ',
-            style: Theme.of(
-              context,
-            ).textTheme.wenyouCaption.copyWith(color: tokens.mutedText),
+          Wrap(
+            spacing: tokens.space12,
+            runSpacing: tokens.space4,
+            children: [
+              if (isCurrent)
+                Text(
+                  '正在编辑',
+                  style: text.wenyouCaptionEmphasis.copyWith(
+                    color: tokens.brandForeground,
+                  ),
+                ),
+              for (final fact in metadata) Text(fact, style: caption),
+            ],
           ),
           if (draft.tags.isNotEmpty) ...[
-            SizedBox(height: tokens.space8),
+            SizedBox(height: tokens.space4),
             Wrap(
-              spacing: tokens.space4,
+              spacing: tokens.space8,
               runSpacing: tokens.space4,
-              children: draft.tags
-                  .map((tag) => Chip(label: Text('#$tag')))
-                  .toList(growable: false),
+              children: [
+                for (final tag in draft.tags) Text('#$tag', style: caption),
+              ],
             ),
           ],
-          SizedBox(height: tokens.space12),
-          Row(
+          SizedBox(height: tokens.space4),
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            spacing: tokens.space8,
+            overflowAlignment: OverflowBarAlignment.end,
             children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  key: Key('remote-draft-open-${draft.id}'),
-                  onPressed: actionsLocked ? null : onOpen,
-                  icon: const WenyouIcon(WenyouIconIds.contentDraft),
-                  label: Text(isCurrent ? '返回当前编辑' : '继续编辑'),
-                ),
+              WenyouTimeText(
+                value: draft.updatedAt,
+                prefix: '更新于 ',
+                semanticsPrefix: '更新于 ',
+                style: caption,
               ),
-              SizedBox(width: tokens.space8),
-              WenyouAsyncIconButton(
-                key: Key('remote-draft-remove-${draft.id}'),
-                label: isCurrent ? '当前编辑中的草稿不能删除' : '删除云端草稿',
-                icon: WenyouIconIds.actionDelete,
-                isLoading: removing,
-                onPressed: actionsLocked ? null : onRemove,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: TextButton(
+                      key: Key('remote-draft-open-${draft.id}'),
+                      onPressed: actionsLocked ? null : onOpen,
+                      child: Text(isCurrent ? '返回当前编辑' : '继续编辑'),
+                    ),
+                  ),
+                  SizedBox(width: tokens.space8),
+                  WenyouAsyncIconButton(
+                    key: Key('remote-draft-remove-${draft.id}'),
+                    label: isCurrent ? '当前编辑中的草稿不能删除' : '删除云端草稿',
+                    icon: WenyouIconIds.actionDelete,
+                    isLoading: removing,
+                    onPressed: actionsLocked ? null : onRemove,
+                  ),
+                ],
               ),
             ],
           ),

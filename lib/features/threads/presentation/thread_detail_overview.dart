@@ -20,6 +20,72 @@ class ThreadDetailOverview extends StatelessWidget {
   final ThreadDetailModel detail;
   final ValueChanged<ThreadTagModel> onTagPressed;
 
+  // 只有两段都能完整呈现时才在标题分隔符处断行，不修改原始标题。
+  Widget _title(BuildContext context, double available) {
+    final theme = Theme.of(context).textTheme;
+    final style = theme.wenyouDetailTitle.copyWith(fontWeight: FontWeight.w600);
+    final title = detail.title;
+    Widget plain() => Text(
+      title,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+      style: style,
+    );
+    final scaler = MediaQuery.textScalerOf(context);
+    final painter = TextPainter(
+      text: TextSpan(text: detail.title, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: scaler,
+      locale: Localizations.maybeLocaleOf(context),
+      maxLines: 2,
+    )..layout(maxWidth: available);
+    try {
+      final full = painter.maxIntrinsicWidth;
+      if (full <= available || painter.didExceedMaxLines) return plain();
+      final separator = title.indexOf('：');
+      if (separator > 0 && separator < title.length ~/ 2) {
+        final prefix = title.substring(0, separator + 1);
+        final rest = title.substring(separator + 1).trimLeft();
+        final heading = TextSpan(
+          style: style,
+          children: [
+            TextSpan(
+              text: '$prefix\n',
+              style: theme.wenyouSubsectionTitle.copyWith(
+                color: context.wenyouTokens.brandForeground,
+              ),
+            ),
+            TextSpan(text: rest),
+          ],
+        );
+        painter.text = heading;
+        painter.layout(maxWidth: available);
+        if (!painter.didExceedMaxLines && rest.isNotEmpty) {
+          return Text.rich(
+            heading,
+            semanticsLabel: title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+          );
+        }
+        painter.text = TextSpan(text: title, style: style);
+      }
+      final balanced = (full / 2 + scaler.scale(style.fontSize!) / 2)
+          .ceilToDouble();
+      if (balanced >= available) return plain();
+      painter.layout(maxWidth: balanced);
+      if (painter.didExceedMaxLines) return plain();
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: balanced),
+        child: plain(),
+      );
+    } finally {
+      painter.dispose();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
@@ -30,17 +96,13 @@ class ThreadDetailOverview extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: tokens.space4),
           child: Semantics(
             header: true,
-            child: Text(
-              detail.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.wenyouDetailTitle,
+            child: LayoutBuilder(
+              builder: (context, constraints) =>
+                  _title(context, constraints.maxWidth),
             ),
           ),
         ),
         if (detail.tags.isNotEmpty) ...[
-          SizedBox(height: tokens.space4),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: tokens.space4),
             child: Semantics(
@@ -61,7 +123,7 @@ class ThreadDetailOverview extends StatelessWidget {
                           index < detail.tags.length;
                           index++
                         ) ...[
-                          if (index > 0) SizedBox(width: tokens.space8),
+                          if (index > 0) SizedBox(width: tokens.space4),
                           WenyouTagLink(
                             key: Key(
                               'thread-detail-tag-${detail.tags[index].id}',

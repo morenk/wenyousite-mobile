@@ -213,7 +213,20 @@ class _ThreadFeedCoverState extends State<ThreadFeedCover> {
 
   @override
   Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(context.wenyouTokens.radiusCard),
+      child: AspectRatio(
+        key: _boundsKey,
+        aspectRatio: 16 / 9,
+        child: LayoutBuilder(builder: _buildCover),
+      ),
+    );
+  }
+
+  Widget _buildCover(BuildContext context, BoxConstraints constraints) {
     final tokens = context.wenyouTokens;
+    // 逻辑宽度向上分档，避免相近布局重复缓存解码帧；像素比由图片组件统一换算。
+    final posterWidth = ((constraints.maxWidth / 32).ceil() * 32).clamp(1, 540);
     final posterGeneration = _posterGeneration;
     final placeholder = ColoredBox(
       color: tokens.softPanel,
@@ -233,53 +246,41 @@ class _ThreadFeedCoverState extends State<ThreadFeedCover> {
                 key: ValueKey('${widget.posterUrl}|${widget.animationUrl}'),
                 imageUrl: widget.posterUrl!,
                 fit: BoxFit.cover,
-                cacheWidth: 540,
+                cacheWidth: posterWidth,
                 placeholder: (_, _) => placeholder,
-                onImageReady: () => _posterLoaded(posterGeneration),
+                onImageReady: widget.animationUrl == null
+                    ? null
+                    : () => _posterLoaded(posterGeneration),
                 errorWidget: (_, _, _) {
                   _posterFailed(posterGeneration);
                   return placeholder;
                 },
               );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(tokens.radiusCard),
-      child: AspectRatio(
-        key: _boundsKey,
-        aspectRatio: 16 / 9,
-        child:
-            widget.animationUrl == null ||
-                (!widget.hasVerifiedDisplay && widget.posterUrl == null)
-            ? poster
-            : LayoutBuilder(
-                builder: (context, constraints) {
-                  // 局部约束变化也要在布局后重测，不撤销仍可见的邻卡。
-                  _coordinator?.remeasure();
-                  final ratio = MediaQuery.devicePixelRatioOf(context);
-                  final url = selectThreadCoverAnimation(
-                    variants: widget.previewVariants,
-                    originalUrl: widget.animationUrl,
-                    width: constraints.maxWidth,
-                    height: constraints.maxHeight,
-                    devicePixelRatio: ratio,
-                  );
-                  return ControlledCoverAnimation(
-                    enableRetry: widget.hasVerifiedDisplay,
-                    url: url!,
-                    decodeWidth: (constraints.maxWidth * ratio).round().clamp(
-                      1,
-                      1080,
-                    ),
-                    playing: false,
-                    phase: _phase,
-                    source: _coordinator?.source,
-                    poster: poster,
-                    loader: widget.animationLoader,
-                    onFirstFrameDecoded: widget.onFirstFrameDecoded,
-                    onFirstFramePainted: widget.onFirstFramePainted,
-                  );
-                },
-              ),
-      ),
+    if (widget.animationUrl == null ||
+        (!widget.hasVerifiedDisplay && widget.posterUrl == null)) {
+      return poster;
+    }
+    // 局部约束变化也要在布局后重测，不撤销仍可见的邻卡。
+    _coordinator?.remeasure();
+    final ratio = MediaQuery.devicePixelRatioOf(context);
+    final url = selectThreadCoverAnimation(
+      variants: widget.previewVariants,
+      originalUrl: widget.animationUrl,
+      width: constraints.maxWidth,
+      height: constraints.maxHeight,
+      devicePixelRatio: ratio,
+    );
+    return ControlledCoverAnimation(
+      enableRetry: widget.hasVerifiedDisplay,
+      url: url!,
+      decodeWidth: (constraints.maxWidth * ratio).round().clamp(1, 1080),
+      playing: false,
+      phase: _phase,
+      source: _coordinator?.source,
+      poster: poster,
+      loader: widget.animationLoader,
+      onFirstFrameDecoded: widget.onFirstFrameDecoded,
+      onFirstFramePainted: widget.onFirstFramePainted,
     );
   }
 

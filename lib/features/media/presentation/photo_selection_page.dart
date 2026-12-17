@@ -191,18 +191,19 @@ class _PhotoSelectionPageState extends State<PhotoSelectionPage>
                     ),
                   ),
             centerTitle: true,
+            titleSpacing: 0,
+            actions: [
+              if (state.access == PhotoLibraryAccess.limited)
+                IconButton(
+                  key: const Key('photo-select-more'),
+                  tooltip: '选择更多照片',
+                  onPressed: busy ? null : () => _refresh(selectMore: true),
+                  icon: const WenyouIcon(WenyouIconIds.actionAddImage),
+                ),
+            ],
           ),
           body: Column(
             children: [
-              if (state.access == PhotoLibraryAccess.limited)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    key: const Key('photo-select-more'),
-                    onPressed: busy ? null : () => _refresh(selectMore: true),
-                    child: const Text('选择更多照片'),
-                  ),
-                ),
               if (state.error != null)
                 Padding(
                   padding: EdgeInsets.all(tokens.space8),
@@ -249,7 +250,7 @@ class _PhotoSelectionPageState extends State<PhotoSelectionPage>
                     onPressed: busy || state.selected.isEmpty
                         ? null
                         : () => _openPreview(state.selected, 0),
-                    child: const Text('预览已选'),
+                    child: const Text('预览', semanticsLabel: '预览已选'),
                   ),
                   FilledButton(
                     key: const Key('photo-confirm'),
@@ -407,6 +408,8 @@ class _PhotoSelectionPageState extends State<PhotoSelectionPage>
           title: Text(album.name),
           subtitle: Text('${album.count}'),
           selected: album.id == state.album?.id,
+          selectedColor: context.wenyouTokens.brandForeground,
+          selectedTileColor: context.wenyouTokens.accentedBackground,
           trailing: album.id == state.album?.id
               ? const WenyouIcon(WenyouIconIds.actionConfirm)
               : null,

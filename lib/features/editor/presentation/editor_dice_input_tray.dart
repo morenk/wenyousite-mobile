@@ -14,17 +14,26 @@ typedef EditorDiceInputErrors = ({
 
 const noEditorDiceInputErrors = (quantity: null, sides: null, modifier: null);
 
+final _digits = RegExp(r'^\d+$');
+
+int? _unsigned(String input) {
+  final value = input.trim();
+  return _digits.hasMatch(value) ? int.tryParse(value, radix: 10) : null;
+}
+
+int? _modifier(String input) {
+  final value = input.trim();
+  return value.isEmpty ? 0 : int.tryParse(value, radix: 10);
+}
+
 EditorDiceInputErrors validateEditorDiceInputs({
   required String quantity,
   required String sides,
   required String modifier,
 }) {
-  final parsedQuantity = int.tryParse(quantity.trim());
-  final parsedSides = int.tryParse(sides.trim());
-  final trimmedModifier = modifier.trim();
-  final parsedModifier = trimmedModifier.isEmpty
-      ? 0
-      : int.tryParse(trimmedModifier);
+  final parsedQuantity = _unsigned(quantity);
+  final parsedSides = _unsigned(sides);
+  final parsedModifier = _modifier(modifier);
   return (
     quantity:
         parsedQuantity == null ||
@@ -40,7 +49,8 @@ EditorDiceInputErrors validateEditorDiceInputs({
         : null,
     modifier:
         parsedModifier == null ||
-            parsedModifier.abs() > MarkdownDiceContract.maximumModifierMagnitude
+            parsedModifier < -MarkdownDiceContract.maximumModifierMagnitude ||
+            parsedModifier > MarkdownDiceContract.maximumModifierMagnitude
         ? '需为 -10000～10000'
         : null,
   );
@@ -54,12 +64,9 @@ String? canonicalDiceNotation({
   required String sides,
   required String modifier,
 }) {
-  final parsedQuantity = int.tryParse(quantity.trim());
-  final parsedSides = int.tryParse(sides.trim());
-  final trimmedModifier = modifier.trim();
-  final parsedModifier = trimmedModifier.isEmpty
-      ? 0
-      : int.tryParse(trimmedModifier);
+  final parsedQuantity = _unsigned(quantity);
+  final parsedSides = _unsigned(sides);
+  final parsedModifier = _modifier(modifier);
   if (parsedQuantity == null || parsedSides == null || parsedModifier == null) {
     return null;
   }
@@ -80,6 +87,7 @@ class EditorDiceInputTray extends StatefulWidget {
     required this.modifierController,
     required this.errors,
     required this.currentCount,
+    required this.editable,
     required this.insertEnabled,
     required this.onBack,
     required this.onConfirm,
@@ -92,9 +100,10 @@ class EditorDiceInputTray extends StatefulWidget {
   final TextEditingController modifierController;
   final EditorDiceInputErrors errors;
   final int currentCount;
+  final bool editable;
   final bool insertEnabled;
   final VoidCallback onBack;
-  final VoidCallback onConfirm;
+  final ValueChanged<EditorDiceInputErrors> onConfirm;
   final VoidCallback onInputChanged;
 
   @override
@@ -137,8 +146,52 @@ class _EditorDiceInputTrayState extends State<EditorDiceInputTray> {
     super.dispose();
   }
 
+  bool get _composing {
+    for (final controller in [
+      widget.quantityController,
+      widget.sidesController,
+      widget.modifierController,
+    ]) {
+      final range = controller.value.composing;
+      if (range.isValid && !range.isCollapsed) return true;
+    }
+    return false;
+  }
+
+  void _confirm() {
+    if (_composing || !widget.insertEnabled) return;
+    final errors = validateEditorDiceInputs(
+      quantity: widget.quantityController.text,
+      sides: widget.sidesController.text,
+      modifier: widget.modifierController.text,
+    );
+    widget.onConfirm(errors);
+    if (!hasEditorDiceInputErrors(errors)) return;
+    final field = errors.quantity != null
+        ? _quantityFocusNode
+        : errors.sides != null
+        ? _sidesFocusNode
+        : _modifierFocusNode;
+    field.requestFocus();
+    // 字段已有焦点但被手动滚出托盘时，重复 requestFocus 不会让它回到视口。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !field.hasFocus) return;
+      final context = field.context;
+      if (context != null) Scrollable.ensureVisible(context, alignment: .5);
+    });
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.escape): () {
+        if (!_composing) widget.onBack();
+      },
+    },
+    child: _buildForm(context),
+  );
+
+  Widget _buildForm(BuildContext context) {
     final tokens = context.wenyouTokens;
     final quantityField = _DiceNumberField(
       key: const Key('editor-dice-quantity'),
@@ -147,7 +200,6 @@ class _EditorDiceInputTrayState extends State<EditorDiceInputTray> {
       label: WenyouElementContract.diceQuantityLabel,
       error: widget.errors.quantity,
       autofocus: true,
-      maxLength: 3,
       signed: false,
       textInputAction: TextInputAction.next,
       onChanged: widget.onInputChanged,
@@ -159,7 +211,6 @@ class _EditorDiceInputTrayState extends State<EditorDiceInputTray> {
       focusNode: _sidesFocusNode,
       label: WenyouElementContract.diceSidesLabel,
       error: widget.errors.sides,
-      maxLength: 4,
       signed: false,
       textInputAction: TextInputAction.next,
       onChanged: widget.onInputChanged,
@@ -171,11 +222,10 @@ class _EditorDiceInputTrayState extends State<EditorDiceInputTray> {
       focusNode: _modifierFocusNode,
       label: WenyouElementContract.diceModifierLabel,
       error: widget.errors.modifier,
-      maxLength: 6,
       signed: true,
       textInputAction: TextInputAction.done,
       onChanged: widget.onInputChanged,
-      onSubmitted: widget.onConfirm,
+      onSubmitted: _confirm,
     );
     return ListenableBuilder(
       listenable: _inputs,
@@ -183,8 +233,8 @@ class _EditorDiceInputTrayState extends State<EditorDiceInputTray> {
         title: WenyouElementContract.diceInsertionTitle,
         headerSupport: _buildHeaderSupport(context),
         onBack: widget.onBack,
-        onInsert: widget.onConfirm,
-        insertEnabled: widget.insertEnabled,
+        onInsert: _confirm,
+        insertEnabled: widget.insertEnabled && !_composing,
         insertKey: const Key('editor-dice-insert'),
         showInsertIcon: false,
         child: LayoutBuilder(
@@ -232,6 +282,7 @@ class _EditorDiceInputTrayState extends State<EditorDiceInputTray> {
                 fields,
                 SizedBox(height: tokens.space8),
                 _DiceQuickSidesRail(
+                  availableWidth: constraints.maxWidth,
                   controller: widget.sidesController,
                   focusNode: _sidesFocusNode,
                   onChanged: widget.onInputChanged,
@@ -257,13 +308,20 @@ class _EditorDiceInputTrayState extends State<EditorDiceInputTray> {
     late final String semanticLabel;
     late final Color color;
     late final Key key;
-    if (!widget.insertEnabled) {
+    if (widget.currentCount >= maximum) {
       visibleText = '已达 $maximum/$maximum，请先删除一个骰子';
       semanticLabel = '当前正文已达 $maximum/$maximum，请先删除一个骰子';
       color = Theme.of(context).colorScheme.error;
       key = const Key('editor-dice-limit');
+    } else if (!widget.insertEnabled) {
+      visibleText = widget.editable ? '正文已发生变化，请重新选择文字' : '当前不可编辑';
+      semanticLabel = visibleText;
+      color = Theme.of(context).colorScheme.error;
+      key = const Key('editor-dice-status');
     } else if (firstError != null) {
-      visibleText = firstError;
+      visibleText = MediaQuery.textScalerOf(context).scale(16) >= 24
+          ? firstError.replaceFirst(' ', '\n')
+          : firstError;
       semanticLabel = '$firstError；当前正文 ${widget.currentCount}/$maximum';
       color = Theme.of(context).colorScheme.error;
       key = const Key('editor-dice-status');
@@ -331,11 +389,13 @@ String? _firstDiceError(EditorDiceInputErrors errors) {
 
 class _DiceQuickSidesRail extends StatelessWidget {
   const _DiceQuickSidesRail({
+    required this.availableWidth,
     required this.controller,
     required this.focusNode,
     required this.onChanged,
   });
 
+  final double availableWidth;
   final TextEditingController controller;
   final FocusNode focusNode;
   final VoidCallback onChanged;
@@ -343,7 +403,12 @@ class _DiceQuickSidesRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
-    final selectedSides = int.tryParse(controller.text.trim());
+    final selectedSides = _unsigned(controller.text);
+    const presets = WenyouElementContract.diceQuickSides;
+    final gap =
+        ((availableWidth - presets.length * tokens.minimumTouchTarget) /
+                (presets.length - 1))
+            .clamp(1.0, tokens.space4);
     return Semantics(
       key: const Key('editor-dice-quick-sides'),
       container: true,
@@ -351,43 +416,40 @@ class _DiceQuickSidesRail extends StatelessWidget {
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
+          spacing: gap,
           children: [
-            for (
-              var index = 0;
-              index < WenyouElementContract.diceQuickSides.length;
-              index++
-            ) ...[
+            for (final sides in presets)
               ConstrainedBox(
                 constraints: BoxConstraints(
                   minWidth: tokens.minimumTouchTarget,
                   minHeight: tokens.minimumTouchTarget,
                 ),
                 child: ChoiceChip(
-                  key: ValueKey(
-                    'editor-dice-quick-d${WenyouElementContract.diceQuickSides[index]}',
-                  ),
+                  key: ValueKey('editor-dice-quick-d$sides'),
+                  padding: EdgeInsets.zero,
+                  labelPadding: EdgeInsets.symmetric(horizontal: tokens.space4),
                   showCheckmark: false,
-                  label: Text(
-                    'd${WenyouElementContract.diceQuickSides[index]}',
-                    style: Theme.of(context).textTheme.wenyouUtilityCompactBody
-                        .copyWith(
-                          fontWeight:
-                              selectedSides ==
-                                  WenyouElementContract.diceQuickSides[index]
-                              ? FontWeight.w700
-                              : FontWeight.w400,
-                        ),
+                  label: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minWidth: tokens.minimumTouchTarget - 2 * tokens.space8,
+                    ),
+                    child: Text(
+                      'd$sides',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context)
+                          .textTheme
+                          .wenyouUtilityCompactBody
+                          .copyWith(
+                            fontWeight: selectedSides == sides
+                                ? FontWeight.w700
+                                : FontWeight.w400,
+                          ),
+                    ),
                   ),
-                  selected:
-                      selectedSides ==
-                      WenyouElementContract.diceQuickSides[index],
-                  onSelected: (_) =>
-                      _select(WenyouElementContract.diceQuickSides[index]),
+                  selected: selectedSides == sides,
+                  onSelected: (_) => _select(sides),
                 ),
               ),
-              if (index < WenyouElementContract.diceQuickSides.length - 1)
-                SizedBox(width: tokens.space4),
-            ],
           ],
         ),
       ),
@@ -400,13 +462,7 @@ class _DiceQuickSidesRail extends StatelessWidget {
       selection: TextSelection.collapsed(offset: '$sides'.length),
     );
     onChanged();
-    _restoreFocus();
-  }
-
-  void _restoreFocus() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (focusNode.canRequestFocus) focusNode.requestFocus();
-    });
+    focusNode.requestFocus();
   }
 }
 
@@ -416,7 +472,6 @@ class _DiceNumberField extends StatelessWidget {
     required this.focusNode,
     required this.label,
     required this.error,
-    required this.maxLength,
     required this.signed,
     required this.textInputAction,
     required this.onChanged,
@@ -429,7 +484,6 @@ class _DiceNumberField extends StatelessWidget {
   final FocusNode focusNode;
   final String label;
   final String? error;
-  final int maxLength;
   final bool signed;
   final bool autofocus;
   final TextInputAction textInputAction;
@@ -448,16 +502,14 @@ class _DiceNumberField extends StatelessWidget {
       textInputAction: textInputAction,
       textAlign: TextAlign.center,
       style: Theme.of(context).textTheme.wenyouUtilityBody,
+      // 先保留输入再校验，避免将 1.2、10000 面等错误输入拼接或截断成有效值。
+      minLines: 1,
+      maxLines: 2,
       inputFormatters: [
-        if (signed)
-          TextInputFormatter.withFunction((oldValue, newValue) {
-            return RegExp(r'^[+-]?\d*$').hasMatch(newValue.text)
-                ? newValue
-                : oldValue;
-          })
-        else
-          FilteringTextInputFormatter.digitsOnly,
-        LengthLimitingTextInputFormatter(maxLength),
+        FilteringTextInputFormatter.deny(
+          RegExp(r'\r\n?|\n'),
+          replacementString: ' ',
+        ),
       ],
       decoration: InputDecoration(
         isDense: true,
@@ -472,7 +524,7 @@ class _DiceNumberField extends StatelessWidget {
             : decorationTheme.focusedErrorBorder,
       ),
       onChanged: (_) => onChanged(),
-      onSubmitted: (_) => onSubmitted(),
+      onEditingComplete: onSubmitted,
     );
   }
 }

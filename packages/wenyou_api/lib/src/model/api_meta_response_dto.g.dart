@@ -8,6 +8,8 @@ part of 'api_meta_response_dto.dart';
 
 class _$ApiMetaResponseDto extends ApiMetaResponseDto {
   @override
+  final MaintenanceNoticeResponseDto? maintenanceNotice;
+  @override
   final AudioUploadCapabilityDto? audioUpload;
   @override
   final String contractVersion;
@@ -25,6 +27,7 @@ class _$ApiMetaResponseDto extends ApiMetaResponseDto {
   ]) => (ApiMetaResponseDtoBuilder()..update(updates))._build();
 
   _$ApiMetaResponseDto._({
+    this.maintenanceNotice,
     this.audioUpload,
     required this.contractVersion,
     this.buildSha,
@@ -45,6 +48,7 @@ class _$ApiMetaResponseDto extends ApiMetaResponseDto {
   bool operator ==(Object other) {
     if (identical(other, this)) return true;
     return other is ApiMetaResponseDto &&
+        maintenanceNotice == other.maintenanceNotice &&
         audioUpload == other.audioUpload &&
         contractVersion == other.contractVersion &&
         buildSha == other.buildSha &&
@@ -56,6 +60,7 @@ class _$ApiMetaResponseDto extends ApiMetaResponseDto {
   @override
   int get hashCode {
     var _$hash = 0;
+    _$hash = $jc(_$hash, maintenanceNotice.hashCode);
     _$hash = $jc(_$hash, audioUpload.hashCode);
     _$hash = $jc(_$hash, contractVersion.hashCode);
     _$hash = $jc(_$hash, buildSha.hashCode);
@@ -69,6 +74,7 @@ class _$ApiMetaResponseDto extends ApiMetaResponseDto {
   @override
   String toString() {
     return (newBuiltValueToStringHelper(r'ApiMetaResponseDto')
+          ..add('maintenanceNotice', maintenanceNotice)
           ..add('audioUpload', audioUpload)
           ..add('contractVersion', contractVersion)
           ..add('buildSha', buildSha)
@@ -82,6 +88,13 @@ class _$ApiMetaResponseDto extends ApiMetaResponseDto {
 class ApiMetaResponseDtoBuilder
     implements Builder<ApiMetaResponseDto, ApiMetaResponseDtoBuilder> {
   _$ApiMetaResponseDto? _$v;
+
+  MaintenanceNoticeResponseDtoBuilder? _maintenanceNotice;
+  MaintenanceNoticeResponseDtoBuilder get maintenanceNotice =>
+      _$this._maintenanceNotice ??= MaintenanceNoticeResponseDtoBuilder();
+  set maintenanceNotice(
+    MaintenanceNoticeResponseDtoBuilder? maintenanceNotice,
+  ) => _$this._maintenanceNotice = maintenanceNotice;
 
   AudioUploadCapabilityDtoBuilder? _audioUpload;
   AudioUploadCapabilityDtoBuilder get audioUpload =>
@@ -122,6 +135,7 @@ class ApiMetaResponseDtoBuilder
   ApiMetaResponseDtoBuilder get _$this {
     final $v = _$v;
     if ($v != null) {
+      _maintenanceNotice = $v.maintenanceNotice?.toBuilder();
       _audioUpload = $v.audioUpload?.toBuilder();
       _contractVersion = $v.contractVersion;
       _buildSha = $v.buildSha;
@@ -152,6 +166,7 @@ class ApiMetaResponseDtoBuilder
       _$result =
           _$v ??
           _$ApiMetaResponseDto._(
+            maintenanceNotice: _maintenanceNotice?.build(),
             audioUpload: _audioUpload?.build(),
             contractVersion: BuiltValueNullFieldError.checkNotNull(
               contractVersion,
@@ -170,6 +185,8 @@ class ApiMetaResponseDtoBuilder
     } catch (_) {
       late String _$failedField;
       try {
+        _$failedField = 'maintenanceNotice';
+        _maintenanceNotice?.build();
         _$failedField = 'audioUpload';
         _audioUpload?.build();
 

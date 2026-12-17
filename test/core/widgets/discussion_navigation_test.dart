@@ -9,9 +9,13 @@ class _Reading extends ReadingQuickScrollController {
     : super(scrollController: ScrollController(), onUserNavigation: () {});
 
   ReadingBookmark? bookmark;
+  int captures = 0;
 
   @override
-  ReadingBookmark? captureBookmark() => bookmark;
+  ReadingBookmark? captureBookmark() {
+    captures++;
+    return bookmark;
+  }
 
   @override
   void dispose() {
@@ -89,11 +93,45 @@ void main() {
     expect(navigation.canReturn, isTrue);
     scope = 'new-scope';
     await navigation.returnToPrevious();
+    expect(reading.captures, 1, reason: '返回只使用已有书签，不再测量当前位置');
     expect(requests.last, (number: null, id: 'old', scope: 'old-scope'));
     expect(navigation.targetId, 'old');
     expect(navigation.targetOffset, 137);
     expect(navigation.targetBookmark, same(reading.bookmark));
     expect(navigation.canReturn, isFalse);
+  });
+
+  test('用户接管阅读只取消迟到请求，保留原目标和返回书签以便重试', () async {
+    final reading = _Reading()
+      ..bookmark = const ReadingBookmark(
+        id: 'old',
+        number: 14,
+        offset: 20,
+        scope: 'scope',
+      );
+    final pending = Completer<DiscussionLocatedTarget?>();
+    final navigation = DiscussionNavigation<String>(
+      reading: reading,
+      currentScope: () => 'scope',
+      locate: ({number, postId, required scope, required active}) async {
+        if (postId != null) return pending.future;
+        return (id: 'new', clearedAuthor: false);
+      },
+    );
+    addTearDown(reading.dispose);
+    addTearDown(navigation.dispose);
+    await navigation.jump(5000, () => true);
+    final returning = navigation.returnToPrevious();
+    navigation.cancelPending();
+    pending.complete((id: 'old', clearedAuthor: false));
+    await returning;
+    expect(navigation.targetId, 'new');
+    expect(navigation.canReturn, isTrue);
+    await navigation.returnToPrevious();
+    expect(navigation.targetId, 'old');
+    expect(navigation.targetOffset, 20);
+    expect(navigation.canReturn, isFalse);
+    expect(reading.captures, 1);
   });
 
   test('切换作用域或关闭后的旧跳转不覆盖新位置', () async {

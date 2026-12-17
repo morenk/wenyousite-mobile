@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 
 enum MomentLeaveDraftDecision { save, discard }
 
@@ -11,6 +12,7 @@ Future<MomentLeaveDraftDecision?> showMomentLeaveDraftSheet(
 }) {
   return showModalBottomSheet<MomentLeaveDraftDecision>(
     context: context,
+    sheetAnimationStyle: wenyouOverlayMotion(context, sheet: true),
     useSafeArea: true,
     showDragHandle: true,
     builder: (context) {

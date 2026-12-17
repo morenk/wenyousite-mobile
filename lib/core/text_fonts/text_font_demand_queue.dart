@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_cache.dart';
+import 'package:wenyousite_mobile/core/text_fonts/text_font_demand_index.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_download_window.dart';
-import 'package:wenyousite_mobile/core/text_fonts/text_font_integrity.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_manifest.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_native_snapshot.dart';
 import 'package:wenyousite_mobile/core/text_fonts/text_font_progress.dart';
@@ -34,7 +34,7 @@ class TextFontDemandQueue extends ChangeNotifier {
   final TextFontRetryLedger retries;
   final progress = TextFontProgressLedger();
   final Duration Function() _elapsed;
-  final _demands = <Object, Map<String, String>>{};
+  final _demands = TextFontDemandIndex();
   final _pending = <String, _FontWork>{};
   final _notices = <String>{};
   final _registering = <String>{};
@@ -45,8 +45,11 @@ class TextFontDemandQueue extends ChangeNotifier {
   bool _disposed = false;
   bool _dirty = false;
   bool _metadataPaused = false;
+  bool _immediateOnly = false;
+  bool _readAheadEnabled = true;
   int _sourceEpoch = 0;
   Future<void>? _draining;
+  Completer<void>? _reading;
   Timer? _timer;
   TextFontAsset? _activeDownload;
   int requests = 0;
@@ -54,7 +57,38 @@ class TextFontDemandQueue extends ChangeNotifier {
   int verifiedDownloadBytes = 0;
 
   int get pendingCount => _pending.length;
+  bool get hasImmediate => _pending.values.any(
+    (work) =>
+        !work.ahead &&
+        !retries.isTerminal(work.asset.hash) &&
+        !work.notices.any(retries.isTerminal),
+  );
+
+  void _cancelActive() {
+    final active = _activeDownload;
+    _activeDownload = null;
+    if (active != null) cancelDownload?.call(active);
+  }
+
+  void yieldReadAhead() {
+    final active = _activeDownload;
+    if (active != null && _pending[active.hash]?.ahead == true) {
+      _cancelActive();
+    }
+  }
+
+  /// 选择、粘贴等主动操作会暂时占用唯一传输通道。保留附近文字的订阅，
+  /// 只撤销低优先级工作，恢复时按最新段落重新计算。
+  void setReadAheadEnabled(bool enabled) {
+    if (_disposed || _readAheadEnabled == enabled) return;
+    _readAheadEnabled = enabled;
+    _reconcile();
+    wake();
+  }
+
   bool get hasTimer => _timer?.isActive ?? false;
+  List<TextFontShard>? shardsFor(Object owner, String id) =>
+      _demands.forOwner(owner, id);
 
   void reportReceived(String path, int bytes) {
     final asset = _activeDownload;
@@ -73,10 +107,7 @@ class TextFontDemandQueue extends ChangeNotifier {
     if (font == null) {
       return const TextFontLoadProgress(phase: TextFontProgressPhase.preparing);
     }
-    final runes = text.runes.toSet();
-    final needed = font.shards
-        .where((shard) => runes.any(shard.contains))
-        .toList();
+    final needed = _demands.forProgress(font, id, text);
     if (!font.ready ||
         font.notices.any(
           (n) => retries.isTerminal(n.hash) || n.bytes > window.maximumBytes,
@@ -101,8 +132,12 @@ class TextFontDemandQueue extends ChangeNotifier {
   }
 
   void updateSource(TextFontManifest? manifest, {required bool downloadable}) {
-    _sourceEpoch++;
-    _manifest = manifest;
+    if (_disposed) return;
+    if (_manifest != manifest || _onlineSource != downloadable) _sourceEpoch++;
+    if (_manifest != manifest) {
+      _manifest = manifest;
+      _demands.updateSource(manifest);
+    }
     _onlineSource = downloadable;
     _reconcile();
     wake();
@@ -113,7 +148,7 @@ class TextFontDemandQueue extends ChangeNotifier {
     _foreground = value;
     if (!value) {
       _timer?.cancel();
-      if (_activeDownload case final asset?) cancelDownload?.call(asset);
+      _cancelActive();
     } else {
       wake();
     }
@@ -123,70 +158,77 @@ class TextFontDemandQueue extends ChangeNotifier {
     _online = value;
     if (!value) {
       _timer?.cancel();
-      if (_activeDownload case final asset?) cancelDownload?.call(asset);
+      _cancelActive();
     } else {
       wake();
     }
   }
 
-  void setDemand(Object owner, Map<String, String> texts) {
-    if (_disposed) return;
-    if (mapEquals(_demands[owner], texts)) return;
-    _demands[owner] = Map.of(texts);
+  void setDemand(
+    Object owner,
+    Map<String, String> texts, {
+    bool ahead = false,
+  }) {
+    if (_disposed ||
+        !_demands.setDemand(owner, texts, _manifest, ahead: ahead)) {
+      return;
+    }
     _reconcile();
     wake();
   }
 
   void release(Object owner) {
-    _demands.remove(owner);
+    if (!_demands.release(owner)) return;
     _reconcile();
     wake();
   }
 
   void _reconcile() {
     final wanted = <String, _FontWork>{};
-    for (final texts in _demands.values) {
-      for (final entry in texts.entries) {
-        final font = _manifest?.fonts[entry.key];
-        if (font == null || !font.ready) continue;
-        final runes = entry.value.runes.toSet();
-        for (final shard in font.shards) {
-          if (!snapshot.canAttempt(shard) ||
-              shard.asset.bytes > window.maximumBytes ||
-              font.notices.any(
-                (notice) => notice.bytes > window.maximumBytes,
-              ) ||
-              !runes.any(shard.contains)) {
-            continue;
-          }
-          for (final notice in font.notices) {
-            if (!_notices.contains(notice.hash)) {
-              wanted[notice.hash] = _FontWork(notice);
-            }
-          }
-          final work = wanted.putIfAbsent(
-            shard.asset.hash,
-            () => _FontWork(shard.asset),
-          );
-          work.shards[shard.family] = shard;
-          work.notices.addAll(font.notices.map((n) => n.hash));
-        }
-      }
-    }
-    _pending.removeWhere((key, work) {
-      if (wanted.containsKey(key)) return false;
+    _collect(wanted, ahead: false);
+    if (_readAheadEnabled) _collect(wanted, ahead: true);
+    for (final MapEntry(key: key, value: work) in _pending.entries) {
+      if (wanted.containsKey(key)) continue;
       if (!work.shards.values.any((s) => snapshot.loadedFamily(s) != null)) {
         progress.forget(key);
       }
-      return true;
-    });
-    for (final entry in wanted.entries) {
-      _pending[entry.key] = entry.value;
     }
+    _pending
+      ..clear()
+      ..addAll(wanted);
     if (_activeDownload case final asset?) {
-      if (!_pending.containsKey(asset.hash)) cancelDownload?.call(asset);
+      final work = _pending[asset.hash];
+      if (work == null || work.ahead && hasImmediate) {
+        _cancelActive();
+      }
     }
     if (_pending.isEmpty) _timer?.cancel();
+    _checkReading();
+  }
+
+  void _collect(Map<String, _FontWork> wanted, {required bool ahead}) {
+    for (final (font, shard) in _demands.active(ahead: ahead)) {
+      if (!ahead) snapshot.markRead(shard);
+      if (!snapshot.canAttempt(shard) ||
+          ahead && !snapshot.canPrepare(shard) ||
+          shard.asset.bytes > window.maximumBytes ||
+          font.notices.any((notice) => notice.bytes > window.maximumBytes)) {
+        continue;
+      }
+      // 相同文件的多个 family 分别占注册额度，不能把远处别名搭在前台请求上。
+      if (ahead && wanted[shard.asset.hash]?.ahead == false) continue;
+      for (final notice in font.notices) {
+        if (!_notices.contains(notice.hash)) {
+          wanted.putIfAbsent(notice.hash, () => _FontWork(notice, ahead));
+        }
+      }
+      final work = wanted.putIfAbsent(
+        shard.asset.hash,
+        () => _FontWork(shard.asset, ahead),
+      );
+      work.shards[shard.family] = shard;
+      work.notices.addAll(font.notices.map((n) => n.hash));
+    }
   }
 
   /// 网络/前台事件仅唤醒检查，不能重置退避或跳过Retry-After。
@@ -205,6 +247,7 @@ class TextFontDemandQueue extends ChangeNotifier {
       _drain().whenComplete(() {
         _draining = null;
         done.complete();
+        _checkReading();
         if (_dirty) {
           _dirty = false;
           wake();
@@ -219,6 +262,22 @@ class TextFontDemandQueue extends ChangeNotifier {
     }
   }
 
+  /// 网络退避期间队列可能已经停止执行，正文却尚未完成。等待实际成功、
+  /// 隔离或离开页面的信号，不轮询，也不阻塞服务的串行入口。
+  Future<void> waitForReading() async {
+    while (!_disposed) {
+      await settle();
+      if (!hasImmediate) return;
+      await (_reading ??= Completer<void>()).future;
+    }
+  }
+
+  void _checkReading() {
+    if (_reading == null || hasImmediate) return;
+    _reading!.complete();
+    _reading = null;
+  }
+
   /// 元数据和样张排队等待当前传输结束，不取消仍持续接收正文的下载。
   Future<void> pauseForMetadata() async {
     _metadataPaused = true;
@@ -231,22 +290,56 @@ class TextFontDemandQueue extends ChangeNotifier {
     wake();
   }
 
+  /// 在两个版本的清单之间先处理已经可用的正文。仍持有同一串行入口，
+  /// 只让出传输通道，不等待退避定时器，也不在这里插入远处段落。
+  Future<void> applyReadingDuringMetadata() async {
+    if (!hasImmediate || !_foreground || _disposed) return;
+    _immediateOnly = true;
+    try {
+      resumeAfterMetadata();
+      await settle();
+    } finally {
+      _immediateOnly = false;
+      await pauseForMetadata();
+    }
+  }
+
   Future<void> _drain() async {
+    final sourceEpoch = _sourceEpoch;
+    // 只在本轮复用已验证字节和 miss。限制探测缓冲，避免大清单占满堆。
+    final probes = <String, Uint8List?>{};
+    var remaining = 4 * 1024 * 1024;
     // 只探测本轮正文需要的分片，不预取字库。先核验缓存，下载第一片时
     // 即可报告完整且扣除缓存的总量；不会因后续分片尚未开始而缺失分母。
     for (final work in _pending.values.toList()) {
-      if (_disposed || !_foreground || _metadataPaused) return;
-      if (work.shards.isEmpty || progress.knows(work.asset.hash)) continue;
+      if (_disposed ||
+          !_foreground ||
+          _metadataPaused ||
+          sourceEpoch != _sourceEpoch) {
+        return;
+      }
+      if (!_pending.containsKey(work.asset.hash)) continue;
+      if (work.ahead ||
+          work.shards.isEmpty ||
+          progress.knows(work.asset.hash)) {
+        continue;
+      }
       Uint8List? cached;
       try {
         cached = await cache.read(work.asset);
       } on FileSystemException {
         cached = null;
       }
-      if (_disposed || !_pending.containsKey(work.asset.hash)) continue;
+      if (_disposed || sourceEpoch != _sourceEpoch) return;
+      if (!_pending.containsKey(work.asset.hash)) continue;
       if (cached == null) {
+        probes[work.asset.hash] = null;
         progress.waiting(work.asset);
       } else {
+        if (cached.length <= remaining) {
+          probes[work.asset.hash] = cached;
+          remaining -= cached.length;
+        }
         progress.cached(work.asset);
       }
     }
@@ -256,13 +349,17 @@ class TextFontDemandQueue extends ChangeNotifier {
       if (next == null || due < next!) next = due;
     }
 
-    for (final work in _pending.values.toList()) {
-      if (_disposed || !_foreground || _metadataPaused) break;
-      final asset = work.asset;
-      final sourceEpoch = _sourceEpoch;
-      if (!_pending.containsKey(asset.hash) || retries.isTerminal(asset.hash)) {
-        continue;
+    for (final hash in _pending.keys.toList()) {
+      if (_disposed ||
+          !_foreground ||
+          _metadataPaused ||
+          sourceEpoch != _sourceEpoch) {
+        break;
       }
+      final work = _pending[hash];
+      if (work == null || retries.isTerminal(hash)) continue;
+      if (work.ahead && (_immediateOnly || hasImmediate)) continue;
+      final asset = work.asset;
       if (work.notices.any((hash) => !_notices.contains(hash))) continue;
       final now = _elapsed();
       if (retries.availableAt(asset.hash) > now) {
@@ -271,15 +368,27 @@ class TextFontDemandQueue extends ChangeNotifier {
       }
       Uint8List? bytes;
       try {
-        try {
-          bytes = await cache.read(asset);
-        } on FileSystemException {
-          bytes = null;
+        final probed = probes.containsKey(hash);
+        if (probed) {
+          bytes = probes.remove(hash);
+        } else {
+          try {
+            bytes = await cache.read(asset);
+          } on FileSystemException {
+            bytes = null;
+          }
         }
-        if (!_pending.containsKey(asset.hash) || !_foreground || _disposed) {
+        if (sourceEpoch != _sourceEpoch ||
+            !_pending.containsKey(asset.hash) ||
+            !_foreground ||
+            _disposed) {
           continue;
         }
-        if (work.shards.isNotEmpty) {
+        final ahead = _pending[hash]!.ahead;
+        if (ahead && (_immediateOnly || _metadataPaused || hasImmediate)) {
+          continue;
+        }
+        if (!probed && work.shards.isNotEmpty) {
           if (bytes == null) {
             progress.waiting(asset);
           } else {
@@ -296,7 +405,13 @@ class TextFontDemandQueue extends ChangeNotifier {
             asset.bytes,
             _elapsed(),
             reservedForEarlier: earlierBytes,
+            ahead: ahead,
           )) {
+            if (ahead) {
+              final due = window.readAheadAt(asset.bytes, _elapsed());
+              if (due != null) defer(due);
+              continue;
+            }
             earlierBytes ??= asset.bytes;
             defer(
               ready > now
@@ -315,16 +430,9 @@ class TextFontDemandQueue extends ChangeNotifier {
           } finally {
             _activeDownload = null;
           }
-          if (!await verifyTextFontAsset(asset, bytes)) {
-            throw const FormatException('字体资源校验失败');
-          }
+          await cache.write(asset, bytes);
           if (work.shards.isNotEmpty) progress.applying(asset, bytes.length);
           verifiedDownloadBytes += bytes.length;
-          try {
-            await cache.write(asset, bytes);
-          } on FileSystemException {
-            // 缓存实现不可写时仍消费本次已验证输入，不重新下载。
-          }
         }
         retries.success(asset.hash);
       } on Object catch (error) {
@@ -350,19 +458,32 @@ class TextFontDemandQueue extends ChangeNotifier {
         }
         continue;
       }
+      final current = _pending[hash];
       if (_disposed ||
           !_foreground ||
           sourceEpoch != _sourceEpoch ||
-          !_pending.containsKey(asset.hash)) {
+          current == null ||
+          current.asset.bytes != bytes.length ||
+          current.notices.any((key) => !_notices.contains(key))) {
         continue;
       }
-      if (work.shards.isEmpty) {
+      if (current.shards.isEmpty) {
         _notices.add(asset.hash);
         cache.pinned.add(asset.hash);
       } else {
         // 同一SHA只取一次输入，每个family独立登记。原生失败只隔离该键。
-        for (final shard in work.shards.values) {
-          if (!snapshot.beginNativeAttempt(shard)) continue;
+        // 传输和每次原生注册都可能跨越滚动或撤回。哈希仍需要，不代表
+        // 旧 family 也需要，更不能让旧需求永久消耗引擎额度。
+        for (final shard in current.shards.values) {
+          if (_disposed || !_foreground || sourceEpoch != _sourceEpoch) break;
+          final live = _pending[hash];
+          if (live == null ||
+              !live.shards.containsKey(shard.family) ||
+              live.notices.any((key) => !_notices.contains(key))) {
+            continue;
+          }
+          if (live.ahead && (_immediateOnly || hasImmediate)) continue;
+          if (!snapshot.beginNativeAttempt(shard, ahead: live.ahead)) continue;
           _registering.add(shard.family);
           try {
             await register(shard.family, bytes);
@@ -374,14 +495,16 @@ class TextFontDemandQueue extends ChangeNotifier {
             _registering.remove(shard.family);
           }
         }
-        if (work.shards.values.every((s) => snapshot.loadedFamily(s) != null)) {
+        if (current.shards.values.every(
+          (s) => snapshot.loadedFamily(s) != null,
+        )) {
           progress.complete(asset);
         }
       }
       _pending.remove(asset.hash);
       _reconcile();
       if (_pending.isNotEmpty && next == null) _dirty = true;
-      if (!_disposed) notifyListeners();
+      if (!_disposed && current.shards.isNotEmpty) notifyListeners();
     }
     if (!_disposed && _foreground && _pending.isNotEmpty && next != null) {
       final delay = next! - _elapsed();
@@ -396,17 +519,19 @@ class TextFontDemandQueue extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
-    if (_activeDownload case final asset?) cancelDownload?.call(asset);
+    _cancelActive();
     _demands.clear();
     _pending.clear();
+    _checkReading();
     progress.dispose();
     super.dispose();
   }
 }
 
 class _FontWork {
-  _FontWork(this.asset);
+  _FontWork(this.asset, this.ahead);
   final TextFontAsset asset;
+  final bool ahead;
   final shards = <String, TextFontShard>{};
   final notices = <String>{};
 }

@@ -190,23 +190,41 @@ class ApiThreadManagementRepository implements ThreadManagementRepository {
     }
   }
 
+  // 通知和导出契约来自不同分支。只信任同步到本包的生成枚举，
+  // 不按版本号推断能力，也不向旧服务发送试探性导出请求。
+  static final _htmlFormat = ThreadExportDtoFormatEnum.values
+      .where((value) => value.name == 'HTML')
+      .firstOrNull;
+
+  @override
+  bool get supportsHtmlExport => _htmlFormat != null;
+
   @override
   Future<ThreadArchive> exportArchive(
     String threadId,
     ThreadArchiveOptions options,
   ) async {
+    final format = switch (options.format) {
+      ThreadArchiveFormat.html => _htmlFormat,
+      ThreadArchiveFormat.text => ThreadExportDtoFormatEnum.TXT,
+      ThreadArchiveFormat.markdown => ThreadExportDtoFormatEnum.MARKDOWN,
+      ThreadArchiveFormat.both => ThreadExportDtoFormatEnum.BOTH,
+    };
+    if (format == null) {
+      throw const ApiFailure(
+        source: FailureSource.expected,
+        reason: FailureReason.validation,
+        recoveryAction: FailureRecoveryAction.none,
+        diagnosticCode: unsupportedThreadArchiveFormatCode,
+      );
+    }
     try {
       final response = await _threadsApi.threadsExport(
         id: threadId,
         extra: ApiRequestPolicy.authenticatedNonReplayable.extra,
         threadExportDto: ThreadExportDto(
           (builder) => builder
-            ..format = switch (options.format) {
-              ThreadArchiveFormat.text => ThreadExportDtoFormatEnum.TXT,
-              ThreadArchiveFormat.markdown =>
-                ThreadExportDtoFormatEnum.MARKDOWN,
-              ThreadArchiveFormat.both => ThreadExportDtoFormatEnum.BOTH,
-            }
+            ..format = format
             ..includeAuthors = options.includeAuthors
             ..includeTimestamps = options.includeTimestamps
             ..includeFloorNumbers = options.includeFloorNumbers

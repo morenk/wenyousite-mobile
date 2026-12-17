@@ -12,6 +12,38 @@ import '../../support/deterministic_test_fonts.dart';
 void main() {
   setUpAll(loadDeterministicTestFonts);
 
+  testWidgets('点赞和收藏切换只有图标短暂放大，减少动画时直接更新', (tester) async {
+    for (final reduced in [false, true]) {
+      Future<void> render(bool selected) => tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(disableAnimations: reduced),
+            child: Center(
+              child: WenyouInteractionIcon(
+                kind: WenyouInteractionKind.bookmark,
+                selected: selected,
+                color: Colors.black,
+              ),
+            ),
+          ),
+        ),
+      );
+      await render(false);
+      final icon = find.byType(SvgPicture);
+      double width() =>
+          tester.getTopRight(icon).dx - tester.getTopLeft(icon).dx;
+      final initial = width();
+      await render(true);
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(
+        width(),
+        reduced ? equals(initial) : inExclusiveRange(initial, initial * 1.08),
+      );
+      await tester.pumpAndSettle();
+      expect(width(), initial);
+    }
+  });
+
   testWidgets('仅底栏模式将数字下置，默认仍为图文同行', (tester) async {
     for (final stacked in [false, true]) {
       await tester.pumpWidget(

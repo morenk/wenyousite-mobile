@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/application/bookmark_folder_catalog.dart';
 import 'package:wenyousite_mobile/core/application/failure_mapping.dart';
 import 'package:wenyousite_mobile/core/models/bookmark_folder_models.dart';
@@ -24,6 +25,7 @@ Future<BookmarkFolderItem?> showBookmarkFolderPicker({
 }) async {
   final folder = await showModalBottomSheet<BookmarkFolderItem>(
     context: context,
+    sheetAnimationStyle: wenyouOverlayMotion(context, sheet: true),
     isScrollControlled: true,
     showDragHandle: true,
     builder: (_) => BookmarkFolderPickerSheet(

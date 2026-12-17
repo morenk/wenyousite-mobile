@@ -24,7 +24,7 @@ class _Runtime extends TextFontRuntime {
   Future<void> ensure(String id, String text) async {}
 
   @override
-  TextStyle style(String id, TextStyle base) =>
+  TextStyle style(String id, TextStyle base, {String? text}) =>
       base.copyWith(fontFamily: 'Roboto');
 }
 

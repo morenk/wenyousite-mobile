@@ -14,6 +14,26 @@ void main() {
   setUpAll(loadDeterministicTestFonts);
   registerThreadManagementPostingPolicyCases();
 
+  testWidgets('管理者可通过读屏名称导出帖子打开同名面板', (tester) async {
+    await pumpThreadManagementTestPage(
+      tester,
+      ThreadManagementTestRepository(initial: threadManagementTestBootstrap()),
+    );
+    final entry = find.byKey(const Key('thread-management-export'));
+    await tester.ensureVisible(entry);
+    await tester.pumpAndSettle();
+    expect(tester.getSemantics(entry).label, '导出帖子');
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('导出帖子'),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('主题管理页通过统一页签进入子贴管理', (tester) async {
     await pumpThreadManagementTestPage(
       tester,
@@ -21,6 +41,8 @@ void main() {
       subthreadRepository: ThreadManagementTestSubthreadRepository(),
     );
     expect(find.byType(WenyouSettingsTypography), findsOneWidget);
+    final create = find.byKey(const Key('subthread-management-create'));
+    expect(create, findsNothing);
 
     await tester.tap(
       find.byKey(
@@ -33,9 +55,10 @@ void main() {
 
     expect(find.text('子贴管理'), findsOneWidget);
     expect(
-      find.byKey(const Key('subthread-management-create')),
+      find.ancestor(of: create, matching: find.byType(AppBar)),
       findsOneWidget,
     );
+    expect(create.hitTestable(), findsOneWidget);
   });
 
   testWidgets('主题标签完成编辑后关闭面板并更新表单', (tester) async {
@@ -292,7 +315,7 @@ void main() {
     expect(find.text('3/100'), findsNothing);
     expect(find.text('所有人都可以查看主题'), findsNothing);
     expect(find.text('永久删除主题及全部内容，无法恢复。'), findsNothing);
-    expect(find.text('导出档案'), findsOneWidget);
+    expect(find.text('导出帖子'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const Key('thread-management-settings-content')),

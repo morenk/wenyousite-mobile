@@ -140,8 +140,21 @@ class MarkdownContent {
       plain.clear();
     }
 
+    // 链接地址中的 \& 等由 Markdown 解析器解码。它们不在可见文字里，
+    // 不能占用标签和相邻正文的字面字符占位符。
+    final destinations = source.contains(r'\') && source.contains('](')
+        ? {
+            for (final range in MarkdownInlineSource.analyze(source).metadata)
+              if (source.startsWith('(', range.start)) range.start: range.end,
+          }
+        : const <int, int>{};
     var index = 0;
     while (index < source.length) {
+      if (destinations[index] case final end?) {
+        plain.write(source.substring(index, end));
+        index = end;
+        continue;
+      }
       // code span 的反斜杠和实体都是可见代码，不参与字面转义恢复。
       if (source[index] == '`' && (index == 0 || source[index - 1] != '`')) {
         final code = RegExp(
@@ -406,8 +419,12 @@ class MarkdownContent {
   }
 
   static bool _hasUnescapedPipe(String line) {
-    for (var index = 0; index < line.length; index++) {
-      if (line[index] == '|' && !_isEscaped(line, index)) return true;
+    for (
+      var index = line.indexOf('|');
+      index >= 0;
+      index = line.indexOf('|', index + 1)
+    ) {
+      if (!_isEscaped(line, index)) return true;
     }
     return false;
   }
@@ -418,6 +435,7 @@ class MarkdownContent {
   }
 
   static bool _hasHardBreak(String line) {
+    if (!line.endsWith('  ') && !line.endsWith(r'\')) return false;
     // Whitespace after an empty quote marker separates quoted paragraphs;
     // it is not a hard break in text.
     if (isEmptyQuoteLine(line) ||

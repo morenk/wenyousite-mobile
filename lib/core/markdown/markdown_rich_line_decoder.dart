@@ -147,6 +147,7 @@ class MarkdownRichLineDecoder {
         MarkdownTextColorSyntax(),
         MarkdownInlineCodeSource.syntax(),
         ...MarkdownInlineCompatibilitySyntax.create(),
+        if (inlineSource.contains('](/users/')) MarkdownSourceUserLinkSyntax(),
       ],
       extensionSet: md.ExtensionSet.gitHubFlavored,
       encodeHtml: false,
@@ -197,6 +198,10 @@ class MarkdownRichLineDecoder {
     if (text.isEmpty) return;
     if (attributes.isEmpty ||
         attributes['code'] == true ||
+        isSourceUserLink(
+          attributes['link'],
+          attributes[markdownLinkIdentityKey],
+        ) ||
         attributes.containsKey('color') ||
         attributes.containsKey('font')) {
       output.add(MarkdownRichSpan(text, _attributesOrNull(attributes)));
@@ -277,12 +282,18 @@ class MarkdownRichLineDecoder {
           );
           continue;
         }
-        final uri = href == null ? null : Uri.tryParse(href);
-        if (uri == null || !uri.hasScheme || !MarkdownContent.isSafeLink(uri)) {
-          return false;
+        final identity = MarkdownSourceUserLinkSyntax.identityFor(node);
+        if (identity == null) {
+          final uri = href == null ? null : Uri.tryParse(href);
+          if (uri == null ||
+              !uri.hasScheme ||
+              !MarkdownContent.isSafeLink(uri)) {
+            return false;
+          }
         }
         attributes['link'] = href;
-        attributes[markdownLinkIdentityKey] = newMarkdownLinkIdentity();
+        attributes[markdownLinkIdentityKey] =
+            identity ?? newMarkdownLinkIdentity();
       } else {
         return false;
       }

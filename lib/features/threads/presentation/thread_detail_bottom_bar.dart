@@ -79,6 +79,7 @@ class ThreadDetailBottomBar extends StatelessWidget {
             child: WenyouReplyFieldAction(
               key: const Key('thread-floor-compose'),
               fieldKey: const Key('thread-floor-compose-field'),
+              showReplyIcon: true,
               authenticated: authenticated,
               onPressed: authenticated ? onCompose : onRequireAuthentication,
             ),

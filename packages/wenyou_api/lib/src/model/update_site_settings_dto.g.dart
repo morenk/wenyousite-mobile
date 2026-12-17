@@ -8,6 +8,8 @@ part of 'update_site_settings_dto.dart';
 
 class _$UpdateSiteSettingsDto extends UpdateSiteSettingsDto {
   @override
+  final DateTime? expectedUpdatedAt;
+  @override
   final DateTime? registrationPausedUntil;
   @override
   final DateTime? contentWritesPausedUntil;
@@ -25,6 +27,7 @@ class _$UpdateSiteSettingsDto extends UpdateSiteSettingsDto {
   ]) => (UpdateSiteSettingsDtoBuilder()..update(updates))._build();
 
   _$UpdateSiteSettingsDto._({
+    this.expectedUpdatedAt,
     this.registrationPausedUntil,
     this.contentWritesPausedUntil,
     this.maintenanceTitle,
@@ -45,6 +48,7 @@ class _$UpdateSiteSettingsDto extends UpdateSiteSettingsDto {
   bool operator ==(Object other) {
     if (identical(other, this)) return true;
     return other is UpdateSiteSettingsDto &&
+        expectedUpdatedAt == other.expectedUpdatedAt &&
         registrationPausedUntil == other.registrationPausedUntil &&
         contentWritesPausedUntil == other.contentWritesPausedUntil &&
         maintenanceTitle == other.maintenanceTitle &&
@@ -56,6 +60,7 @@ class _$UpdateSiteSettingsDto extends UpdateSiteSettingsDto {
   @override
   int get hashCode {
     var _$hash = 0;
+    _$hash = $jc(_$hash, expectedUpdatedAt.hashCode);
     _$hash = $jc(_$hash, registrationPausedUntil.hashCode);
     _$hash = $jc(_$hash, contentWritesPausedUntil.hashCode);
     _$hash = $jc(_$hash, maintenanceTitle.hashCode);
@@ -69,6 +74,7 @@ class _$UpdateSiteSettingsDto extends UpdateSiteSettingsDto {
   @override
   String toString() {
     return (newBuiltValueToStringHelper(r'UpdateSiteSettingsDto')
+          ..add('expectedUpdatedAt', expectedUpdatedAt)
           ..add('registrationPausedUntil', registrationPausedUntil)
           ..add('contentWritesPausedUntil', contentWritesPausedUntil)
           ..add('maintenanceTitle', maintenanceTitle)
@@ -82,6 +88,11 @@ class _$UpdateSiteSettingsDto extends UpdateSiteSettingsDto {
 class UpdateSiteSettingsDtoBuilder
     implements Builder<UpdateSiteSettingsDto, UpdateSiteSettingsDtoBuilder> {
   _$UpdateSiteSettingsDto? _$v;
+
+  DateTime? _expectedUpdatedAt;
+  DateTime? get expectedUpdatedAt => _$this._expectedUpdatedAt;
+  set expectedUpdatedAt(DateTime? expectedUpdatedAt) =>
+      _$this._expectedUpdatedAt = expectedUpdatedAt;
 
   DateTime? _registrationPausedUntil;
   DateTime? get registrationPausedUntil => _$this._registrationPausedUntil;
@@ -120,6 +131,7 @@ class UpdateSiteSettingsDtoBuilder
   UpdateSiteSettingsDtoBuilder get _$this {
     final $v = _$v;
     if ($v != null) {
+      _expectedUpdatedAt = $v.expectedUpdatedAt;
       _registrationPausedUntil = $v.registrationPausedUntil;
       _contentWritesPausedUntil = $v.contentWritesPausedUntil;
       _maintenanceTitle = $v.maintenanceTitle;
@@ -148,6 +160,7 @@ class UpdateSiteSettingsDtoBuilder
     final _$result =
         _$v ??
         _$UpdateSiteSettingsDto._(
+          expectedUpdatedAt: expectedUpdatedAt,
           registrationPausedUntil: registrationPausedUntil,
           contentWritesPausedUntil: contentWritesPausedUntil,
           maintenanceTitle: maintenanceTitle,

@@ -32,6 +32,7 @@ class WenyouEditorHeadingTray extends StatefulWidget {
   const WenyouEditorHeadingTray({
     required this.controller,
     required this.enabled,
+    required this.headingLevel,
     required this.onHeading,
     required this.onComplete,
     required this.onPickerChanged,
@@ -42,6 +43,7 @@ class WenyouEditorHeadingTray extends StatefulWidget {
   });
   final QuillController controller;
   final bool enabled;
+  final int? headingLevel;
   final ValueChanged<int> onHeading;
   final VoidCallback onComplete;
   final ValueChanged<bool> onPickerChanged;
@@ -184,10 +186,6 @@ class _WenyouEditorHeadingTrayState extends State<WenyouEditorHeadingTray> {
         onCancel: _complete,
       );
     }
-    final header = widget.controller
-        .getSelectionStyle()
-        .attributes[Attribute.header.key]
-        ?.value;
     return Container(
       key: const Key('editor-heading-tray'),
       padding: EdgeInsets.all(tokens.space8),
@@ -225,13 +223,8 @@ class _WenyouEditorHeadingTrayState extends State<WenyouEditorHeadingTray> {
                             ButtonSegment(value: 2, label: Text('H2')),
                             ButtonSegment(value: 3, label: Text('H3')),
                           ],
-                          selected: {
-                            header == 2
-                                ? 2
-                                : header == 3
-                                ? 3
-                                : 0,
-                          },
+                          emptySelectionAllowed: widget.headingLevel == null,
+                          selected: {?widget.headingLevel},
                           onSelectionChanged: widget.enabled
                               ? (value) => widget.onHeading(value.single)
                               : null,

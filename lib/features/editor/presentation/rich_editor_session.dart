@@ -24,8 +24,10 @@ import 'package:wenyousite_mobile/features/editor/presentation/editor_clipboard_
 import 'package:wenyousite_mobile/features/editor/presentation/editor_clipboard_paste.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_divider_structure.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_document_alignment.dart';
+import 'package:wenyousite_mobile/features/editor/presentation/editor_keyboard_shortcuts.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_opening_diagnostics.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_site_clipboard.dart';
+import 'package:wenyousite_mobile/features/editor/presentation/literal_text_quill_controller.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/rich_editor_operation_failure.dart';
 
 export 'package:wenyousite_mobile/features/editor/presentation/rich_editor_operation_failure.dart';
@@ -43,6 +45,7 @@ class RichEditorSession extends ChangeNotifier {
     Map<String, MediaAudio> initialMediaAudios = const {},
     this.mentionLabels = const {},
     required this.onMarkdownChanged,
+    this.onToolbarShortcut,
     this.codecDebounce = const Duration(milliseconds: 120),
     this.maximumSerializedLength = 10000,
     this.clipboardScope,
@@ -77,6 +80,12 @@ class RichEditorSession extends ChangeNotifier {
     );
     controller = AudioProjectedQuillController(
       audios: () => _mediaAudios,
+      readComposingRange: () =>
+          focusNode.context
+              ?.findAncestorStateOfType<QuillRawEditorState>()
+              ?.composingRange
+              .value ??
+          TextRange.empty,
       document: document,
       selection: _selectionFor(document, initialSelection, null),
       config: QuillControllerConfig(
@@ -114,6 +123,7 @@ class RichEditorSession extends ChangeNotifier {
   final bool blockAlignment;
   final bool imageAlignment;
   final ValueChanged<String> onMarkdownChanged;
+  final ValueChanged<EditorToolbarShortcut>? onToolbarShortcut;
   final EditorClipboardGateway _clipboardGateway;
   final WenyouEditorClipboardStore _clipboardStore;
   late final WenyouSiteClipboardParser _siteClipboardParser;
@@ -178,6 +188,7 @@ class RichEditorSession extends ChangeNotifier {
   }
 
   Map<ShortcutActivator, Intent> get clipboardShortcuts => {
+    ...EditorToolbarShortcut.bindings,
     const SingleActivator(LogicalKeyboardKey.keyC, control: true):
         _EditorClipboardIntent(WenyouEditorClipboardAction.copy),
     const SingleActivator(LogicalKeyboardKey.keyC, meta: true):
@@ -201,10 +212,7 @@ class RichEditorSession extends ChangeNotifier {
     const blocked = DoNothingAndStopPropagationIntent();
     return {
       for (final key in const [
-        LogicalKeyboardKey.keyB,
-        LogicalKeyboardKey.keyI,
         LogicalKeyboardKey.keyU,
-        LogicalKeyboardKey.keyK,
         LogicalKeyboardKey.keyG,
         LogicalKeyboardKey.keyM,
         LogicalKeyboardKey.backquote,
@@ -221,6 +229,7 @@ class RichEditorSession extends ChangeNotifier {
         LogicalKeyboardKey.keyB,
         LogicalKeyboardKey.keyC,
         LogicalKeyboardKey.keyL,
+        LogicalKeyboardKey.keyM,
         LogicalKeyboardKey.keyO,
         LogicalKeyboardKey.keyS,
         LogicalKeyboardKey.tilde,
@@ -231,6 +240,24 @@ class RichEditorSession extends ChangeNotifier {
   }
 
   Map<Type, Action<Intent>> get clipboardActions => {
+    EditorToolbarShortcut: CallbackAction<EditorToolbarShortcut>(
+      onInvoke: (intent) {
+        // 即使未绑定工具栏，也不能回退到 Quill 的弹框和隐藏格式。
+        final context = focusNode.context;
+        if (onToolbarShortcut == null ||
+            controller.readOnly ||
+            !focusNode.hasPrimaryFocus ||
+            context == null ||
+            ModalRoute.isCurrentOf(context) != true) {
+          return null;
+        }
+        final raw = context.findAncestorStateOfType<QuillRawEditorState>();
+        if (raw != null && raw.composingRange.value.isCollapsed) {
+          onToolbarShortcut!(intent);
+        }
+        return null;
+      },
+    ),
     _EditorClipboardIntent: CallbackAction<Intent>(
       onInvoke: (intent) {
         final clipboardIntent = intent as _EditorClipboardIntent;
@@ -324,11 +351,13 @@ class RichEditorSession extends ChangeNotifier {
         );
         return false;
       }
-      controller.replaceText(
-        start,
-        length,
-        '',
-        TextSelection.collapsed(offset: start),
+      controller.runExplicitEdit(
+        () => controller.replaceText(
+          start,
+          length,
+          '',
+          TextSelection.collapsed(offset: start),
+        ),
       );
     }
     await flush();
@@ -506,7 +535,7 @@ class RichEditorSession extends ChangeNotifier {
         (needsLeadingNewline ? 1 : 0) +
         1 +
         (needsTrailingNewline || end < plainText.length - 1 ? 1 : 0);
-    controller.runEditCommand(() {
+    controller.runExplicitEdit(() {
       controller.compose(change, controller.selection, ChangeSource.local);
       controller.updateSelection(
         TextSelection.collapsed(offset: cursor),
@@ -525,14 +554,13 @@ class RichEditorSession extends ChangeNotifier {
   }) {
     if (controller.readOnly) return;
     if (display != null) _mediaDisplays = {..._mediaDisplays, url: display};
-    _replaceSelectionWithBlockEmbed(
-      Embeddable(MarkdownDeltaCodec.imageEmbed, {
-        'version': 1,
-        'url': url,
-        'alt': alt,
-        'title': title,
-      }),
-    );
+    final embed = Embeddable(MarkdownDeltaCodec.imageEmbed, {
+      'version': 1,
+      'url': url,
+      'alt': alt,
+      'title': title,
+    });
+    controller.runEditCommand(() => _replaceSelectionWithBlockEmbed(embed));
     _flushCurrentDelta();
   }
 
@@ -724,12 +752,14 @@ class RichEditorSession extends ChangeNotifier {
       return false;
     }
 
-    controller.replaceText(
-      start,
-      replacementEnd - start,
-      delta,
-      TextSelection.collapsed(
-        offset: start + MarkdownDeltaLineMetadata.documentLength(delta),
+    controller.runExplicitEdit(
+      () => controller.replaceText(
+        start,
+        replacementEnd - start,
+        delta,
+        TextSelection.collapsed(
+          offset: start + MarkdownDeltaLineMetadata.documentLength(delta),
+        ),
       ),
     );
     _operationFailure = null;
@@ -775,11 +805,13 @@ class RichEditorSession extends ChangeNotifier {
     final documentEnd = controller.document.length - 1;
     final start = selection.start.clamp(0, documentEnd).toInt();
     final end = selection.end.clamp(start, documentEnd).toInt();
-    controller.replaceText(
-      start,
-      end - start,
-      embed,
-      TextSelection.collapsed(offset: start + 1),
+    controller.runExplicitEdit(
+      () => controller.replaceText(
+        start,
+        end - start,
+        embed,
+        TextSelection.collapsed(offset: start + 1),
+      ),
     );
   }
 

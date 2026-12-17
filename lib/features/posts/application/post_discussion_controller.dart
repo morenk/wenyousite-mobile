@@ -8,6 +8,10 @@ import 'package:wenyousite_mobile/features/posts/application/post_states.dart';
 import 'package:wenyousite_mobile/features/posts/domain/post_models.dart';
 
 typedef PostDiscussionTarget = ({String rootPostId, String? focusedReplyId});
+typedef PostDiscussionScope = ({
+  Object pageInstanceToken,
+  PostDiscussionTarget target,
+});
 typedef PostDiscussionControllerProvider =
     AutoDisposeStateNotifierProvider<
       PostDiscussionController,
@@ -26,6 +30,8 @@ class PostDiscussionController extends StateNotifier<PostDiscussionState> {
   final PostRepository _repository;
   final PostDiscussionTarget target;
   int _epoch = 0;
+  int get paginationRevision => _epoch;
+  int? _locatingEpoch;
   bool _retryBefore = false;
   String? visibleReplyId;
   bool Function()? canApplyPage;
@@ -81,6 +87,7 @@ class PostDiscussionController extends StateNotifier<PostDiscussionState> {
         replies: window.items,
         cursor: window.afterCursor,
         hasMore: window.afterCursor != null,
+        isRefreshing: false,
         isLoadingMore: false,
         isPrefetchingReplies: false,
         transientFailure: null,
@@ -131,8 +138,11 @@ class PostDiscussionController extends StateNotifier<PostDiscussionState> {
     }
   }
 
-  Future<void> refresh() async {
-    if (state.phase != PostDiscussionPhase.ready || state.isRefreshing) return;
+  Future<void> refresh({bool afterMutation = false}) async {
+    if (state.phase != PostDiscussionPhase.ready ||
+        (state.isRefreshing && !afterMutation)) {
+      return;
+    }
     final epoch = ++_epoch;
     final id = visibleReplyId ?? state.replies.firstOrNull?.id;
     var rootVerified = false;
@@ -161,7 +171,7 @@ class PostDiscussionController extends StateNotifier<PostDiscussionState> {
           result.page,
           weightOf: (item) => item.contentWeight,
         ),
-      ).copyWith(root: root, authorId: result.author, isRefreshing: false);
+      ).copyWith(root: root, authorId: result.author);
     } on Object catch (error) {
       if (!_current(epoch)) return;
       final failure = mapApplicationFailure(error, '讨论刷新失败，请重试。');
@@ -170,9 +180,7 @@ class PostDiscussionController extends StateNotifier<PostDiscussionState> {
           id != null &&
           state.window != null) {
         beforeWindowApply?.call();
-        state = _withWindow(
-          state.window!.removeWhere((item) => item.id == id),
-        ).copyWith(isRefreshing: false);
+        state = _withWindow(state.window!.removeWhere((item) => item.id == id));
         visibleReplyId = state.replies.firstOrNull?.id;
         return;
       }
@@ -210,6 +218,16 @@ class PostDiscussionController extends StateNotifier<PostDiscussionState> {
     await load(locateEntry: false);
   }
 
+  /// 只释放仍由本次定位占用的补页状态，不能中断后来发起的加载。
+  void cancelLocate() {
+    if (_locatingEpoch != _epoch || !state.isPrefetchingReplies) return;
+    final epoch = ++_epoch;
+    // 路由切换可能发生在构建期间。立即废弃旧请求，构建结束后再通知页面。
+    scheduleMicrotask(() {
+      if (_current(epoch)) state = state.copyWith(isPrefetchingReplies: false);
+    });
+  }
+
   Future<({String id, bool clearedAuthor})?> locate({
     int? number,
     String? postId,
@@ -219,7 +237,10 @@ class PostDiscussionController extends StateNotifier<PostDiscussionState> {
   }) async {
     if (state.phase != PostDiscussionPhase.ready) return null;
     final epoch = ++_epoch;
+    _locatingEpoch = epoch;
+    // 旧刷新已经失去提交资格，定位取消或失败也不能留下它的忙碌状态。
     state = state.copyWith(
+      isRefreshing: false,
       isLoadingMore: false,
       isPrefetchingReplies: true,
       transientFailure: null,
@@ -260,6 +281,7 @@ class PostDiscussionController extends StateNotifier<PostDiscussionState> {
       }
       rethrow;
     } finally {
+      if (_locatingEpoch == epoch) _locatingEpoch = null;
       if (_current(epoch) && state.isPrefetchingReplies) {
         state = state.copyWith(isPrefetchingReplies: false);
       }
@@ -359,12 +381,18 @@ class PostDiscussionController extends StateNotifier<PostDiscussionState> {
   }
 
   Future<void> removeDeletedReply(String id) async {
+    final refreshInterrupted = state.isRefreshing;
     final epoch = ++_epoch;
     final window = state.window;
     if (window != null) {
       state = _withWindow(window.removeWhere((item) => item.id == id));
     }
     if (visibleReplyId == id) visibleReplyId = state.replies.firstOrNull?.id;
+    // 另一页面可能刚编辑过其他回复。删除作废旧刷新后仍需核对剩余窗口。
+    if (refreshInterrupted) {
+      await refresh(afterMutation: true);
+      return;
+    }
     try {
       final root = await _repository.fetchPost(target.rootPostId);
       _assertRoot(root);

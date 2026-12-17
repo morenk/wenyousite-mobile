@@ -257,9 +257,7 @@ class _WenyouSelectionMenuState<T> extends State<WenyouSelectionMenu<T>> {
               maxHeight: menuHeight,
             ),
             clipBehavior: Clip.antiAlias,
-            popUpAnimationStyle: wenyouAnimationsDisabled(context)
-                ? AnimationStyle.noAnimation
-                : null,
+            popUpAnimationStyle: wenyouOverlayMotion(context),
             items: items(context, menuHeight),
           );
           if (!mounted) return;

@@ -30,10 +30,11 @@ class _Fonts extends TextFontService {
   @override
   Future<TextFontRuntime> retain(
     Object owner,
-    Map<String, String> texts,
-  ) async {
+    Map<String, String> texts, {
+    bool ahead = false,
+  }) async {
     demands.add(texts);
-    runtime.setDemand(owner, texts);
+    runtime.setDemand(owner, texts, ahead: ahead);
     return runtime;
   }
 

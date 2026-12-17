@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/network/session_controller.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
@@ -69,6 +70,7 @@ Future<void> showWenyouReportFlow({
   final scope = ref.read(sessionScopeProvider);
   final outcome = await showDialog<ReportResult>(
     context: context,
+    animationStyle: wenyouOverlayMotion(context),
     barrierDismissible: false,
     builder: (context) =>
         _ReportDialog(target: target, targetLabel: targetLabel, scope: scope),

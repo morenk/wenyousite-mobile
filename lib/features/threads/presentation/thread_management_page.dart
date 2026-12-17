@@ -133,6 +133,9 @@ class _ThreadManagementPageState extends ConsumerState<ThreadManagementPage> {
           actions: [
             if (_section == ThreadManagementSection.settings)
               _ThreadManagementAutosaveIndicator(coordinator: _autosave),
+            if (_section == ThreadManagementSection.subthreads &&
+                state.phase == ThreadManagementPhase.ready)
+              SubthreadCreateButton(threadId: widget.threadId),
           ],
         ),
         body: Column(
@@ -295,7 +298,7 @@ class _ThreadManagementPageState extends ConsumerState<ThreadManagementPage> {
                 if (thread.published)
                   ThreadManagementActionRow(
                     key: const Key('thread-management-export'),
-                    title: '导出档案',
+                    title: '导出帖子',
                     icon: WenyouIconIds.actionDownload,
                     onTap: locked ? null : _exportArchive,
                   ),

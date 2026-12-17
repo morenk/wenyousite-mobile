@@ -1,5 +1,18 @@
 # 兼容与弃用登记
 
+## [导出帖子](../contracts/thread-export.md)（兼容增量）
+
+2026-12-18 负责人在 Android 104 上确认默认 HTML 和三种格式保存通过，详见[验收记录](CHANGELOG.md#2026-12-18-android-104-原机验收通过)。
+
+- API `5.46.0-dev.20261217.1` 新增 HTML 和图片上限码 41301。省略格式仍为 BOTH，仅包含 Markdown 与 TXT。保留所有旧选项、站务通知和公告字段，无数据迁移。
+- 先部署支持 HTML 的 Backend，再启用对应移动端构建。旧服务不支持 HTML 时可手动改选 TXT 或 Markdown，不自动重发。回退到旧契约构建会恢复“两种都要”默认项。
+
+## 站务通知与维护公告（兼容增量，待负责人验收）
+
+- API `5.45.0-dev.20261215.2` 在系统通知增加可选、可空的 `payload.title` 和 `payload.campaignId`。旧通知保留 `content`，目标仍由 `target` 决定。来源标识不参与路由，不解析事件键。
+- `GET /meta` 可选携带有效期内的 `maintenanceNotice`。缺失或损坏时不显示公告，原启动和版本检查仍执行。保留既有 Android 本地提醒设置、旧点击载荷和推送协议。
+- 兼容 Backend 先行，Web 与 Mobile 随后接入。移动端回退可恢复原收件及首页展示，无本地数据迁移，无弃用或删除。契约来源见[同步登记](../contracts/deprecation-register.md)，回归见[通知](modules/notifications.md)与[应用外壳](modules/app-shell.md)。
+
 ## 主题详情真实互动总数（兼容增量）
 
 - 最终合并来源为 Backend `6e00c4031a8f970609eef8cbf6fdefe3e6b12126`（PR #55），与下述候选契约字节一致；保留全部旧响应兼容，不清理协议。
@@ -19,6 +32,13 @@
 - 消费后端可选、可空 `PostBaseResponseDto.editedAt`；当前固定 Backend `b5f0e3bb0b99a3f9763b31e3080cb4d4f2e64045`／API `5.36.0-dev.20261005.1` 已包含该兼容字段。缺字段、历史 null 继续显示 `createdAt`，不推算编辑记录，不删除或改变 `updatedAt`、版本号与排序语义。
 - 列表、内嵌预览、独立回复、双向窗口和编号／ID 导航统一保留字段。展示范围仅主楼层与楼中楼，不扩展主题信息、子贴正文、动态和主页摘要。
 - 兼容后端已先行上线，移动端候选尚待负责人验收与合并；回滚消费者只恢复原时间展示，不清理后端编辑记录或旧接口。Foundation 格式算法、函数签名和依赖版本保持不变。验证见[候选验收记录](architecture/post-edited-time-acceptance.md)。
+
+## Android 恢复存储桶直连（候选／待负责人验收）
+
+- 直连候选来源为 Backend `882889c5d8dc4a47893cb4fe913a0f68e536ce2f`／`5.37.0-dev.20261015.1`。整合后发布继续默认携带 `--gateway`。仅在已部署且同步兼容契约、获准明确选择直连时，才以原 RainS3 对象作为 `publicUrl`。两个模式都复核发布说明和制品身份。
+- App 继续消费 `/meta.updateUrl`，保留桶与历史网关地址、无 Cookie HEAD／流式 GET、完整 SHA-256 和原生包身份校验。Web 专用 `mobileReleasesAndroidDownload` 不作为 App 更新前置请求，未合入的接口不写入当前 SDK。
+- 未删除旧网关端点、生成 SDK、429 兼容提示、`--gateway` 后端入口、账本或历史审计。先部署兼容 Backend，再由授权管理入口切换策略；不在本任务自动晋级、修改桶权限或清理协议。回滚仍使用原受限流程，不能改写历史对象或重置账本。
+- 定向验证和真实环境未覆盖项见[直连候选记录](architecture/android-direct-download-acceptance.md)。
 
 ## 帖内 RP 身份一期（候选／待验收）
 

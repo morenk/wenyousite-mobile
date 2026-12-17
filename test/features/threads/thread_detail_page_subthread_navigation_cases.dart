@@ -361,6 +361,80 @@ void registerThreadDetailPageSubthreadNavigationCases() {
     );
   });
 
+  for (final sameTitle in [true, false]) {
+    testWidgets('单子贴${sameTitle ? '同名' : '异名'}，目录可读全名和楼层', (tester) async {
+      tester.view.physicalSize = const Size(320, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const title = '周六一起读《边城》吗？';
+      final chapter = sameTitle ? title : '长长的章节标题，在两倍字号下仍能展开目录查看完整名称和楼层数';
+      final detail = threadDetailPageTestCopyThreadDetail(
+        threadDetailPageTestDetail,
+        title: title,
+        subthreads: [
+          ThreadSubthreadModel(
+            id: 'subthread-1',
+            title: chapter,
+            sortOrder: 1,
+            postCount: 8,
+            postingPolicyLabel: '参与者发言',
+            body: const ThreadBodyModel(markdown: '主线正文'),
+          ),
+        ],
+      );
+      final repository = ThreadDetailPageTestFakeThreadDetailRepository(
+        detail: detail,
+      );
+      await tester.pumpWidget(
+        threadDetailPageTestDetailApp(
+          repository,
+          subthreadIdHint: 'subthread-1',
+          textScale: 2,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final anchor = find.byKey(const Key('thread-subthread-menu'));
+      expect(tester.getSize(anchor).height, greaterThanOrEqualTo(48));
+      for (final key in [
+        'thread-subthread-previous',
+        'thread-subthread-next',
+      ]) {
+        final arrow = find.byKey(Key(key));
+        expect(tester.widget<IconButton>(arrow).onPressed, isNull);
+        expect(tester.getSize(arrow).width, greaterThanOrEqualTo(48));
+      }
+      expect(
+        find.descendant(
+          of: find.byType(ThreadDetailOverview),
+          matching: find.text(title),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: anchor, matching: find.text(chapter)),
+        findsOneWidget,
+      );
+      expect(find.text('主线正文'), findsOneWidget);
+      await tester.tap(anchor);
+      await tester.pumpAndSettle();
+      expect(find.text('共 1 个子贴'), findsOneWidget);
+      final row = find.byType(WenyouSelectionRow);
+      expect(tester.widget<WenyouSelectionRow>(row).selected, isTrue);
+      final full = find.descendant(of: row, matching: find.text(chapter));
+      expect(tester.widget<Text>(full).maxLines, isNull);
+      expect(
+        find.descendant(of: row, matching: find.text('8 楼')),
+        findsOneWidget,
+      );
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(find.text('主线正文'), findsOneWidget);
+      expect(find.byType(WenyouSelectionRow), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('单子贴的目录栏随正文滚走而不冻结', (tester) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1;
@@ -405,7 +479,7 @@ void registerThreadDetailPageSubthreadNavigationCases() {
     expect(find.text('主线正文'), findsNothing);
   });
 
-  for (final targetKind in ['subthread']) {
+  for (final targetKind in ['subthread', 'post']) {
     for (final surface
         in ThreadDetailPageTestSubthreadSelectionSurface.values) {
       testWidgets('$targetKind 入口定位后可通过 ${surface.label} 切换子贴', (tester) async {
@@ -433,6 +507,11 @@ void registerThreadDetailPageSubthreadNavigationCases() {
         await tester.pumpAndSettle();
         if (targetKind == 'post') {
           expect(find.text('目标楼层内容'), findsOneWidget);
+          final scroll = tester
+              .widget<CustomScrollView>(find.byType(CustomScrollView))
+              .controller!;
+          scroll.jumpTo(scroll.position.minScrollExtent);
+          await tester.pumpAndSettle();
         }
         expect(find.text('支线正文'), findsOneWidget);
 
@@ -464,6 +543,43 @@ void registerThreadDetailPageSubthreadNavigationCases() {
     // 正文可保留在滚动缓存中，但定位后不能占据目标阅读视口。
     expect(find.text('主线正文').hitTestable(), findsNothing);
     expect(repository.requestedSubthreads, ['subthread-1']);
+  });
+
+  testWidgets('从楼层链接跳往最新，再打开并关闭编号面板，保持当前子贴和楼层', (tester) async {
+    final repository = ThreadDetailPageTestFakeThreadDetailRepository(
+      latestPost: threadDetailPageTestLatestFloorPost,
+      sideFloors: [threadDetailPageTestTargetFloor],
+      postTarget: ThreadPostTargetModel(
+        requestedPostId: 'floor-1',
+        threadId: 'thread-1',
+        subthreadId: 'subthread-1',
+        floor: threadDetailPageTestMainFloor,
+      ),
+    );
+    await tester.pumpWidget(
+      threadDetailPageTestDetailRouterApp(
+        repository,
+        initialLocation: '/threads/thread-1?post=floor-1',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('thread-detail-latest')));
+    await tester.pumpAndSettle();
+    final current = find.text('目标楼层内容');
+    final before = tester.getTopLeft(current);
+    final button = find.byKey(const Key('discussion-position-button'));
+    await tester.tap(
+      button.evaluate().isEmpty
+          ? find.byKey(const Key('thread-floors-count'))
+          : button,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('关闭跳转到楼层'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('discussion-target-cover')), findsNothing);
+    expect(repository.targetPostIds, ['floor-1']);
+    expect(repository.requestedSubthreads, ['subthread-1', 'subthread-2']);
+    expect(tester.getTopLeft(current), before);
   });
 
   testWidgets('最新发言按钮位于搜索与更多之间并可重复定位主楼层', (tester) async {
@@ -527,6 +643,56 @@ void registerThreadDetailPageSubthreadNavigationCases() {
     expect(repository.latestThreadIds, ['thread-1']);
     expect(repository.targetPostIds, isEmpty);
   });
+
+  for (final switchThread in [false, true]) {
+    testWidgets('最新发言较慢时，${switchThread ? "切换子贴" : "继续滑动"}可取消迟到的跳转', (
+      tester,
+    ) async {
+      final pending = Completer<ThreadLatestPostModel>();
+      final repository = ThreadDetailPageTestFakeThreadDetailRepository(
+        mainFloors: [threadDetailPageTestLongMainFloor],
+        latestPostFuture: pending.future,
+      );
+      await tester.pumpWidget(threadDetailPageTestDetailRouterApp(repository));
+      await tester.pumpAndSettle();
+      final button = find.byKey(const Key('thread-detail-latest'));
+      await tester.tap(button);
+      await tester.pump();
+      if (switchThread) {
+        await tester.tap(find.byKey(const Key('thread-subthread-menu')));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.tap(find.byKey(const Key('thread-subthread-subthread-2')));
+      } else {
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -190));
+      }
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      final enabled =
+          tester
+              .widget<IconButton>(
+                find.descendant(of: button, matching: find.byType(IconButton)),
+              )
+              .onPressed !=
+          null;
+      pending.complete(
+        ThreadLatestPostModel(
+          id: 'reply-late',
+          threadId: 'thread-1',
+          subthreadId: 'subthread-1',
+          parentPostId: 'floor-1',
+          createdAt: threadDetailPageTestRecentFixtureTime,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('thread-1/floor-1/reply-late'), findsNothing);
+      expect(enabled, isTrue, reason: '接管阅读后，可立即重新点最新');
+      expect(
+        repository.requestedSubthreads.last,
+        switchThread ? 'subthread-2' : 'subthread-1',
+      );
+    });
+  }
 
   testWidgets('最新发言定位期间禁用重复请求', (tester) async {
     final completer = Completer<ThreadLatestPostModel>();

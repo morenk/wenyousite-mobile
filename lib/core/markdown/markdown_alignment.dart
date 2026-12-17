@@ -215,6 +215,10 @@ abstract final class MarkdownAlignmentContract {
     String markdown, {
     bool imageAlignment = false,
   }) {
+    // 只有精确的顶层 v1 标记能创建对齐块。普通楼层无需为分段再解析一次。
+    if (!markdown.contains('[wenyousite-align-v1-')) {
+      return [MarkdownRenderSegment(markdown: markdown)];
+    }
     final analysis = analyze(markdown, imageAlignment: imageAlignment);
     if (analysis.blocks.isEmpty) {
       return [MarkdownRenderSegment(markdown: markdown)];

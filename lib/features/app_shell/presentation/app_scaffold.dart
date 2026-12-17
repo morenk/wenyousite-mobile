@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/application/background_execution.dart';
 import 'package:wenyousite_mobile/core/application/background_online_reminders.dart';
 import 'package:wenyousite_mobile/core/application/background_reminder_preference.dart';
@@ -130,7 +131,9 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
     if (state != AppLifecycleState.resumed || !session.isAuthenticated) return;
     if (widget.navigationShell.currentIndex == 2 &&
         ref.exists(notificationListControllerProvider)) {
-      ref.read(notificationListControllerProvider.notifier).load();
+      unawaited(
+        ref.read(notificationListControllerProvider.notifier).refreshOnReturn(),
+      );
     }
     if (widget.navigationShell.currentIndex == 2 && messagesEnabled) {
       _refreshOpenDirectConversationList();
@@ -184,6 +187,10 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
           semanticLabel: '发布内容',
           onSelected: (location) => context.push(location),
           anchorBuilder: (context, handle) => NavigationBar(
+            animationDuration: wenyouMotionDuration(
+              context,
+              WenyouFoundationMotion.standard,
+            ),
             selectedIndex: navigationIndex,
             onDestinationSelected: (index) {
               if (index == 2) {
@@ -205,7 +212,11 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
                   _refreshOpenDirectConversationList();
                 }
                 if (ref.exists(notificationListControllerProvider)) {
-                  ref.read(notificationListControllerProvider.notifier).load();
+                  unawaited(
+                    ref
+                        .read(notificationListControllerProvider.notifier)
+                        .refreshOnReturn(),
+                  );
                 }
               }
             },
@@ -369,7 +380,11 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
     for (final view in DirectConversationView.values) {
       final provider = directConversationListControllerProvider(view);
       if (ref.exists(provider)) {
-        unawaited(ref.read(provider.notifier).refresh());
+        unawaited(
+          ref
+              .read(provider.notifier)
+              .refresh(pairedUnread: ref.read(directUnreadControllerProvider)),
+        );
       }
     }
   }

@@ -95,13 +95,60 @@ void main() {
       threadId: detail.id,
       state: ThreadDetailState(detail: detail),
       onSearch: () {},
-      onLatestTarget: (_) {},
+      latestRequest: ThreadLatestPostRequest(),
+      onLatestTarget: (_) async {},
       onSelected: (_) {},
     );
     expect(
       actions.whereType<WenyouAnchoredActionBubble<ThreadDetailAppBarAction>>(),
       isEmpty,
     );
+  });
+  testWidgets('320dp 双倍字号完整显示主题操作并回传退出玩家身份', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 480);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final detail = threadDetailPageTestCopyThreadDetail(
+      threadDetailPageTestDetail,
+      subthreads: threadDetailPageTestDetail.subthreads,
+      isPrivate: false,
+      isCurrentUserOwner: false,
+      isCurrentUserPlayer: true,
+    );
+    final selected = <ThreadDetailAppBarAction>[];
+    final actions = buildThreadDetailAppBarActions(
+      threadId: detail.id,
+      state: ThreadDetailState(detail: detail),
+      onSearch: () {},
+      latestRequest: ThreadLatestPostRequest(),
+      onLatestTarget: (_) async {},
+      onSelected: selected.add,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(appBar: AppBar(actions: actions)),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('thread-detail-more')));
+    await tester.pumpAndSettle();
+    final exit = find.byKey(const Key('thread-detail-exit-player'));
+    expect(exit.hitTestable(), findsOneWidget);
+    final label = tester.renderObject<RenderParagraph>(find.text('退出玩家身份'));
+    expect(label.didExceedMaxLines, isFalse);
+    await tester.tap(exit);
+    await tester.pumpAndSettle();
+    expect(selected, [ThreadDetailAppBarAction.exitPlayer]);
+    expect(exit, findsNothing);
   });
   for (final dark in [false, true]) {
     testWidgets('${dark ? 'dark' : 'light'} 回复入口与私聊输入容器底色边框一致', (tester) async {

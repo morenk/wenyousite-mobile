@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:wenyousite_mobile/core/markdown/markdown_content.dart';
+import 'package:wenyousite_mobile/core/markdown/markdown_link_identity.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_text_color.dart';
+import 'package:wenyousite_mobile/core/markdown/markdown_web_link_syntax.dart';
 
 class MarkdownInlineRun {
   const MarkdownInlineRun(
@@ -46,7 +48,9 @@ abstract final class MarkdownInlineRuns {
     final result = <MarkdownInlineRun>[];
     for (var index = 0; index < runs.length; index++) {
       final run = runs[index];
-      if (run.marks['code'] == true || run.marks.isEmpty) {
+      if (run.marks['code'] == true ||
+          run.marks.isEmpty ||
+          isSourceUserLink(run.marks['link'], run.linkIdentity)) {
         result.add(run);
         continue;
       }
@@ -129,7 +133,7 @@ abstract final class MarkdownInlineRuns {
     }
 
     final nodes = md.Document(
-      inlineSyntaxes: [MarkdownTextColorSyntax()],
+      inlineSyntaxes: [MarkdownTextColorSyntax(), MarkdownWebLinkSyntax()],
       extensionSet: md.ExtensionSet.gitHubFlavored,
       encodeHtml: false,
     ).parseInline(source);
@@ -176,7 +180,8 @@ abstract final class MarkdownInlineRuns {
           'bold' => bold,
           'italic' => italic,
           'strike' => '~~',
-          'link' => '](${mark.value})',
+          'link' =>
+            '](${MarkdownWebLinkSyntax.encodeDestination(mark.value as String)})',
           'style' => '</span>',
           _ => '',
         });
@@ -184,11 +189,15 @@ abstract final class MarkdownInlineRuns {
     }
 
     for (final run in runs.where((run) => run.text.isNotEmpty)) {
+      final userLink = isSourceUserLink(run.marks['link'], run.linkIdentity);
       final next = [
         if (MarkdownTextColor.openingFor(run.marks) case final String opening
             when opening.isNotEmpty)
           MapEntry('style', opening),
-        for (final key in ['bold', 'italic', 'link', 'strike'])
+        for (final key
+            in userLink
+                ? const ['link', 'bold', 'italic', 'strike']
+                : const ['bold', 'italic', 'link', 'strike'])
           if (run.marks[key] != null) MapEntry(key, run.marks[key]),
       ];
       var prefix = 0;

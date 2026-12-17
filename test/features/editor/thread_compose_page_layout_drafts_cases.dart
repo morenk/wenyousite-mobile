@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wenyousite_mobile/features/drafts/application/content_drafts_controller.dart';
@@ -26,6 +27,21 @@ void registerThreadComposePageLayoutDraftsCases() {
     expect(tester.getSize(body).height, greaterThanOrEqualTo(300));
     expect(find.byKey(const Key('compose-category')), findsOneWidget);
     expect(find.byKey(const Key('compose-visibility')), findsOneWidget);
+    for (final key in [
+      'compose-category',
+      'compose-visibility',
+      'compose-tag-count',
+    ]) {
+      final label = find.descendant(
+        of: find.byKey(Key(key)),
+        matching: find.byType(RichText),
+      );
+      expect(
+        tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+        isFalse,
+        reason: '$key 应显示完整的发布设置',
+      );
+    }
     expect(
       tester.getSize(find.byKey(const Key('compose-remote-drafts'))).height,
       greaterThanOrEqualTo(48),
@@ -57,10 +73,71 @@ void registerThreadComposePageLayoutDraftsCases() {
     expect(find.byKey(const Key('compose-metadata-panel')), findsOneWidget);
     await tester.tap(find.byKey(const Key('compose-visibility')));
     await tester.pump();
-    expect(find.text('公开'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('compose-metadata-panel')),
+        matching: find.text('公开'),
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.byTooltip('标签'));
     await tester.pump();
     expect(find.byKey(const Key('compose-tags')), findsOneWidget);
+  });
+
+  testWidgets('320dp 双倍字号切换私密后完整显示选项并保留读屏名称', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 720);
+    addTearDown(tester.view.reset);
+    final controller = await threadComposePageTestReadyController(
+      ThreadComposePageTestMemorySnapshotStore(),
+    );
+    await threadComposePageTestPumpPage(tester, controller, textScale: 2);
+    final visibility = find.byKey(const Key('compose-visibility'));
+    await tester.tap(visibility);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('私密'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: visibility, matching: find.text('私密')),
+      findsOneWidget,
+    );
+    expect(tester.getSemantics(visibility).label, '可见性：私密');
+    expect(tester.getSize(visibility).shortestSide, greaterThanOrEqualTo(48));
+    final label = find.descendant(
+      of: visibility,
+      matching: find.byType(RichText),
+    );
+    expect(
+      tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+      isFalse,
+    );
+  });
+
+  testWidgets('320dp 双倍字号云端草稿两项均可点击且返回后留在编辑页', (tester) async {
+    tester.view.physicalSize = const Size(320, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = await threadComposePageTestReadyController(
+      ThreadComposePageTestMemorySnapshotStore(),
+    );
+    await threadComposePageTestPumpPage(tester, controller, textScale: 2);
+    await tester.tap(find.byKey(const Key('compose-remote-drafts')));
+    await tester.pumpAndSettle();
+    final save = find.byKey(const Key('compose-save-draft'));
+    final open = find.byKey(const Key('compose-open-remote-drafts'));
+    expect(save.hitTestable(), findsOneWidget);
+    expect(open.hitTestable(), findsOneWidget);
+    expect(
+      tester.getRect(save).right,
+      lessThanOrEqualTo(tester.getRect(open).left),
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(save, findsNothing);
+    expect(open, findsNothing);
+    expect(find.byKey(const Key('compose-body')), findsOneWidget);
   });
 
   testWidgets('360dp 创作首屏保持标题与正文优先的视觉基线', (tester) async {
@@ -148,7 +225,7 @@ void registerThreadComposePageLayoutDraftsCases() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('content-drafts-list')), findsOneWidget);
-    expect(find.text('已用 1/5'), findsOneWidget);
+    expect(find.text('1/5'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('content-drafts-auto-save-switch')));
     await tester.pumpAndSettle();

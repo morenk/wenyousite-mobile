@@ -12,8 +12,66 @@ import 'package:wenyousite_mobile/features/search/domain/search_models.dart';
 import 'package:wenyousite_mobile/features/search/presentation/thread_post_search_page.dart';
 
 void main() {
-  testWidgets('主题内搜索校验短词、展示结果并定位目标楼层', (tester) async {
-    final repository = _FakeSearchRepository();
+  testWidgets('主题内长列表按需构建，滚到底部可重试分页并保留原结果', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 700);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final repository = _FakeSearchRepository(paginated: true);
+    await tester.pumpWidget(_app(repository));
+    await tester.enterText(
+      find.byKey(const Key('thread-search-query-input')),
+      '星海',
+    );
+    await tester.tap(find.byKey(const Key('thread-search-submit')));
+    await tester.pumpAndSettle();
+
+    final last = find.byKey(const Key('thread-search-result-post-20'));
+    final more = find.byKey(const Key('thread-search-load-more'));
+    expect(find.text('主题内命中正文').evaluate().length, lessThan(20));
+    expect(last, findsNothing);
+    expect(more, findsNothing);
+    await tester.dragUntilVisible(
+      more,
+      find.byType(ListView),
+      const Offset(0, -450),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.threadPostCalls, 1);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(last, findsOneWidget);
+    final retry = find.text('重试加载更多');
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(last, findsOneWidget);
+    expect(
+      find.byKey(const Key('thread-search-result-post-21')),
+      findsOneWidget,
+    );
+    expect(more, findsNothing);
+    expect(repository.threadPostCalls, 3);
+    final input = find.byKey(const Key('thread-search-query-input'));
+    expect(input.hitTestable(), findsOneWidget);
+    expect(tester.getTopLeft(input).dy, lessThan(16));
+    await tester.tap(find.byKey(const Key('thread-search-clear')));
+    await tester.pumpAndSettle();
+    expect(find.text('输入关键词搜索当前主题'), findsOneWidget);
+    expect(last, findsNothing);
+    await tester.enterText(input, '新词');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('thread-search-result-post-1')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(repository.threadPostCalls, 4);
+  });
+
+  testWidgets('主题内搜索校验短词，定位目标楼层或楼中楼并能返回原位置', (tester) async {
+    final repository = _FakeSearchRepository(paginated: true);
     final router = GoRouter(
       initialLocation: '/threads/thread-1/search',
       routes: [
@@ -29,6 +87,10 @@ void main() {
             '主题=${state.pathParameters['threadId']};'
             '帖子=${state.uri.queryParameters['post']}',
           ),
+        ),
+        GoRoute(
+          path: '/threads/:threadId/posts/:parentId/replies',
+          builder: (_, state) => Text(state.uri.toString()),
         ),
       ],
     );
@@ -51,12 +113,44 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('thread-search-submit')));
     await tester.pumpAndSettle();
-    expect(find.text('主题内命中正文'), findsOneWidget);
+    expect(
+      find.byKey(const Key('thread-search-result-post-1')),
+      findsOneWidget,
+    );
     expect(repository.threadPostCalls, 1);
 
     await tester.tap(find.byKey(const Key('thread-search-result-post-1')));
     await tester.pumpAndSettle();
     expect(find.text('主题=thread-1;帖子=post-1'), findsOneWidget);
+
+    router.pop();
+    await tester.pumpAndSettle();
+    final reply = find.byKey(const Key('thread-search-result-post-10'));
+    await tester.dragUntilVisible(
+      reply,
+      find.byType(ListView),
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    final y = tester.getTopLeft(reply).dy;
+    await tester.tap(reply);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('/threads/thread-1/posts/floor-1/replies?post=post-10'),
+      findsOneWidget,
+    );
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(reply).dy, closeTo(y, 1));
+    final query = find.byKey(const Key('thread-search-query-input'));
+    await tester.dragUntilVisible(
+      query,
+      find.byType(ListView),
+      const Offset(0, 300),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(query).controller!.text, '星海');
+    expect(repository.threadPostCalls, 1);
   });
 
   testWidgets('主题内搜索失败展示请求 ID 并可重试', (tester) async {
@@ -126,8 +220,9 @@ Widget _app(_FakeSearchRepository repository, {GoRouter? router}) {
 }
 
 class _FakeSearchRepository implements SearchRepository {
-  _FakeSearchRepository({this.failFirst = false});
+  _FakeSearchRepository({this.failFirst = false, this.paginated = false});
 
+  final bool paginated;
   final bool failFirst;
   int threadPostCalls = 0;
 
@@ -145,7 +240,20 @@ class _FakeSearchRepository implements SearchRepository {
         requestId: 'thread-search-request',
       );
     }
-    return CursorPage(items: [_post()], hasMore: false);
+    if (paginated) {
+      if (cursor == null) {
+        return CursorPage(
+          items: [for (var i = 1; i <= 20; i++) _post(i)],
+          hasMore: true,
+          cursor: 'next',
+        );
+      }
+      if (threadPostCalls == 2) {
+        throw const ApiFailure(userMessage: '加载更多失败');
+      }
+      return CursorPage(items: [_post(21)], hasMore: false);
+    }
+    return CursorPage(items: [_post(1)], hasMore: false);
   }
 
   @override
@@ -182,10 +290,11 @@ class _FakeSearchRepository implements SearchRepository {
   }
 }
 
-SearchPostResult _post() {
+SearchPostResult _post(int id) {
   return SearchPostResult(
-    id: 'post-1',
-    floorNumber: 7,
+    id: 'post-$id',
+    floorNumber: id == 10 ? null : 7,
+    parentPostId: id == 10 ? 'floor-1' : null,
     content: '主题内命中正文',
     preview: '主题内命中正文',
     authorId: 'user-1',

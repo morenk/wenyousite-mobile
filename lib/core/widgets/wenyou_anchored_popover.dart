@@ -34,7 +34,8 @@ typedef WenyouPopoverBuilder =
 /// or taking focus away from an active composer.
 class WenyouAnchoredPopover extends StatefulWidget {
   const WenyouAnchoredPopover({
-    required this.size,
+    Size? size,
+    Size Function()? measure,
     required this.anchorBuilder,
     required this.popoverBuilder,
     this.placement = WenyouPopoverPlacement.above,
@@ -42,9 +43,13 @@ class WenyouAnchoredPopover extends StatefulWidget {
     this.gap = 8,
     this.semanticLabel = '弹出菜单',
     super.key,
-  });
+  }) : assert((size == null) != (measure == null)),
+       _size = size,
+       _measure = measure;
 
-  final Size size;
+  final Size? _size;
+  final Size Function()? _measure;
+  Size get size => _size ?? _measure!();
   final WenyouPopoverAnchorBuilder anchorBuilder;
   final WenyouPopoverBuilder popoverBuilder;
   final WenyouPopoverPlacement placement;
@@ -73,18 +78,18 @@ class _WenyouAnchoredPopoverState extends State<WenyouAnchoredPopover> {
 
   void _open() {
     if (_menuController.isOpen) return;
+    final size = widget.size;
     final renderObject = _anchorKey.currentContext?.findRenderObject();
     final anchorSize = renderObject is RenderBox
         ? renderObject.size
         : Size.zero;
     final x = switch (widget.alignment) {
       WenyouPopoverAlignment.start => 0.0,
-      WenyouPopoverAlignment.center =>
-        (anchorSize.width - widget.size.width) / 2,
-      WenyouPopoverAlignment.end => anchorSize.width - widget.size.width,
+      WenyouPopoverAlignment.center => (anchorSize.width - size.width) / 2,
+      WenyouPopoverAlignment.end => anchorSize.width - size.width,
     };
     final y = switch (widget.placement) {
-      WenyouPopoverPlacement.above => -widget.size.height - widget.gap,
+      WenyouPopoverPlacement.above => -size.height - widget.gap,
       WenyouPopoverPlacement.below => anchorSize.height + widget.gap,
     };
     _menuController.open(position: Offset(x, y));
@@ -120,6 +125,8 @@ class _WenyouAnchoredPopoverState extends State<WenyouAnchoredPopover> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
+    // 私聊列表的每条消息都可能有操作菜单。只在展开时测量和构建菜单内容。
+    final size = _isOpen ? widget.size : null;
     final handle = WenyouPopoverHandle(
       isOpen: _isOpen,
       open: _open,
@@ -137,8 +144,8 @@ class _WenyouAnchoredPopoverState extends State<WenyouAnchoredPopover> {
       onClose: _onClose,
       style: MenuStyle(
         padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-        fixedSize: WidgetStatePropertyAll(widget.size),
-        maximumSize: WidgetStatePropertyAll(widget.size),
+        fixedSize: WidgetStatePropertyAll(size),
+        maximumSize: WidgetStatePropertyAll(size),
         backgroundColor: WidgetStatePropertyAll(tokens.panel),
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
         shadowColor: WidgetStatePropertyAll(
@@ -155,15 +162,20 @@ class _WenyouAnchoredPopoverState extends State<WenyouAnchoredPopover> {
         ),
       ),
       menuChildren: [
-        SizedBox.fromSize(
-          size: widget.size,
-          child: Semantics(
-            container: true,
-            explicitChildNodes: true,
-            label: widget.semanticLabel,
-            child: widget.popoverBuilder(context, _close),
-          ),
-        ),
+        if (size != null)
+          SizedBox(
+            width: size.width,
+            // MenuAnchor 内置纵向滚动。可变菜单让内容自然增高，固定面板维持原约束。
+            height: widget._size?.height,
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              label: widget.semanticLabel,
+              child: widget.popoverBuilder(context, _close),
+            ),
+          )
+        else
+          const SizedBox.shrink(),
       ],
       builder: (context, _, _) => KeyedSubtree(
         key: _anchorKey,
@@ -211,6 +223,7 @@ class WenyouAnchoredActionBubble<T> extends StatelessWidget {
   static const double actionHeight = 72;
   static const double panelPadding = 8;
   static const int maxActionsPerRow = 5;
+  static const double _iconSize = 22;
 
   final List<WenyouPopoverAction<T>> actions;
   final WenyouPopoverAnchorBuilder anchorBuilder;
@@ -219,21 +232,115 @@ class WenyouAnchoredActionBubble<T> extends StatelessWidget {
   final WenyouPopoverAlignment alignment;
   final String semanticLabel;
 
-  static Size sizeFor(int actionCount) {
-    assert(actionCount > 0);
-    final columns = math.min(actionCount, maxActionsPerRow);
-    final rows = (actionCount / maxActionsPerRow).ceil();
-    return Size(
-      columns * actionWidth + panelPadding * 2,
-      rows * actionHeight + panelPadding * 2,
+  // SafeArea 和 Scaffold 会移除子树已经避让的边距，菜单使用根浮层的可用空间。
+  Size _viewport(BuildContext context) {
+    final window = MediaQuery.of(
+      Navigator.of(context, rootNavigator: true).context,
+    );
+    final edges =
+        window.padding +
+        window.viewInsets +
+        EdgeInsets.all(context.wenyouTokens.space8);
+    return edges.deflateSize(window.size);
+  }
+
+  ({Size panel, List<Size> cells}) _measure(
+    BuildContext context,
+    TextStyle style,
+    MediaQueryData media,
+  ) {
+    final tokens = context.wenyouTokens;
+    final width = math.max(1.0, _viewport(context).width - 2 * panelPadding);
+    final fontSize = style.fontSize!;
+    final scaled = media.textScaler.scale(fontSize);
+    final glyph = scaled + (style.letterSpacing ?? 0);
+    final inset = 2 * tokens.space4;
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: media.textScaler,
+      locale: Localizations.maybeLocaleOf(context),
+    );
+    // 常规字号保持原有网格。放大后若一行足够宽，给长标签留足空间。
+    final expanded = scaled > fontSize;
+    final widths = List.filled(actions.length, actionWidth);
+    if (expanded) {
+      for (final (i, action) in actions.indexed) {
+        painter.text = TextSpan(text: action.label, style: style);
+        painter.layout();
+        widths[i] = math.max(
+          actionWidth,
+          painter.width.ceilToDouble() + 2 * tokens.space8,
+        );
+      }
+    }
+    final singleRow =
+        expanded &&
+        actions.length <= maxActionsPerRow &&
+        widths.reduce((a, b) => a + b) <= width;
+    // 一行放不下时，按三个汉字估算列数，空余宽度最多再留给每项一个字。
+    final widest = widths.reduce(math.max);
+    double cellWidth(int characters) => (characters * glyph + 2 * tokens.space8)
+        .ceilToDouble()
+        .clamp(actionWidth, widest);
+    var columns = singleRow
+        ? actions.length
+        : math.min(
+            math.min(actions.length, maxActionsPerRow),
+            math.max(1, width ~/ cellWidth(3)),
+          );
+    final rows = (actions.length / columns).ceil();
+    if (expanded) columns = (actions.length / rows).ceil();
+    if (!singleRow) {
+      widths.fillRange(
+        0,
+        actions.length,
+        math.min(cellWidth(4), (width / columns).floorToDouble()),
+      );
+    }
+    final heights = List.filled(rows, actionHeight);
+    for (var i = 0; i < actions.length; i++) {
+      painter.text = TextSpan(text: actions[i].label, style: style);
+      painter.layout(maxWidth: math.max(1, widths[i] - inset));
+      final row = i ~/ columns;
+      heights[row] = math.max(
+        heights[row],
+        painter.height.ceilToDouble() +
+            _iconSize +
+            tokens.space4 +
+            2 * tokens.space8,
+      );
+    }
+    painter.dispose();
+    return (
+      panel: Size(
+        widths.take(columns).reduce((a, b) => a + b) + 2 * panelPadding,
+        heights.reduce((a, b) => a + b) + 2 * panelPadding,
+      ),
+      cells: [
+        for (var i = 0; i < actions.length; i++)
+          Size(widths[i], heights[i ~/ columns]),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
     assert(actions.isNotEmpty);
+    final media = MediaQuery.of(context);
+    final caption = Theme.of(context).textTheme.wenyouCaption;
+    final expanded =
+        media.textScaler.scale(caption.fontSize!) > caption.fontSize!;
+    final style = caption.copyWith(height: expanded ? 1.15 : 1.05);
+    late final layout = _measure(context, style, media);
     return WenyouAnchoredPopover(
-      size: sizeFor(actions.length),
+      measure: () {
+        // 重开时键盘高度可能已经变化。
+        final height = _viewport(context).height;
+        return Size(
+          layout.panel.width,
+          math.min(layout.panel.height, math.max(1, height)),
+        );
+      },
       placement: placement,
       alignment: alignment,
       semanticLabel: semanticLabel,
@@ -242,9 +349,11 @@ class WenyouAnchoredActionBubble<T> extends StatelessWidget {
         padding: const EdgeInsets.all(panelPadding),
         child: Wrap(
           children: [
-            for (final action in actions)
+            for (final (index, action) in actions.indexed)
               _WenyouPopoverActionButton<T>(
                 action: action,
+                cell: layout.cells[index],
+                style: style,
                 onPressed: () {
                   close();
                   onSelected(action.value);
@@ -260,10 +369,14 @@ class WenyouAnchoredActionBubble<T> extends StatelessWidget {
 class _WenyouPopoverActionButton<T> extends StatelessWidget {
   const _WenyouPopoverActionButton({
     required this.action,
+    required this.cell,
+    required this.style,
     required this.onPressed,
   });
 
   final WenyouPopoverAction<T> action;
+  final Size cell;
+  final TextStyle style;
   final VoidCallback onPressed;
 
   @override
@@ -273,51 +386,56 @@ class _WenyouPopoverActionButton<T> extends StatelessWidget {
     final color = destructive
         ? Theme.of(context).colorScheme.error
         : tokens.text;
-    return SizedBox(
-      key: action.key,
-      width: WenyouAnchoredActionBubble.actionWidth,
-      height: WenyouAnchoredActionBubble.actionHeight,
+    return ConstrainedBox(
+      constraints: BoxConstraints.tightFor(
+        width: cell.width,
+      ).copyWith(minHeight: cell.height),
       child: Semantics(
+        key: action.key,
+        container: true,
         button: true,
         enabled: action.enabled && !action.loading,
         label: action.semanticsLabel ?? action.label,
         child: InkWell(
           onTap: action.enabled && !action.loading ? onPressed : null,
           borderRadius: BorderRadius.circular(tokens.radiusControl),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: tokens.space4,
-              vertical: tokens.space8,
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (action.loading)
-                  SizedBox.square(
-                    dimension: 22,
-                    child: WenyouCircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: tokens.brandForeground,
+          child: ExcludeSemantics(
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: tokens.space4,
+                vertical: tokens.space8,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment:
+                    cell.height > WenyouAnchoredActionBubble.actionHeight
+                    ? MainAxisAlignment.start
+                    : MainAxisAlignment.center,
+                children: [
+                  if (action.loading)
+                    SizedBox.square(
+                      dimension: WenyouAnchoredActionBubble._iconSize,
+                      child: WenyouCircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: tokens.brandForeground,
+                      ),
+                    )
+                  else
+                    WenyouIcon(
+                      action.icon,
+                      size: WenyouAnchoredActionBubble._iconSize,
+                      color: action.enabled ? color : tokens.mutedText,
                     ),
-                  )
-                else
-                  WenyouIcon(
-                    action.icon,
-                    size: 22,
-                    color: action.enabled ? color : tokens.mutedText,
+                  SizedBox(height: tokens.space4),
+                  Text(
+                    action.label,
+                    textAlign: TextAlign.center,
+                    style: style.copyWith(
+                      color: action.enabled ? color : tokens.mutedText,
+                    ),
                   ),
-                SizedBox(height: tokens.space4),
-                Text(
-                  action.label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.wenyouCaption.copyWith(
-                    color: action.enabled ? color : tokens.mutedText,
-                    height: 1.05,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

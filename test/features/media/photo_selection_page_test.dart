@@ -136,13 +136,24 @@ void main() {
   testWidgets('部分权限选择更多与回前台刷新', (tester) async {
     final library = FakePhotoLibrary()..access = PhotoLibraryAccess.limited;
     await open(tester, library);
-    await tester.tap(find.byKey(const Key('photo-select-more')));
+    final more = find.byKey(const Key('photo-select-more'));
+    expect(find.byTooltip('选择更多照片'), findsOneWidget);
+    expect(tester.getSize(more).shortestSide, greaterThanOrEqualTo(48));
+    expect(
+      tester.getCenter(more).dy,
+      closeTo(
+        tester.getCenter(find.byKey(const Key('photo-album-dropdown'))).dy,
+        1,
+      ),
+    );
+    await tester.tap(more);
     await tester.pumpAndSettle();
     expect(library.more, 1);
     library.access = PhotoLibraryAccess.denied;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
+    expect(more, findsNothing);
     expect(find.byKey(const Key('photo-system-picker')), findsOneWidget);
   });
 

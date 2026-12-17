@@ -32,7 +32,11 @@ class NotificationUnreadController
       return false;
     }
     final epoch = _requestEpoch.begin();
-    state = NotificationUnreadState(count: state.count, isLoading: true);
+    state = NotificationUnreadState(
+      count: state.count,
+      isLoading: true,
+      isReconciling: force,
+    );
     try {
       final count = await _repository.fetchUnreadCount();
       if (!mounted || !_requestEpoch.isCurrent(epoch)) return false;
@@ -106,6 +110,8 @@ final notificationUnreadControllerProvider =
       );
     }, dependencies: [viewerScopeProvider, notificationRepositoryProvider]);
 
+enum _FirstPageRefresh { pull, poll }
+
 class NotificationListController extends StateNotifier<NotificationListState> {
   NotificationListController(this._repository, this._unread)
     : super(const NotificationListState.loading()) {
@@ -115,6 +121,9 @@ class NotificationListController extends StateNotifier<NotificationListState> {
   final NotificationRepository _repository;
   final NotificationUnreadController _unread;
   final _requestEpoch = RequestEpoch();
+  bool _hasLoadedMore = false;
+  _FirstPageRefresh? _refreshingFirstPage;
+  int? _pendingUnreadCount;
 
   Future<void> selectFilter(NotificationFilter filter) async {
     if (!mounted || filter == state.filter) return;
@@ -125,6 +134,9 @@ class NotificationListController extends StateNotifier<NotificationListState> {
     if (!mounted) return;
     final nextFilter = filter ?? state.filter;
     final epoch = _requestEpoch.begin();
+    _refreshingFirstPage = null;
+    _hasLoadedMore = false;
+    _pendingUnreadCount = null;
     state = NotificationListState.loading(filter: nextFilter);
     try {
       final page = await _repository.fetchPage(filter: nextFilter);
@@ -146,6 +158,97 @@ class NotificationListController extends StateNotifier<NotificationListState> {
     }
   }
 
+  /// 角标增加时如正忙、滚动或查看详情，留到下次成功轮询再尝试。
+  /// 只在应用结果后消耗本次增量，途中出现的新增量需要下一次回读。
+  Future<void> refreshAfterUnreadPoll(
+    int previousCount,
+    int count,
+    bool Function() isVisibleAtTop,
+  ) async {
+    if (!mounted) return;
+    if (count == 0) _pendingUnreadCount = null;
+    if (count > previousCount) _pendingUnreadCount = count;
+    if (_pendingUnreadCount == null ||
+        _refreshingFirstPage != null ||
+        _hasLoadedMore ||
+        state.phase != NotificationListPhase.ready ||
+        state.isBusy ||
+        state.actionFailure != null ||
+        state.loadMoreFailure != null ||
+        !isVisibleAtTop()) {
+      return;
+    }
+    await _refreshFirstPage(isVisibleAtTop: isVisibleAtTop);
+  }
+
+  /// 回前台和重新进入消息时延续原列表。已翻页或仍有操作反馈时，
+  /// 等用户主动下拉，不用首屏响应挤掉当前阅读位置或错误提示。
+  Future<void> refreshOnReturn() async {
+    if (!mounted || _refreshingFirstPage != null) return;
+    if (state.phase == NotificationListPhase.failed) {
+      await load();
+      return;
+    }
+    if (_hasLoadedMore ||
+        state.actionFailure != null ||
+        state.loadMoreFailure != null) {
+      return;
+    }
+    await refresh();
+  }
+
+  /// 下拉时保留当前列表、滚动位置和分页游标，允许用户继续操作卡片。
+  Future<void> refresh() async {
+    if (!mounted ||
+        state.phase != NotificationListPhase.ready ||
+        state.isBusy ||
+        _refreshingFirstPage == _FirstPageRefresh.pull) {
+      return;
+    }
+    await _refreshFirstPage();
+  }
+
+  Future<void> _refreshFirstPage({bool Function()? isVisibleAtTop}) async {
+    final epoch = _requestEpoch.begin();
+    final pending = _pendingUnreadCount;
+    final before = state;
+    _refreshingFirstPage = isVisibleAtTop == null
+        ? _FirstPageRefresh.pull
+        : _FirstPageRefresh.poll;
+    // 手动下拉优先于轮询。期间若切换筛选、翻页或操作通知，保留较新的结果。
+    bool canApply() =>
+        mounted &&
+        _requestEpoch.isCurrent(epoch) &&
+        identical(state, before) &&
+        (isVisibleAtTop == null ||
+            (_pendingUnreadCount != null && isVisibleAtTop()));
+    try {
+      final page = isVisibleAtTop == null
+          ? await _repository.fetchPage(filter: before.filter)
+          : await runAutomaticNetworkRequests(
+              () => _repository.fetchPage(filter: before.filter),
+            );
+      if (!canApply()) return;
+      if (_pendingUnreadCount == pending) _pendingUnreadCount = null;
+      _hasLoadedMore = false;
+      state = NotificationListState(
+        phase: NotificationListPhase.ready,
+        filter: before.filter,
+        items: page.items,
+        cursor: page.cursor,
+        hasMore: page.hasMore,
+      );
+    } on Object catch (error) {
+      if (!canApply()) return;
+      state = _readyFrom(
+        before,
+        actionFailure: mapApplicationFailure(error, '通知更新失败，请下拉刷新。'),
+      );
+    } finally {
+      if (_requestEpoch.isCurrent(epoch)) _refreshingFirstPage = null;
+    }
+  }
+
   Future<void> loadMore() async {
     if (!mounted ||
         state.phase != NotificationListPhase.ready ||
@@ -161,6 +264,7 @@ class NotificationListController extends StateNotifier<NotificationListState> {
           _repository.fetchPage(filter: before.filter, cursor: before.cursor),
       isCurrent: () => mounted && _requestEpoch.isCurrent(epoch),
       onPage: (page) {
+        _hasLoadedMore = true;
         state = NotificationListState(
           phase: NotificationListPhase.ready,
           filter: before.filter,

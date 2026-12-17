@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/media/media_audio.dart';
 import 'package:wenyousite_mobile/core/media/media_display.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
@@ -20,6 +21,7 @@ Future<UserSticker?> showStickerPicker(BuildContext context) {
   final router = GoRouter.of(context);
   return showModalBottomSheet<UserSticker>(
     context: context,
+    sheetAnimationStyle: wenyouOverlayMotion(context, sheet: true),
     showDragHandle: true,
     isScrollControlled: true,
     useSafeArea: true,

@@ -100,16 +100,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('thread-detail-latest')));
       await tester.pumpAndSettle();
-      // 覆盖定时稳定等待，而不是把无新帧误认作定位成功。
-      for (var frame = 0; frame < 80; frame++) {
-        await tester.pump(const Duration(milliseconds: 100));
-        if (find
-            .byKey(const Key('discussion-target-cover'))
-            .evaluate()
-            .isEmpty) {
-          break;
-        }
-      }
+      // 稳定检查应主动安排所需帧，正常停帧时遮罩就已撤走。
       expect(repository.latestThreadIds, ['thread-1']);
       expect(find.byKey(const Key('discussion-target-cover')), findsNothing);
       final target = find.byKey(const Key('thread-floor-card-sample-floor-22'));

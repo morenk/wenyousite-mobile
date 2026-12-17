@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_session_bootstrap.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/application/profile_cache_invalidation.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
@@ -90,6 +91,7 @@ Future<void> showWenyouTipFlow({
   }
   final result = await showDialog<TipResult>(
     context: context,
+    animationStyle: wenyouOverlayMotion(context),
     barrierDismissible: false,
     builder: (context) =>
         _TipDialog(target: target, recipientName: recipientName),

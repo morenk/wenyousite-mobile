@@ -44,8 +44,9 @@ Android 可选环境变量：
   WENYOU_RELEASE_S3_REGION            默认 auto
   WENYOU_RELEASE_S3_BUCKET            默认 wenyou-apk
   WENYOU_RELEASE_S3_PREFIX            默认 mobile/android
-  WENYOU_RELEASE_LEGACY_BASE_URL      历史制品身份，固定 https://wenyou-apk.cn-nb1.rains3.com
-  WENYOU_RELEASE_PUBLIC_BASE_URL      上述历史地址的旧兼容别名，不控制本站下载地址
+  WENYOU_RELEASE_ANDROID_DOWNLOAD_MODE  默认 gateway，直连需显式 direct 且已同步兼容契约
+  WENYOU_RELEASE_LEGACY_BASE_URL      源对象地址，固定 https://wenyou-apk.cn-nb1.rains3.com
+  WENYOU_RELEASE_PUBLIC_BASE_URL      上述存储桶地址的旧兼容别名
   WENYOU_RELEASE_S3_ACCESS_KEY_ID     发布上传 AccessKey，可复用既有凭据
   WENYOU_RELEASE_S3_SECRET_ACCESS_KEY 发布上传 SecretKey
   WENYOU_RELEASE_SSH_TARGET           默认 wenyou-release@wenyou.site
@@ -138,6 +139,18 @@ fi
 
 PROJECT_DIR=$(cd -- "$PROJECT_DIR" && pwd)
 
+# 远端只接收既有的固定选项。预检、制品校验、晋级始终使用同一模式。
+ANDROID_PROMOTE_FLAG=' --gateway'
+ANDROID_MODE_LABEL='网关'
+if [ "$BUILD_ONLY" != true ] && [ "$PLATFORM" != ios ]; then
+  mode=$(node "$PROJECT_DIR/tool/release_artifact.mjs" --download-mode)
+  case "$mode" in
+    gateway) ;;
+    direct) ANDROID_PROMOTE_FLAG=''; ANDROID_MODE_LABEL='存储桶直连' ;;
+    *) echo "无法确定 Android 下载模式" >&2; exit 1 ;;
+  esac
+fi
+
 release_ssh() {
   # 上传凭据只供本机对象存储进程使用，不让 SSH 继承或通过 SendEnv 转发。
   env -u WENYOU_RELEASE_S3_ACCESS_KEY_ID -u WENYOU_RELEASE_S3_SECRET_ACCESS_KEY \
@@ -146,10 +159,10 @@ release_ssh() {
 
 preflight_android_notes() {
   local remote_command response
-  printf -v remote_command 'sudo -n %q --gateway --preflight --version %q --build %q' \
-    "$REMOTE_PROMOTE_COMMAND" "$VERSION_NAME" "$BUILD_NUMBER"
+  printf -v remote_command 'sudo -n %q%s --preflight --version %q --build %q' \
+    "$REMOTE_PROMOTE_COMMAND" "$ANDROID_PROMOTE_FLAG" "$VERSION_NAME" "$BUILD_NUMBER"
   if ! response=$(release_ssh "$remote_command"); then
-    echo "网关发布入口或更新说明预检失败；请确认已部署对应入口及后台文案。若上次发布中断，请由负责人执行受限 --recover 后重试。" >&2
+    echo "${ANDROID_MODE_LABEL}发布入口或更新说明预检失败；请确认已部署对应入口及后台文案。若上次发布中断，请由负责人执行受限 --recover 后重试。" >&2
     return 1
   fi
   printf '%s' "$response" | node "$SCRIPT_DIR/release_notes_preflight.mjs" "$VERSION_NAME" "$BUILD_NUMBER"
@@ -408,11 +421,11 @@ publish_android() {
     --manifest "$ANDROID_RELEASE_MANIFEST" \
     --version "$VERSION_NAME" \
     --build "$BUILD_NUMBER")
-  validated_artifact=$(printf '%s' "$upload_result" | node "$SCRIPT_DIR/release_artifact.mjs" "$VERSION_NAME" "$BUILD_NUMBER")
+  validated_artifact=$(printf '%s' "$upload_result" | node "$PROJECT_DIR/tool/release_artifact.mjs" "$VERSION_NAME" "$BUILD_NUMBER")
   IFS=$'\t' read -r legacy_update_url public_url apk_size apk_sha256 <<< "$validated_artifact"
 
   if [ "$UPLOAD_ONLY" = true ]; then
-    echo "--upload-only 已启用，源对象已上传，尚未预热或向用户推荐: $legacy_update_url"
+    echo "--upload-only 已启用，源对象已上传，尚未晋级或向用户推荐: $legacy_update_url"
     return 0
   fi
 
@@ -422,9 +435,9 @@ publish_android() {
     return 1
   fi
 
-  # --url 保存源对象原始身份；网关地址由已提交的受限入口在预热成功后启用。
-  printf -v remote_command 'sudo -n %q --gateway --version %q --build %q --url %q --size %q --sha256 %q --notes-revision %q' \
-    "$REMOTE_PROMOTE_COMMAND" \
+  # --url 始终传源对象身份，受限入口决定网关预热或复核公开制品。
+  printf -v remote_command 'sudo -n %q%s --version %q --build %q --url %q --size %q --sha256 %q --notes-revision %q' \
+    "$REMOTE_PROMOTE_COMMAND" "$ANDROID_PROMOTE_FLAG" \
     "$VERSION_NAME" \
     "$BUILD_NUMBER" \
     "$legacy_update_url" \
@@ -432,7 +445,7 @@ publish_android() {
     "$apk_sha256" \
     "$ANDROID_NOTES_REVISION"
   release_ssh "$remote_command"
-  echo "Android 网关晋级成功: $public_url"
+  echo "Android ${ANDROID_MODE_LABEL}晋级成功: $public_url"
 }
 
 publish_ios() {

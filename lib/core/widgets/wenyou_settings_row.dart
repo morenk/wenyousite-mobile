@@ -2,7 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
+
+/// 带图标的设置行和自定义摘要共用边距，窄屏大字优先保留六字标题所需的宽度。
+EdgeInsetsDirectional wenyouSettingsIconRowPadding(BuildContext context) {
+  final tokens = context.wenyouTokens;
+  final narrow =
+      MediaQuery.sizeOf(context).width < 360 &&
+      MediaQuery.textScalerOf(context).scale(16) > 20;
+  return EdgeInsetsDirectional.only(
+    start: tokens.space16,
+    end: narrow ? tokens.space8 : tokens.space16,
+  );
+}
 
 /// 设置入口的语义图标保持轻底色，不独立成为可点击控件。
 class WenyouSettingsIcon extends StatelessWidget {
@@ -60,6 +73,7 @@ class WenyouSettingsLink extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
     final actionable = enabled && !isBusy && onTap != null;
+    final largeText = MediaQuery.textScalerOf(context).scale(16) > 20;
     final color = !enabled
         ? Theme.of(context).disabledColor
         : destructive
@@ -67,7 +81,9 @@ class WenyouSettingsLink extends StatelessWidget {
         : null;
     return ListTile(
       enabled: enabled,
-      contentPadding: contentPadding,
+      contentPadding:
+          contentPadding ??
+          (icon == null ? null : wenyouSettingsIconRowPadding(context)),
       minTileHeight: tokens.minimumTouchTarget + tokens.space8,
       minLeadingWidth: tokens.space32,
       horizontalTitleGap: tokens.space12,
@@ -75,29 +91,26 @@ class WenyouSettingsLink extends StatelessWidget {
         context,
       ).textTheme.wenyouRowTitle.copyWith(fontWeight: FontWeight.w400),
       leading: icon == null ? null : WenyouSettingsIcon(icon!, color: color),
-      title: Row(
+      title: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: largeText ? tokens.space8 : tokens.space12,
+        runSpacing: tokens.space4,
         children: [
-          Expanded(
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.wenyouRowTitle.copyWith(
-                color: color,
-                fontWeight: FontWeight.w400,
-              ),
+          Text(
+            title,
+            style: Theme.of(context).textTheme.wenyouRowTitle.copyWith(
+              color: color,
+              fontWeight: FontWeight.w400,
             ),
           ),
-          if (value != null) ...[
-            SizedBox(width: tokens.space12),
-            Expanded(
-              child: Text(
-                value!,
-                textAlign: TextAlign.end,
-                style: Theme.of(context).textTheme.wenyouCompactBody.copyWith(
-                  color: enabled ? tokens.mutedText : color,
-                ),
+          if (value != null)
+            Text(
+              value!,
+              style: Theme.of(context).textTheme.wenyouCompactBody.copyWith(
+                color: enabled ? tokens.mutedText : color,
               ),
             ),
-          ],
         ],
       ),
       trailing: isBusy
@@ -143,6 +156,9 @@ class WenyouSettingsToggle extends StatelessWidget {
       horizontalTitleGap: tokens.space12,
       child: SwitchListTile(
         key: toggleKey,
+        contentPadding: icon == null
+            ? null
+            : wenyouSettingsIconRowPadding(context),
         title: showHelpButton || !hasHelp
             ? Text(
                 title,
@@ -182,6 +198,7 @@ class WenyouSettingsToggle extends StatelessWidget {
           icon: const WenyouIcon(WenyouIconIds.statusInfo),
           onPressed: () => showDialog<void>(
             context: context,
+            animationStyle: wenyouOverlayMotion(context),
             builder: (context) => AlertDialog(
               scrollable: true,
               title: Text(title),

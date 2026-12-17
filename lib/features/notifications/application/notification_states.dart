@@ -54,10 +54,12 @@ class NotificationUnreadState {
   const NotificationUnreadState({
     this.count = 0,
     this.isLoading = false,
+    this.isReconciling = false,
     this.failure,
   });
 
   final int count;
   final bool isLoading;
+  final bool isReconciling;
   final ApiFailure? failure;
 }

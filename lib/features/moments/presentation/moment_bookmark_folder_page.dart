@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/core/application/bookmark_folder_catalog_controller.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_bookmark_folder_picker.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_bookmark_manage_sheet.dart';
@@ -168,19 +169,22 @@ class _MomentBookmarkFolderPageState
         footer: _footer(context, state, provider),
         itemBuilder: (context, index) {
           final card = state.items[index];
-          return MomentWaterfallCard(
-            moment: card,
-            managePending: state.pendingMomentId == card.id,
-            manageEnabled: !state.isBusy,
-            onTap: () => context.pushNamed(
-              'moment-detail',
-              pathParameters: {'momentId': card.id},
+          return Builder(
+            builder: (cardContext) => MomentWaterfallCard(
+              moment: card,
+              managePending: state.pendingMomentId == card.id,
+              manageEnabled: !state.isBusy,
+              onTap: () => context.pushNamed(
+                'moment-detail',
+                pathParameters: {'momentId': card.id},
+                extra: WenyouCardOrigin.capture(cardContext),
+              ),
+              onAuthorTap: () => context.pushNamed(
+                'user-profile',
+                pathParameters: {'userId': card.author.id},
+              ),
+              onManage: () => _manage(card, provider, folderName),
             ),
-            onAuthorTap: () => context.pushNamed(
-              'user-profile',
-              pathParameters: {'userId': card.author.id},
-            ),
-            onManage: () => _manage(card, provider, folderName),
           );
         },
       ),

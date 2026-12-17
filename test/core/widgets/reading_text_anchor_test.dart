@@ -47,9 +47,15 @@ void main() {
           .localToGlobal(paragraph.getOffsetForCaret(position, Rect.zero))
           .dy;
       final before = caretY();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      final travel = state.quick.scrollTravel;
+      expect(state.quick.isVisible, isFalse);
       state.change(fontChange: fontChange);
       await tester.pumpAndSettle();
       expect(caretY(), closeTo(before, 1));
+      expect(state.quick.scrollTravel, closeTo(travel, .5));
+      expect(state.quick.isVisible, isFalse);
       expect(state.quick.captureBookmark()?.id, 'long-floor');
       expect(tester.takeException(), isNull);
     });
@@ -64,12 +70,15 @@ void main() {
     final gesture = await tester.startGesture(const Offset(150, 350));
     await gesture.moveBy(const Offset(0, -80));
     await tester.pump();
+    expect(state.quick.visibleBookmark?.textAnchor, isNull);
+    expect(state.quick.captureBookmark()?.textAnchor, isNotNull);
     final dragged = state.scroll.offset;
     state.change(fontChange: false);
     await tester.pump();
     expect(state.scroll.offset, closeTo(dragged, 1));
     await gesture.up();
     await tester.pumpAndSettle();
+    expect(state.quick.visibleBookmark?.textAnchor, isNotNull);
     expect(tester.takeException(), isNull);
   });
 }

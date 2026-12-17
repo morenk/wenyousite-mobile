@@ -391,21 +391,19 @@ void registerMePageSettingsLayoutCases() {
       final createdTab = find.byKey(
         const ValueKey('me-content-MeContentTab.createdThreads'),
       );
-      final overviewTab = find.byKey(
-        const ValueKey('me-content-MeContentTab.createdThreads'),
-      );
-      final playedTab = find.byKey(
+      final repliesTab = find.byKey(
         const ValueKey('me-content-MeContentTab.replies'),
       );
       await tester.ensureVisible(createdTab);
       await tester.pumpAndSettle();
-      final mainTabGroup = Rect.fromLTRB(
-        tester.getRect(overviewTab).left,
-        tester.getRect(overviewTab).top,
-        tester.getRect(playedTab).right,
-        tester.getRect(playedTab).bottom,
-      );
-      expect(mainTabGroup.center.dx, closeTo(width / 2, 0.01));
+      final tabs = tester.getRect(find.byKey(const Key('me-content-tabs')));
+      final first = tester.getRect(createdTab);
+      final last = tester.getRect(repliesTab);
+      expect(first.left, closeTo(width - last.right, 0.01));
+      expect(first.left, closeTo(tabs.left, 0.01));
+      expect(last.right, closeTo(tabs.right, 0.01));
+      expect(first.width, closeTo(last.width, 0.01));
+      expect(first.center.dy, closeTo(last.center.dy, 0.01));
 
       await tester.tap(createdTab);
       await tester.pumpAndSettle();

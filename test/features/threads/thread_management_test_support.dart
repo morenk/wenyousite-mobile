@@ -82,6 +82,9 @@ Future<void> pumpThreadManagementTestPage(
 }
 
 class ThreadManagementTestRepository implements ThreadManagementRepository {
+  @override
+  bool get supportsHtmlExport => false;
+
   ThreadManagementTestRepository({
     required this.initial,
     ThreadManagementBootstrap? latest,

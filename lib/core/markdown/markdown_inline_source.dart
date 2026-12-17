@@ -12,16 +12,22 @@ final class MarkdownInlineSource {
   final code = <MarkdownSourceRange>[];
   final metadata = <MarkdownSourceRange>[];
   final html = <MarkdownSourceRange>[];
+  // 保护范围只包括代码、HTML、链接与图片目标，以及网址和邮箱。
+  static final _candidate = RegExp(r'[`<\[.:@]');
 
-  static MarkdownInlineSource analyze(String source) {
+  static MarkdownInlineSource analyze(
+    String source, {
+    void Function(int opening, MarkdownSourceRange target)? onLink,
+  }) {
     final result = MarkdownInlineSource._();
+    if (!_candidate.hasMatch(source)) return result;
     md.Document(
       encodeHtml: false,
       extensionSet: md.ExtensionSet.gitHubFlavored,
       inlineSyntaxes: [
         _Code(result.code.add),
         _Html(result.html.add),
-        _Link(result.metadata.add),
+        _Link(result.metadata.add, onLink),
         _Image(result.metadata.add),
         _Autolink(result.metadata.add),
         _ExtendedAutolink(result.metadata.add),
@@ -108,6 +114,7 @@ class _Html extends md.InlineHtmlSyntax {
 
 mixin _Metadata on md.LinkSyntax {
   void Function(MarkdownSourceRange) get onRange;
+  void Function(int, MarkdownSourceRange)? get onLink => null;
   @override
   Iterable<md.Node>? close(
     md.InlineParser parser,
@@ -125,16 +132,20 @@ mixin _Metadata on md.LinkSyntax {
       getChildren: getChildren,
     );
     if (nodes != null && parser.pos >= start) {
-      onRange((start: start, end: parser.pos + 1));
+      final range = (start: start, end: parser.pos + 1);
+      onRange(range);
+      onLink?.call(opener.endPos - 1, range);
     }
     return nodes;
   }
 }
 
 class _Link extends md.LinkSyntax with _Metadata {
-  _Link(this.onRange);
+  _Link(this.onRange, this.onLink);
   @override
   final void Function(MarkdownSourceRange) onRange;
+  @override
+  final void Function(int, MarkdownSourceRange)? onLink;
 }
 
 class _Image extends md.ImageSyntax with _Metadata {

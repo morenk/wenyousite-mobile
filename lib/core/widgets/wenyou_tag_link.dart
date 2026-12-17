@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 
 /// Lightweight topic-tag navigation for public reading surfaces.
 ///
@@ -96,7 +97,10 @@ class WenyouTagLink extends StatelessWidget {
               decorationColor: tokens.brandForeground,
             ),
           ),
-          animationDuration: tokens.feedbackDuration,
+          animationDuration: wenyouMotionDuration(
+            context,
+            tokens.feedbackDuration,
+          ),
         ),
         child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),

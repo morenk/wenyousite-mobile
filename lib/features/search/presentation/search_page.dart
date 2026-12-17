@@ -5,8 +5,10 @@ import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_avatar_button.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_pagination.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
@@ -15,6 +17,8 @@ import 'package:wenyousite_mobile/features/moments/domain/moment_models.dart';
 import 'package:wenyousite_mobile/features/moments/presentation/moment_widgets.dart';
 import 'package:wenyousite_mobile/features/search/application/search_controller.dart';
 import 'package:wenyousite_mobile/features/search/domain/search_models.dart';
+import 'package:wenyousite_mobile/features/search/presentation/search_query_bar.dart';
+import 'package:wenyousite_mobile/features/search/presentation/search_result_rows.dart';
 import 'package:wenyousite_mobile/features/thread_feed/thread_feed_catalog.dart';
 import 'package:wenyousite_mobile/features/thread_feed/thread_feed_widgets.dart';
 
@@ -54,7 +58,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(searchControllerProvider);
-    final tokens = context.wenyouTokens;
     ref.listen(searchControllerProvider.select((value) => value.query), (
       previous,
       next,
@@ -63,29 +66,20 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         _queryController.clear();
       }
     });
-    return Scaffold(
-      backgroundColor: wenyouBrowsePageBackground(context),
-      appBar: AppBar(
-        backgroundColor: wenyouBrowsePageBackground(context),
-        title: const Text('搜索'),
+    return WenyouBrowseScaffold(
+      label: '全站搜索',
+      header: SearchQueryBar(
+        scope: '全站搜索',
+        hint: '动态、主题、楼层或用户',
+        keyPrefix: 'search',
+        autofocus: true,
+        controller: _queryController,
+        focusNode: _focusNode,
+        onSubmitted: _submit,
+        onClear: () => ref.read(searchControllerProvider.notifier).clear(),
       ),
       body: Column(
         children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              wenyouHorizontalPagePadding(context),
-              tokens.space8,
-              wenyouHorizontalPagePadding(context),
-              tokens.space8,
-            ),
-            child: WenyouConstrainedWidth(
-              child: _SearchForm(
-                controller: _queryController,
-                focusNode: _focusNode,
-                onSubmitted: _submit,
-              ),
-            ),
-          ),
           WenyouConstrainedWidth(child: _SearchTabs(state: state)),
           Expanded(
             child: WenyouRefreshIndicator(
@@ -101,7 +95,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                           .refresh(),
                     ])
                   : () async {},
-              child: ListView(
+              child: ListView.custom(
                 key: PageStorageKey((
                   'search-results-scroll',
                   state.query,
@@ -111,12 +105,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: _pagePadding(context),
-                children: [
-                  if (state.hasQuery)
-                    WenyouConstrainedWidth(
-                      child: _ActiveSearchResults(state: state),
-                    ),
-                ],
+                childrenDelegate: _searchResults(state, ref),
               ),
             ),
           ),
@@ -130,60 +119,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     final horizontal = wenyouHorizontalPagePadding(context);
     return EdgeInsets.fromLTRB(
       horizontal,
-      tokens.space16,
+      tokens.cardGap,
       horizontal,
       tokens.space32,
-    );
-  }
-}
-
-class _SearchForm extends StatelessWidget {
-  const _SearchForm({
-    required this.controller,
-    required this.focusNode,
-    required this.onSubmitted,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final Future<void> Function() onSubmitted;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.wenyouTokens;
-    return Semantics(
-      container: true,
-      label: '全站搜索',
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: TextField(
-              key: const Key('search-query-input'),
-              controller: controller,
-              focusNode: focusNode,
-              textInputAction: TextInputAction.search,
-              maxLength: 100,
-              decoration: const InputDecoration(
-                labelText: '关键词',
-                hintText: '动态、主题、用户名或楼层内容',
-                prefixIcon: WenyouIcon(WenyouIconIds.actionSearch),
-                counterText: '',
-              ),
-              onSubmitted: (_) => onSubmitted(),
-            ),
-          ),
-          SizedBox(width: tokens.space8),
-          SizedBox(
-            height: tokens.minimumTouchTarget,
-            child: FilledButton(
-              key: const Key('search-submit'),
-              onPressed: onSubmitted,
-              child: const Text('搜索'),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -208,7 +146,11 @@ class _SearchTabs extends ConsumerWidget {
       placement: WenyouTabPlacement.embedded,
       options: [
         for (final tab in _visibleTabs)
-          WenyouFilterOption(value: tab, label: tab.label, keyValue: tab.name),
+          WenyouFilterOption(
+            value: tab,
+            label: tab == SearchResultTab.posts ? '楼层' : tab.label,
+            keyValue: tab.name,
+          ),
       ],
       selected: state.activeTab,
       onSelected: (tab) =>
@@ -217,42 +159,106 @@ class _SearchTabs extends ConsumerWidget {
   }
 }
 
-class _ActiveSearchResults extends ConsumerWidget {
-  const _ActiveSearchResults({required this.state});
+SliverChildDelegate _singleResult(Widget child) =>
+    SliverChildListDelegate([WenyouConstrainedWidth(child: child)]);
 
-  final SearchState state;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if ((state.activeTab == SearchResultTab.moments ||
-            state.activeTab == SearchResultTab.posts) &&
-        !state.isContentQueryValid) {
-      return const WenyouPanel(
+SliverChildDelegate _searchResults(SearchState state, WidgetRef ref) {
+  if (!state.hasQuery) return SliverChildListDelegate(const []);
+  if ((state.activeTab == SearchResultTab.moments ||
+          state.activeTab == SearchResultTab.posts) &&
+      !state.isContentQueryValid) {
+    return _singleResult(
+      const WenyouPanel(
         child: WenyouEmptyState(
           icon: WenyouIconIds.editorHeading,
           title: '动态和楼层内容搜索至少需要 2 个字符',
           message: '单字符只能搜索主题和用户名。',
         ),
-      );
-    }
-    return switch (state.activeTab) {
-      SearchResultTab.overview => _OverviewSectionBody(state: state.overview),
-      SearchResultTab.moments => _MomentSectionBody(state: state.moments),
-      SearchResultTab.threads => _SectionBody<SearchThreadResult>(
-        state: state.threads,
-        emptyTitle: '没有匹配的主题',
-        emptyMessage: '',
-        itemBuilder: (context, item) => _ThreadResultCard(item: item),
       ),
-      SearchResultTab.users => _SectionBody<SearchUserResult>(
-        state: state.users,
-        emptyTitle: '没有匹配的用户',
-        emptyMessage: '',
-        itemBuilder: (context, item) => _UserResultCard(item: item),
-      ),
-      SearchResultTab.posts => _PostSectionBody(state: state.posts),
-    };
+    );
   }
+  return switch (state.activeTab) {
+    SearchResultTab.overview => _singleResult(
+      _OverviewSectionBody(state: state.overview),
+    ),
+    SearchResultTab.moments => _section(
+      ref,
+      state.moments,
+      emptyTitle: '没有匹配的动态',
+      buildCard: (item) => _MomentResultCard(item: item),
+      footer: WenyouPaginationFooter(
+        hasMore: state.moments.hasMore,
+        isLoading: state.moments.isLoadingMore,
+        failure: state.moments.failure,
+        onLoadMore: () =>
+            ref.read(searchControllerProvider.notifier).loadMoreMoments(),
+        loadMoreLabel: '加载更多动态',
+        retryLabel: '重试加载更多',
+        loadMoreKey: const Key('search-moments-load-more'),
+      ),
+    ),
+    SearchResultTab.threads => _section(
+      ref,
+      state.threads,
+      emptyTitle: '没有匹配的主题',
+      buildCard: (item) => _ThreadResultCard(item: item),
+    ),
+    SearchResultTab.users => _section(
+      ref,
+      state.users,
+      emptyTitle: '没有匹配的用户',
+      buildCard: (item) => _UserResultCard(item: item),
+    ),
+    SearchResultTab.posts => _section(
+      ref,
+      state.posts,
+      emptyTitle: '没有匹配的正文',
+      buildCard: (item) => _PostResultCard(item: item),
+      footer: WenyouPaginationFooter(
+        hasMore: state.posts.hasMore,
+        isLoading: state.posts.isLoadingMore,
+        failure: state.posts.failure,
+        onLoadMore: () =>
+            ref.read(searchControllerProvider.notifier).loadMorePosts(),
+        loadMoreLabel: '加载更多正文',
+        retryLabel: '重试加载更多',
+        loadMoreKey: const Key('search-posts-load-more'),
+      ),
+    ),
+  };
+}
+
+SliverChildDelegate _section<T>(
+  WidgetRef ref,
+  SearchSectionState<T> state, {
+  required String emptyTitle,
+  required Widget Function(T) buildCard,
+  Widget? footer,
+}) {
+  return switch (state.phase) {
+    SearchSectionPhase.idle ||
+    SearchSectionPhase.loading => _singleResult(const _SearchLoadingState()),
+    SearchSectionPhase.failed => _singleResult(
+      _SearchErrorState(
+        failure: state.failure,
+        onRetry: () => _retrySearchAndCategories(ref),
+      ),
+    ),
+    SearchSectionPhase.ready when state.items.isEmpty => _singleResult(
+      WenyouPanel(
+        child: WenyouEmptyState(
+          icon: WenyouIconIds.statusNoResults,
+          title: emptyTitle,
+          message: '',
+        ),
+      ),
+    ),
+    SearchSectionPhase.ready => searchResultRows(
+      items: state.items,
+      buildCard: (item) => WenyouConstrainedWidth(child: buildCard(item)),
+      footer: footer == null ? null : WenyouConstrainedWidth(child: footer),
+    ),
+  };
 }
 
 class _OverviewSectionBody extends ConsumerWidget {
@@ -373,45 +379,6 @@ class _OverviewGroup extends StatelessWidget {
   }
 }
 
-class _MomentSectionBody extends ConsumerWidget {
-  const _MomentSectionBody({required this.state});
-
-  final SearchSectionState<MomentCard> state;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.wenyouTokens;
-    if (state.phase != SearchSectionPhase.ready || state.items.isEmpty) {
-      return _SectionBody<MomentCard>(
-        state: state,
-        emptyTitle: '没有匹配的动态',
-        emptyMessage: '',
-        itemBuilder: (context, item) => _MomentResultCard(item: item),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var index = 0; index < state.items.length; index++) ...[
-          if (index > 0) SizedBox(height: tokens.cardGap),
-          _MomentResultCard(item: state.items[index]),
-        ],
-        WenyouPaginationFooter(
-          hasMore: state.hasMore,
-          isLoading: state.isLoadingMore,
-          failure: state.failure,
-          onLoadMore: () =>
-              ref.read(searchControllerProvider.notifier).loadMoreMoments(),
-          showEndLabel: false,
-          loadMoreLabel: '加载更多动态',
-          retryLabel: '重试加载更多',
-          loadMoreKey: const Key('search-moments-load-more'),
-        ),
-      ],
-    );
-  }
-}
-
 class _MomentResultCard extends StatelessWidget {
   const _MomentResultCard({required this.item});
 
@@ -424,6 +391,7 @@ class _MomentResultCard extends StatelessWidget {
       onTap: () => context.pushNamed(
         'moment-detail',
         pathParameters: {'momentId': item.id},
+        extra: WenyouCardOrigin.capture(context),
       ),
       onAuthorTap: () => context.pushNamed(
         'user-profile',
@@ -433,93 +401,11 @@ class _MomentResultCard extends StatelessWidget {
   }
 }
 
-class _SectionBody<T> extends ConsumerWidget {
-  const _SectionBody({
-    required this.state,
-    required this.emptyTitle,
-    required this.emptyMessage,
-    required this.itemBuilder,
-  });
-
-  final SearchSectionState<T> state;
-  final String emptyTitle;
-  final String emptyMessage;
-  final Widget Function(BuildContext context, T item) itemBuilder;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.wenyouTokens;
-    return switch (state.phase) {
-      SearchSectionPhase.idle ||
-      SearchSectionPhase.loading => const _SearchLoadingState(),
-      SearchSectionPhase.failed => _SearchErrorState(
-        failure: state.failure,
-        onRetry: () => _retrySearchAndCategories(ref),
-      ),
-      SearchSectionPhase.ready when state.items.isEmpty => WenyouPanel(
-        child: WenyouEmptyState(
-          icon: WenyouIconIds.statusNoResults,
-          title: emptyTitle,
-          message: emptyMessage,
-        ),
-      ),
-      SearchSectionPhase.ready => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var index = 0; index < state.items.length; index++) ...[
-            if (index > 0) SizedBox(height: tokens.cardGap),
-            itemBuilder(context, state.items[index]),
-          ],
-        ],
-      ),
-    };
-  }
-}
-
 Future<void> _retrySearchAndCategories(WidgetRef ref) async {
   await Future.wait([
     ref.read(searchControllerProvider.notifier).retryActive(),
     ref.read(threadCategoryCatalogControllerProvider.notifier).refresh(),
   ]);
-}
-
-class _PostSectionBody extends ConsumerWidget {
-  const _PostSectionBody({required this.state});
-
-  final SearchSectionState<SearchPostResult> state;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tokens = context.wenyouTokens;
-    if (state.phase != SearchSectionPhase.ready || state.items.isEmpty) {
-      return _SectionBody<SearchPostResult>(
-        state: state,
-        emptyTitle: '没有匹配的正文',
-        emptyMessage: '',
-        itemBuilder: (context, item) => _PostResultCard(item: item),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var index = 0; index < state.items.length; index++) ...[
-          if (index > 0) SizedBox(height: tokens.cardGap),
-          _PostResultCard(item: state.items[index]),
-        ],
-        WenyouPaginationFooter(
-          hasMore: state.hasMore,
-          isLoading: state.isLoadingMore,
-          failure: state.failure,
-          onLoadMore: () =>
-              ref.read(searchControllerProvider.notifier).loadMorePosts(),
-          showEndLabel: false,
-          loadMoreLabel: '加载更多正文',
-          retryLabel: '重试加载更多',
-          loadMoreKey: const Key('search-posts-load-more'),
-        ),
-      ],
-    );
-  }
 }
 
 class _ThreadResultCard extends ConsumerWidget {
@@ -539,6 +425,7 @@ class _ThreadResultCard extends ConsumerWidget {
       onTap: () => context.pushNamed(
         'thread-detail',
         pathParameters: {'threadId': item.id},
+        extra: WenyouCardOrigin.capture(context),
       ),
       onTagTap: (tag) =>
           context.pushNamed('tag-threads', pathParameters: {'tagId': tag.id}),
@@ -563,6 +450,7 @@ class _UserResultCard extends StatelessWidget {
         onTap: () => context.pushNamed(
           'user-profile',
           pathParameters: {'userId': item.id},
+          extra: WenyouCardOrigin.capture(context),
         ),
         padding: EdgeInsets.all(tokens.space16),
         child: Row(
@@ -606,14 +494,19 @@ class _PostResultCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
-    final location = AppRouteLocations.thread(item.threadId, postId: item.id);
+    final location = AppRouteLocations.postTarget(
+      item.threadId,
+      item.id,
+      parentPostId: item.parentPostId,
+    );
     return Semantics(
       button: true,
       label: '打开 ${item.threadTitle} 中的匹配正文',
       child: WenyouPanel(
         key: Key('search-post-${item.id}'),
         contentCard: true,
-        onTap: () => context.push(location),
+        onTap: () =>
+            context.push(location, extra: WenyouCardOrigin.capture(context)),
         padding: EdgeInsets.all(tokens.space16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

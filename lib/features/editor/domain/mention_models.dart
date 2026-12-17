@@ -57,6 +57,13 @@ class MentionCandidatesResult {
   final List<MentionCandidate> users;
   final bool canMentionAllPlayers;
   final bool identitiesUnavailable;
+
+  /// 全体玩家是独立授权项，不受角色新写开关影响。
+  bool showAllPlayers(String query) =>
+      canMentionAllPlayers && '全体玩家'.contains(query);
+
+  List<MentionCandidate> get visibleUsers =>
+      identitiesUnavailable ? const [] : users;
 }
 
 class ActiveMentionQuery {
@@ -83,25 +90,28 @@ class ActiveMentionQuery {
   int get hashCode => Object.hash(start, end, query);
 }
 
-final _mentionQueryPattern = RegExp(r'^[^\[\]\\<>\x00-\x1f\x7f]{0,48}$');
-final _mentionWordPattern = RegExp(r'[A-Za-z0-9\u4e00-\u9fff]');
+final _mentionWordPattern = RegExp(r'[\p{L}\p{M}\p{N}_@\\]$', unicode: true);
+final _invalidMentionCharacter = RegExp(
+  r'[\[\]\\<>\uFFFC\p{Cc}\p{Cs}\p{Zl}\p{Zp}]',
+  unicode: true,
+);
+
+// 查询最多 24 个码点，另留 @ 和可能占两个 UTF-16 单元的前置字符。
+const mentionQueryWindow = 24 * 2 + 1 + 2;
 
 ActiveMentionQuery? detectActiveMentionQuery(String plainText, int cursor) {
-  if (cursor < 0 || cursor > plainText.length) return null;
-  final prefix = plainText.substring(0, cursor);
-  final starts = RegExp('@')
-      .allMatches(prefix)
-      .map((match) => match.start)
-      .where(
-        (at) =>
-            at == 0 ||
-            (prefix[at - 1] != r'\' &&
-                !_mentionWordPattern.hasMatch(prefix[at - 1])),
-      );
-  if (starts.isEmpty) return null;
-  final at = starts.last;
-  final query = prefix.substring(at + 1);
-  if (!_mentionQueryPattern.hasMatch(query) || query.runes.length > 24) {
+  if (cursor <= 0 || cursor > plainText.length) return null;
+  // 最近一个 @ 如果不合法，不能回溯到更早的 @ 并吞掉中间正文。
+  final at = plainText.lastIndexOf('@', cursor - 1);
+  if (at < 0 || cursor - at - 1 > 48) return null;
+  if (at > 0 &&
+      _mentionWordPattern.hasMatch(
+        plainText.substring(at > 1 ? at - 2 : 0, at),
+      )) {
+    return null;
+  }
+  final query = plainText.substring(at + 1, cursor);
+  if (_invalidMentionCharacter.hasMatch(query) || query.runes.length > 24) {
     return null;
   }
   return ActiveMentionQuery(start: at, end: cursor, query: query);

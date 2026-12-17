@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_markdown.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
@@ -9,7 +10,7 @@ import 'thread_detail_page_test_support.dart';
 
 void registerThreadDetailPageReadingLayoutCases() {
   setUpAll(loadDeterministicTestFonts);
-  testWidgets('楼中楼回复深链直接定位独立讨论，返回后不重复打开', (tester) async {
+  testWidgets('旧版回复深链进入独立讨论，返回原入口且不残留空主题页', (tester) async {
     final repository = ThreadDetailPageTestFakeThreadDetailRepository(
       postTarget: ThreadPostTargetModel(
         requestedPostId: 'reply-1',
@@ -22,9 +23,11 @@ void registerThreadDetailPageReadingLayoutCases() {
     await tester.pumpWidget(
       threadDetailPageTestDetailRouterApp(
         repository,
-        initialLocation: '/threads/thread-1?post=reply-1',
+        initialLocation: '/legacy-link',
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('打开旧版回复链接'));
     await tester.pumpAndSettle();
 
     expect(
@@ -40,6 +43,8 @@ void registerThreadDetailPageReadingLayoutCases() {
       findsNothing,
     );
     expect(find.text('主题详情'), findsNothing);
+    expect(find.text('打开旧版回复链接'), findsOneWidget);
+    expect(repository.requestedSubthreads, isEmpty);
   });
 
   testWidgets('楼中楼最多预览前三条并提供独立讨论入口', (tester) async {
@@ -468,6 +473,45 @@ void registerThreadDetailPageReadingLayoutCases() {
     expect(find.byType(ThreadDetailOverview), findsOneWidget);
     expect(find.text('主线正文'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('320dp 冒号前缀仅在分行不会挤掉标题后半段时独占一行', (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final title in ['星海旅团：旧航路尽头的最后一座灯塔', '星海旅团：旧航路尽头的最后一座灯塔和第一封来信']) {
+      final detail = threadDetailPageTestCopyThreadDetail(
+        threadDetailPageTestDetail,
+        title: title,
+        subthreads: threadDetailPageTestDetail.subthreads,
+      );
+      await tester.pumpWidget(
+        threadDetailPageTestDetailApp(
+          ThreadDetailPageTestFakeThreadDetailRepository(detail: detail),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final heading = find
+          .descendant(
+            of: find.byType(ThreadDetailOverview),
+            matching: find.byType(Text),
+          )
+          .first;
+      final text = tester.widget<Text>(heading);
+      expect(text.semanticsLabel ?? text.data, title);
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: heading, matching: find.byType(RichText)).first,
+      );
+      expect(paragraph.didExceedMaxLines, isFalse);
+      expect(
+        paragraph.text
+            .toPlainText(includeSemanticsLabels: false)
+            .replaceAll('\n', ''),
+        title,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 
   testWidgets('360dp 长主题与子贴标题各自最多显示两行', (tester) async {

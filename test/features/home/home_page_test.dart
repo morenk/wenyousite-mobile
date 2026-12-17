@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_theme.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
@@ -22,6 +24,257 @@ import '../../support/foundation_icon_finder.dart';
 
 void main() {
   setUpAll(loadDeterministicTestFonts);
+  testWidgets('宽搜索与品牌同排，分类下方直接排序及筛选状态', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.padding = const FakeViewPadding(top: 32);
+    addTearDown(tester.view.reset);
+    final repository = _FakeHomeRepository(
+      categories: const [
+        ThreadCategory(id: 'a', slug: 'DEDUCTION', name: '演绎', sortOrder: 1),
+        ThreadCategory(id: 'b', slug: 'NATION', name: '国策', sortOrder: 2),
+        ThreadCategory(id: 'c', slug: 'ANKE', name: '安科', sortOrder: 3),
+      ],
+    );
+    await tester.pumpWidget(_homeApp(repository));
+    await tester.pumpAndSettle();
+
+    final mark = tester.getRect(find.byKey(const Key('home-brand-mark')));
+    final search = tester.getRect(find.byKey(const Key('home-open-search')));
+    final categories = tester.getRect(
+      find.byKey(const Key('home-category-menu')),
+    );
+    expect(search.top, greaterThanOrEqualTo(32));
+    expect(search.center.dy, closeTo(mark.center.dy, 1));
+    expect(search.width, greaterThan(216));
+    expect(search.height, greaterThanOrEqualTo(48));
+    expect(categories.top, greaterThanOrEqualTo(search.bottom));
+    final first = tester.getRect(find.byKey(const Key('home-thread-thread-1')));
+    expect(first.top - 32, lessThanOrEqualTo(152));
+    for (final key in [
+      'home-sort-recommended',
+      'home-sort-newest',
+      'home-sort-active',
+      'home-status-menu',
+    ]) {
+      final target = tester.getRect(find.byKey(Key(key)).hitTestable());
+      expect(target.top, greaterThanOrEqualTo(categories.bottom));
+      expect(target.bottom, lessThanOrEqualTo(first.top));
+      expect(target.shortestSide, greaterThanOrEqualTo(48));
+    }
+    for (final label in ['全部', '演绎', '国策', '安科']) {
+      expect(find.text(label).hitTestable(), findsOneWidget);
+    }
+    await tester.tap(find.text('安科'));
+    await tester.pumpAndSettle();
+    expect(repository.lastQuery?.categorySlug, 'ANKE');
+    await tester.tap(find.text('最近活跃'));
+    await tester.pumpAndSettle();
+    expect(repository.lastQuery?.sort, HomeFeedSort.active);
+    final calls = repository.threadCalls;
+    await tester.tap(find.text('最近活跃'));
+    await tester.pumpAndSettle();
+    expect(repository.threadCalls, calls);
+    await tester.tap(find.byKey(const Key('home-status-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('招募中').last);
+    await tester.pumpAndSettle();
+    expect(repository.lastQuery?.status, HomeThreadStatusFilter.recruiting);
+    expect(repository.lastQuery?.categorySlug, 'ANKE');
+    expect(repository.lastQuery?.sort, HomeFeedSort.active);
+    _expectTextFits(tester, find.text('最近活跃'));
+    _expectTextFits(tester, find.text('招募中'));
+    expect(
+      tester.getTopLeft(find.byKey(const Key('home-thread-thread-1'))).dy,
+      first.top,
+    );
+  });
+
+  testWidgets('向下浏览让出筛选行，回滑可立即改排序和状态并回到首卡', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 600);
+    addTearDown(tester.view.reset);
+    final repository = _FakeHomeRepository(
+      items: [
+        _thread,
+        for (var i = 0; i < 12; i++)
+          ThreadFeedCardModel(
+            id: 'other-$i',
+            title: '另一个故事 $i',
+            categorySlug: 'RPG',
+            status: ThreadFeedStatus.closed,
+            ownerId: 'owner',
+            ownerName: '楼主',
+            ownerLevel: 1,
+            preview: '摘要',
+            memberCount: 1,
+            postCount: 1,
+            lastActivityAt: DateTime.utc(2026, 8, 10),
+          ),
+      ],
+    );
+    await tester.pumpWidget(_homeApp(repository));
+    await tester.pumpAndSettle();
+    final first = find.byKey(const Key('home-thread-thread-1'));
+    final top = tester.getTopLeft(first).dy;
+    for (final (key, label) in [
+      ('home-sort-newest', null),
+      ('home-status-menu', '已停招'),
+    ]) {
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -520));
+      await tester.pumpAndSettle();
+      expect(first.hitTestable(), findsNothing);
+      final target = find.byKey(Key(key));
+      expect(target.hitTestable(), findsNothing);
+      expect(
+        find.byKey(const Key('home-category-RPG')).hitTestable(),
+        findsOneWidget,
+      );
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 80));
+      await tester.pumpAndSettle();
+      expect(first.hitTestable(), findsNothing);
+      await tester.tap(target.hitTestable());
+      await tester.pumpAndSettle();
+      if (label != null) {
+        await tester.tap(find.text(label).last);
+        await tester.pumpAndSettle();
+      }
+      expect(tester.getTopLeft(first).dy, top);
+    }
+    expect(repository.lastQuery?.sort, HomeFeedSort.newest);
+    expect(repository.lastQuery?.status, HomeThreadStatusFilter.closed);
+  });
+
+  for (final (width, scale, dark) in [
+    (400.0, 1.0, false),
+    (320.0, 2.0, true),
+  ]) {
+    testWidgets('${width}dp 当前分类、排序和状态可以组合并保留完整选项', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 800);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final repository = _FakeHomeRepository(
+        categories: const [
+          ThreadCategory(id: 'a', slug: 'RPG', name: '演绎', sortOrder: 1),
+          ThreadCategory(id: 'b', slug: 'NATION', name: '国策', sortOrder: 2),
+          ThreadCategory(id: 'c', slug: 'ANKE', name: '安科', sortOrder: 3),
+        ],
+      );
+      await tester.pumpWidget(_homeApp(repository, dark: dark));
+      await tester.pumpAndSettle();
+      await _settleHomeBrandMark(tester);
+      await tester.tap(find.byKey(const Key('home-category-RPG')));
+      await tester.pumpAndSettle();
+      if (scale == 2) {
+        await tester.tap(find.byKey(const Key('home-sort-menu')));
+        await tester.pumpAndSettle();
+        _expectTextFits(tester, find.text('最新发布'));
+      }
+      await tester.tap(find.text('最近活跃'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('home-status-menu')));
+      await tester.pumpAndSettle();
+      expect(find.text('已停招').hitTestable(), findsOneWidget);
+      await tester.tap(
+        find.widgetWithText(PopupMenuItem<HomeThreadStatusFilter>, '招募中'),
+      );
+      await tester.pumpAndSettle();
+      expect(repository.lastQuery?.categorySlug, 'RPG');
+      expect(repository.lastQuery?.sort, HomeFeedSort.active);
+      expect(repository.lastQuery?.status, HomeThreadStatusFilter.recruiting);
+      expect(tester.takeException(), isNull);
+      _expectTextFits(tester, find.text('最近活跃'));
+      _expectTextFits(tester, find.text('招募中'));
+      await expectLater(
+        find.byKey(const Key('home-text-first-visual')),
+        matchesGoldenFile(
+          'goldens/home_filters_${width.toInt()}_${dark ? 'dark_2x' : 'light'}.png',
+        ),
+      );
+    });
+  }
+
+  testWidgets('慢分类期间可以打开主题，返回后保留首页', (tester) async {
+    final pending = Completer<List<ThreadCategory>>();
+    final repository = _FakeHomeRepository(firstCategories: pending);
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (_, _) => const HomePage()),
+        GoRoute(
+          path: '/threads/:threadId',
+          name: 'thread-detail',
+          builder: (_, state) =>
+              Scaffold(body: Text(state.pathParameters['threadId']!)),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [homeRepositoryProvider.overrideWithValue(repository)],
+        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('星海旅团'));
+    await tester.pumpAndSettle();
+    expect(find.text('thread-1'), findsOneWidget);
+    pending.complete(repository.categories);
+    await tester.pumpAndSettle();
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('home-category-RPG')), findsOneWidget);
+    expect(repository.threadCalls, 1);
+  });
+
+  for (final dark in [false, true]) {
+    testWidgets('慢分类不阻塞首屏和切换排序，分类失败时只重试目录 dark=$dark', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 700);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final pending = Completer<List<ThreadCategory>>();
+      final retry = Completer<List<ThreadCategory>>();
+      final repository = _FakeHomeRepository(
+        firstCategories: pending,
+        retryCategories: retry,
+      );
+      await tester.pumpWidget(_homeApp(repository, dark: dark));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('星海旅团'), findsOneWidget);
+      expect(find.textContaining('历史分类'), findsNothing);
+      expect(find.textContaining('分类暂不可用'), findsNothing);
+      await tester.tap(find.text('最新发布'));
+      await tester.pumpAndSettle();
+      expect(repository.lastQuery?.sort, HomeFeedSort.newest);
+      pending.completeError(const ApiFailure(userMessage: '分类加载失败'));
+      await tester.pumpAndSettle();
+      expect(find.text('星海旅团'), findsOneWidget);
+      expect(find.textContaining('分类暂不可用'), findsNothing);
+      expect(find.text('分类加载失败'), findsOneWidget);
+      expect(find.textContaining('招募中'), findsOneWidget);
+      expect(repository.threadCalls, 2);
+      final top = tester.getTopLeft(find.text('星海旅团'));
+      await tester.tap(find.text('重试分类'));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.text('星海旅团')), top);
+      await tester.tap(find.text('重试分类'));
+      await tester.pumpAndSettle();
+      expect(repository.categoryCalls, 2);
+      retry.complete(repository.categories);
+      await tester.pumpAndSettle();
+      expect(find.text('重试分类'), findsNothing);
+      expect(find.byKey(const Key('home-category-RPG')), findsOneWidget);
+      expect(find.textContaining('分类暂不可用'), findsNothing);
+      expect(repository.categoryCalls, 2);
+      expect(repository.threadCalls, 2);
+      expect(repository.lastQuery?.sort, HomeFeedSort.newest);
+      expect(tester.takeException(), isNull);
+    });
+  }
   testWidgets('真实首页多个可见动画立即请求且轻滑不重启', (tester) async {
     tester.view.physicalSize = const Size(400, 1100);
     tester.view.devicePixelRatio = 1;
@@ -151,7 +404,14 @@ void main() {
     expect(tester.widget<Text>(time).data, matches(RegExp(r'^\d+ 小时前$')));
     _expectTextFits(tester, time);
     expect(tester.widget<Text>(contextLine).maxLines, 1);
-    expect(tester.widget<Text>(contextLine).data, '角色扮演·招募中·置顶');
+    final status = tester.widget<Text>(contextLine).textSpan!.toPlainText();
+    expect(status.replaceAll(' ', ''), '角色扮演·招募中');
+    final pin = find.text('置顶');
+    expect(
+      tester.getRect(pin).left,
+      greaterThan(tester.getRect(contextLine).right),
+    );
+    expect(tester.getRect(pin).right, closeTo(tester.getRect(time).right, .1));
     expect(preview.maxLines, 4);
 
     await tester.tap(find.byKey(const Key('home-category-RPG')));
@@ -211,7 +471,7 @@ void main() {
       ),
       findsNothing,
     );
-    expect(find.byKey(const Key('home-sort-menu')), findsOneWidget);
+    expect(find.byKey(const Key('home-sort-recommended')), findsOneWidget);
     expect(find.byKey(const Key('home-status-menu')), findsOneWidget);
     expect(find.byType(WenyouListSkeleton), findsOneWidget);
     final transition = tester.widget<SlideTransition>(
@@ -278,6 +538,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.threadCalls, callsBeforeRefresh + 1);
+    expect(repository.categoryRefreshes, [false, true]);
   });
 
   testWidgets('多主题使用独立卡片和卡片间留白', (tester) async {
@@ -359,7 +620,7 @@ void main() {
         greaterThanOrEqualTo(48),
       );
       expect(
-        tester.getSize(find.byKey(const Key('home-sort-menu'))).height,
+        tester.getSize(find.byKey(const Key('home-sort-recommended'))).height,
         greaterThanOrEqualTo(48),
       );
       expect(
@@ -489,6 +750,45 @@ void main() {
     });
   }
 
+  testWidgets('320dp 长短标签并排时保留完整名称和点击区', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 800);
+    addTearDown(tester.view.reset);
+
+    final thread = ThreadFeedCardModel(
+      id: 'mixed-tags',
+      title: '星海旅团',
+      status: ThreadFeedStatus.recruiting,
+      ownerName: '楼主',
+      ownerLevel: 3,
+      memberCount: 5,
+      playerCount: 2,
+      postCount: 128,
+      tipTotal: '8',
+      lastActivityAt: DateTime.now(),
+      tags: const [
+        ThreadFeedTag(id: 'long', name: '太空歌剧'),
+        ThreadFeedTag(id: 'short', name: '日常'),
+        ThreadFeedTag(id: 'third', name: '接力'),
+        ThreadFeedTag(id: 'fourth', name: '角色招募'),
+      ],
+    );
+    await tester.pumpWidget(_homeApp(_FakeHomeRepository(items: [thread])));
+    await tester.pumpAndSettle();
+
+    for (final id in ['long', 'short']) {
+      final tag = find.byKey(Key('home-thread-tag-mixed-tags-$id'));
+      final label = find.descendant(of: tag, matching: find.byType(RichText));
+      expect(
+        tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+        isFalse,
+      );
+      expect(tester.getSize(tag).width, greaterThanOrEqualTo(48));
+      expect(tester.getSize(tag).height, greaterThanOrEqualTo(48));
+    }
+    expect(find.text('+2'), findsOneWidget);
+  });
+
   testWidgets('360dp 首页保持标题与摘要优先的视觉基线', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 800);
@@ -568,8 +868,8 @@ Future<void> _settleHomeBrandMark(WidgetTester tester) async {
   final image = tester.widget<Image>(
     find.descendant(of: mark, matching: find.byType(Image)),
   );
-  await precacheImage(image.image, tester.element(mark));
-  await tester.pump();
+  await tester.runAsync(() => precacheImage(image.image, tester.element(mark)));
+  await tester.pump(const Duration(milliseconds: 100));
 }
 
 void _expectTextFits(WidgetTester tester, Finder finder) {
@@ -584,10 +884,13 @@ void _expectTextFits(WidgetTester tester, Finder finder) {
     tester.getSize(finder).width,
     greaterThanOrEqualTo(painter.width - 0.01),
   );
+  painter.dispose();
 }
 
 class _FakeHomeRepository implements HomeRepository {
   _FakeHomeRepository({
+    this.firstCategories,
+    this.retryCategories,
     this.failFirstRequest = false,
     this.items,
     this.categoryPage,
@@ -603,6 +906,10 @@ class _FakeHomeRepository implements HomeRepository {
   });
 
   final bool failFirstRequest;
+  final Completer<List<ThreadCategory>>? firstCategories;
+  final Completer<List<ThreadCategory>>? retryCategories;
+  int categoryCalls = 0;
+  final categoryRefreshes = <bool>[];
   final List<ThreadFeedCardModel>? items;
   final Completer<CursorPage<ThreadFeedCardModel>>? categoryPage;
   final List<ThreadCategory> categories;
@@ -610,7 +917,17 @@ class _FakeHomeRepository implements HomeRepository {
   HomeFeedQuery? lastQuery;
 
   @override
-  Future<List<ThreadCategory>> fetchCategories() async => categories;
+  Future<List<ThreadCategory>> fetchCategories({bool refresh = false}) async {
+    categoryCalls++;
+    categoryRefreshes.add(refresh);
+    if (firstCategories != null && categoryCalls == 1) {
+      return firstCategories!.future;
+    }
+    if (retryCategories != null && categoryCalls == 2) {
+      return retryCategories!.future;
+    }
+    return categories;
+  }
 
   @override
   Future<CursorPage<ThreadFeedCardModel>> fetchThreads({

@@ -35,10 +35,10 @@
 
 | 页面 | 证据 |
 | --- | --- |
-| 首页，360dp 浅色 | [画面](../../test/features/home/goldens/home_soft_surfaces_360_light.png) |
-| 首页，320dp 黑夜 | [画面](../../test/features/home/goldens/home_soft_surfaces_320_dark.png) |
+| 首页，360dp 浅色 | [画面](https://github.com/morenk/wenyousite-mobile/blob/bab8c879f6f1ab0181cb91edb5e907b1a82f2938/test/features/home/goldens/home_soft_surfaces_360_light.png?raw=true) |
+| 首页，320dp 黑夜 | [画面](https://github.com/morenk/wenyousite-mobile/blob/bab8c879f6f1ab0181cb91edb5e907b1a82f2938/test/features/home/goldens/home_soft_surfaces_320_dark.png?raw=true) |
 | 动态，320dp 浅色／黑夜 | [浅色](../../test/features/moments/goldens/moment_soft_surfaces_320_light.png)／[黑夜](../../test/features/moments/goldens/moment_soft_surfaces_320_dark.png) |
-| 个人中心，360dp 浅色 | [画面](../../test/features/users/goldens/me_page_360_light.png) |
+| 个人中心，360dp 浅色 | [画面](https://github.com/morenk/wenyousite-mobile/blob/bab8c879f6f1ab0181cb91edb5e907b1a82f2938/test/features/users/goldens/me_page_360_light.png?raw=true) |
 | 账号设置，360dp 浅色／黑夜 | [浅色](../../test/features/users/goldens/account_settings_light_360.png)／[黑夜](../../test/features/users/goldens/account_settings_dark_360.png) |
 | 主题设置，360dp 浅色 | [画面](../../test/features/threads/goldens/thread_management_flat_360_light_1x.png) |
 | 主题设置，320dp 黑夜两倍字号 | [画面](../../test/features/threads/goldens/thread_management_flat_320_dark_2x.png) |

@@ -3,7 +3,7 @@ import 'package:wenyousite_mobile/core/models/cursor_page.dart';
 import 'package:wenyousite_mobile/features/home/domain/home_models.dart';
 
 abstract interface class HomeRepository {
-  Future<List<ThreadCategory>> fetchCategories();
+  Future<List<ThreadCategory>> fetchCategories({bool refresh = false});
 
   Future<CursorPage<ThreadFeedCardModel>> fetchThreads({
     required HomeFeedQuery query,
@@ -20,7 +20,7 @@ class _UnboundHomeRepository implements HomeRepository {
   const _UnboundHomeRepository();
 
   @override
-  Future<List<ThreadCategory>> fetchCategories() {
+  Future<List<ThreadCategory>> fetchCategories({bool refresh = false}) {
     return Future.error(_unboundError());
   }
 

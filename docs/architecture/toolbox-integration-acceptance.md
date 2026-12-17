@@ -13,7 +13,7 @@
 
 生产 Dart、Android、iOS 和集成测试没有 WebView 消费者，唯一剩余测试引用只断言不存在 WebView。改为检查 Android／iOS 平台视图后，正常移除 `webview_flutter`、`webview_flutter_android`、测试接口及传递 `webview_flutter_wkwebview`；锁文件仅移除四项，没有顺带升级。
 
-完整分析器对 `Extended_Pictographic` 的诊断与同 SDK JIT／AOT 运行时不一致，修改键帽转义或正式短别名也无法通过完整分析，未将这些尝试称为修复。最终从 Unicode 16 官方属性文件生成 78 个精确区间，保留 3537 个图形码点、26 个区域指示符和键帽；用二分查找替代平台正则属性。原始文件、SHA-256 与许可见 [来源清单](../../contracts/toolbox/source-unicode-emoji.json)，生成器支持 `--check`，许可证随竖排使用注册。没有关闭 lint、构造非静态正则绕过检查或扩大字符范围。
+完整分析器对 `Extended_Pictographic` 的诊断与同 SDK JIT／AOT 运行时不一致，修改键帽转义或正式短别名也无法通过完整分析，未将这些尝试称为修复。最终从 Unicode 16 官方属性文件生成 78 个精确区间，保留 3537 个图形码点、26 个区域指示符和键帽；用二分查找替代平台正则属性。原始文件、SHA-256 与许可见 [来源清单](https://github.com/morenk/wenyousite-mobile/blob/708ebaaf8dd8e1862d638b5e94790b7fe8ef3eea/contracts/toolbox/source-unicode-emoji.json)，生成器支持 `--check`，许可证随竖排使用注册。没有关闭 lint、构造非静态正则绕过检查或扩大字符范围。
 
 ## 当前证据与门禁
 

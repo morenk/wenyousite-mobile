@@ -73,6 +73,8 @@ class _AudioPlaybackButtonState extends State<AudioPlaybackButton> {
                 ),
                 child: AnimatedSwitcher(
                   duration: duration,
+                  switchInCurve: wenyouStandardMotionCurve,
+                  switchOutCurve: wenyouExitMotionCurve,
                   child: widget.loading
                       ? SizedBox(
                           key: const ValueKey('loading'),

@@ -127,6 +127,7 @@ class PostComposerSheetState extends ConsumerState<PostComposerSheet>
       _identitySelection!.addListener(_onIdentityChanged);
     }
     _editorSession = RichEditorSession(
+      onToolbarShortcut: _toolbarController.handleShortcut,
       preparePastedFonts: (delta) =>
           prepareDynamicFontPaste(delta, ref.read(textFontServiceProvider)),
       initialMarkdown: widget.target.initialContent,

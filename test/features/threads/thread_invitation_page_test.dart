@@ -17,6 +17,11 @@ void main() {
     await _pumpPage(tester, repository);
 
     expect(find.text('星海密谈'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('星海密谈')).dy,
+      lessThanOrEqualTo(tester.getBottomLeft(find.byType(AppBar)).dy + 48),
+    );
+    expect(find.textContaining('玩家身份由主题管理者设置'), findsOneWidget);
     expect(find.text('演绎'), findsOneWidget);
     expect(find.textContaining('DEDUCTION'), findsNothing);
     expect(find.text('楼主 楼主'), findsOneWidget);
@@ -35,7 +40,7 @@ void main() {
     await _pumpPage(tester, repository);
 
     expect(repository.joinCalls, 0);
-    expect(find.text('有人邀请你加入私密主题'), findsNothing);
+    expect(find.byKey(const Key('thread-invite-join')), findsNothing);
     expect(find.text('主题详情 thread-1'), findsOneWidget);
   });
 
@@ -106,12 +111,16 @@ void main() {
     expect(find.text('星海密谈'), findsOneWidget);
   });
 
-  for (final width in [360.0, 400.0, 600.0]) {
+  for (final width in [320.0, 360.0, 400.0, 600.0]) {
     testWidgets('$width dp 私密邀请预览无布局溢出', (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = Size(width, 760);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
+      if (width == 320) {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      }
       await _pumpPage(tester, _PageRepository());
 
       expect(tester.takeException(), isNull);

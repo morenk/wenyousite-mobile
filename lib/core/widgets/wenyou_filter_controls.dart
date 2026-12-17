@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
@@ -10,9 +11,16 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 
 export 'wenyou_selection_menu.dart' show WenyouFilterOption;
 
-enum WenyouDropdownFilterAppearance { outlined, quiet }
+enum WenyouDropdownFilterAppearance { outlined, quiet, toolbar }
 
-enum WenyouTabPlacement { page, embedded }
+enum WenyouTabPlacement { page, embedded, toolbar }
+
+Color _tabSurface(BuildContext context) {
+  // 已访问的主栏会复用子树。即使 Scaffold 显式设置了底色，也要订阅主题变更。
+  final theme = Theme.of(context);
+  return Scaffold.maybeOf(context)?.widget.backgroundColor ??
+      theme.scaffoldBackgroundColor;
+}
 
 /// 表单字段与筛选复用同一选项菜单，保留 Form 的校验和重置行为。
 class WenyouDropdownFormField<T> extends StatelessWidget {
@@ -146,18 +154,16 @@ class WenyouContentTabs<T> extends StatelessWidget {
       semanticsLabel: semanticsLabel,
       keyPrefix: keyPrefix,
       enabled: enabled,
+      toolbar: placement == WenyouTabPlacement.toolbar,
     );
-    if (placement == WenyouTabPlacement.embedded) {
+    if (placement != WenyouTabPlacement.page) {
       return backgroundColor == null
           ? tabs
           : ColoredBox(color: backgroundColor!, child: tabs);
     }
 
     return ColoredBox(
-      color:
-          backgroundColor ??
-          Scaffold.maybeOf(context)?.widget.backgroundColor ??
-          Theme.of(context).scaffoldBackgroundColor,
+      color: backgroundColor ?? _tabSurface(context),
       child: WenyouContentFrame(child: tabs),
     );
   }
@@ -191,80 +197,111 @@ class WenyouSwipeTabRegion<T> extends StatefulWidget {
 
 class _WenyouSwipeTabRegionState<T> extends State<WenyouSwipeTabRegion<T>>
     with SingleTickerProviderStateMixin {
-  double _horizontalDistance = 0;
-  var _direction = 1;
-  late final AnimationController _contentTransitionController;
+  late final _shift = AnimationController.unbounded(vsync: this);
+  late final _position = _shift.drive(
+    Tween(begin: Offset.zero, end: const Offset(1, 0)),
+  );
+  bool _dragging = false;
+  bool _disabled = false;
+  double _distance = 0;
+  double _start = 0;
+  double _width = 1;
 
   @override
-  void initState() {
-    super.initState();
-    _contentTransitionController = AnimationController(
-      vsync: this,
-      duration: WenyouFoundationMotion.standard,
-      value: 1,
-    );
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _disabled = wenyouAnimationsDisabled(context);
+    if (_disabled) _shift.value = 0;
   }
 
   @override
   void didUpdateWidget(covariant WenyouSwipeTabRegion<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.selected == widget.selected) return;
-    final previousIndex = widget.values.indexOf(oldWidget.selected);
-    final currentIndex = widget.values.indexOf(widget.selected);
-    if (previousIndex >= 0 && currentIndex >= 0) {
-      _direction = currentIndex >= previousIndex ? 1 : -1;
+    _dragging = false;
+    final previous = widget.values.indexOf(oldWidget.selected);
+    final current = widget.values.indexOf(widget.selected);
+    if (previous < 0 || current < 0 || _disabled) {
+      _shift.value = 0;
+      return;
     }
-    if (wenyouAnimationsDisabled(context)) {
-      _contentTransitionController.value = 1;
-    } else {
-      _contentTransitionController.forward(from: 0);
-    }
+    // 连续切栏时缩短行程。实际列表只切换一次，不预建另一栏。
+    final direction = current > previous ? 1 : -1;
+    _shift.value = direction * (.06 - _shift.value.abs() * .5);
+    _settle(WenyouFoundationMotion.standard);
+  }
+
+  void _settle(Duration duration) {
+    if (_shift.value == 0) return;
+    _shift.animateTo(0, duration: duration, curve: wenyouStandardMotionCurve);
+  }
+
+  int? _target() {
+    final current = widget.values.indexOf(widget.selected);
+    if (current < 0 || _distance == 0) return null;
+    final next = current + (_distance < 0 ? 1 : -1);
+    return next >= 0 && next < widget.values.length ? next : null;
+  }
+
+  void _dragStart(DragStartDetails details) {
+    _dragging = true;
+    _distance = 0;
+    _width = math.max(1.0, context.size?.width ?? 1);
+    _shift.stop();
+    _start = _shift.value;
+  }
+
+  void _dragUpdate(DragUpdateDetails details) {
+    if (!_dragging) return;
+    _distance += details.primaryDelta ?? 0;
+    if (_disabled) return;
+    // 手指直接驱动位移，接近上限时逐渐加大阻力。边界不露出虚构页面。
+    final limit = math.min(_width * .09, 36.0);
+    final follow = _distance.abs() / (_distance.abs() + limit * 2);
+    final offset = _target() == null ? 0.0 : _distance.sign * limit / _width;
+    _shift.value = _start + (offset - _start) * follow;
+  }
+
+  void _finishDrag([DragEndDetails? details]) {
+    if (!_dragging) return;
+    _dragging = false;
+    _settle(WenyouFoundationMotion.fast);
+    final target = _target();
+    if (details == null || target == null) return;
+    final velocity = details.primaryVelocity ?? 0;
+    final flick = velocity.abs() >= 550;
+    if (flick && velocity.sign != _distance.sign) return;
+    final threshold = widget.minimumDragDistance * (flick ? 2 / 3 : 1);
+    if (_distance.abs() >= threshold) widget.onSelected(widget.values[target]);
   }
 
   @override
   void dispose() {
-    _contentTransitionController.dispose();
+    _shift.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final position = _contentTransitionController
-        .drive(CurveTween(curve: wenyouStandardMotionCurve))
-        .drive(
-          Tween<Offset>(begin: Offset(_direction * 0.06, 0), end: Offset.zero),
-        );
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onHorizontalDragStart: (_) => _horizontalDistance = 0,
-      onHorizontalDragUpdate: (details) {
-        _horizontalDistance += details.primaryDelta ?? 0;
-      },
-      onHorizontalDragCancel: _resetDrag,
-      onHorizontalDragEnd: (_) {
-        final distance = _horizontalDistance;
-        _resetDrag();
-        if (distance.abs() < widget.minimumDragDistance) return;
-
-        final currentIndex = widget.values.indexOf(widget.selected);
-        if (currentIndex < 0) return;
-        final targetIndex = distance < 0 ? currentIndex + 1 : currentIndex - 1;
-        if (targetIndex < 0 || targetIndex >= widget.values.length) return;
-        widget.onSelected(widget.values[targetIndex]);
-      },
-      child: ClipRect(
-        child: ColoredBox(
-          color:
-              Scaffold.maybeOf(context)?.widget.backgroundColor ??
-              Theme.of(context).scaffoldBackgroundColor,
-          child: SlideTransition(position: position, child: widget.child),
+    // 已赢得手势的横拖被系统中断时，Flutter 仍会发送一次 dragEnd。
+    // 先处理原始取消事件，避免松开前误切到相邻栏。
+    return Listener(
+      onPointerCancel: (_) => _finishDrag(),
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        dragStartBehavior: DragStartBehavior.down,
+        onHorizontalDragStart: _dragStart,
+        onHorizontalDragUpdate: _dragUpdate,
+        onHorizontalDragCancel: _finishDrag,
+        onHorizontalDragEnd: _finishDrag,
+        child: ClipRect(
+          child: ColoredBox(
+            color: _tabSurface(context),
+            child: SlideTransition(position: _position, child: widget.child),
+          ),
         ),
       ),
     );
-  }
-
-  void _resetDrag() {
-    _horizontalDistance = 0;
   }
 }
 
@@ -276,6 +313,7 @@ class _WenyouAdaptiveTabBar<T> extends StatefulWidget {
     required this.semanticsLabel,
     required this.keyPrefix,
     required this.enabled,
+    required this.toolbar,
   });
 
   final List<WenyouFilterOption<T>> options;
@@ -284,6 +322,7 @@ class _WenyouAdaptiveTabBar<T> extends StatefulWidget {
   final String semanticsLabel;
   final String keyPrefix;
   final bool enabled;
+  final bool toolbar;
 
   @override
   State<_WenyouAdaptiveTabBar<T>> createState() =>
@@ -292,6 +331,13 @@ class _WenyouAdaptiveTabBar<T> extends StatefulWidget {
 
 class _WenyouAdaptiveTabBarState<T> extends State<_WenyouAdaptiveTabBar<T>> {
   final _scrollController = ScrollController();
+  bool _revealSelection = false;
+
+  @override
+  void didUpdateWidget(covariant _WenyouAdaptiveTabBar<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _revealSelection = oldWidget.selected != widget.selected;
+  }
 
   @override
   void dispose() {
@@ -302,9 +348,12 @@ class _WenyouAdaptiveTabBarState<T> extends State<_WenyouAdaptiveTabBar<T>> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
-    final labelStyle = Theme.of(
-      context,
-    ).textTheme.wenyouLabel.copyWith(fontWeight: FontWeight.w600);
+    final textTheme = Theme.of(context).textTheme;
+    final labelStyle =
+        (widget.toolbar
+                ? textTheme.wenyouSubsectionTitle
+                : textTheme.wenyouLabel)
+            .copyWith(fontWeight: FontWeight.w600);
     final labelWidths = [
       for (final option in widget.options)
         _measureLabel(context, option.label, labelStyle),
@@ -320,43 +369,104 @@ class _WenyouAdaptiveTabBarState<T> extends State<_WenyouAdaptiveTabBar<T>> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final optionCount = widget.options.length;
-          final horizontalPadding = optionCount == 4
+          final slotWidth = constraints.maxWidth / optionCount;
+          final preferredPadding = widget.toolbar || optionCount == 4
               ? tokens.space8
               : tokens.space12;
+          final horizontalPadding =
+              optionCount == 4 || (widget.toolbar && optionCount == 2)
+              ? math.min(
+                  preferredPadding,
+                  (slotWidth - labelWidths.reduce(math.max)) / 2,
+                )
+              : preferredPadding;
           final canFill =
               optionCount >= 2 &&
               optionCount <= 4 &&
               constraints.maxWidth.isFinite &&
+              slotWidth >= tokens.minimumTouchTarget &&
+              horizontalPadding >= tokens.space4 / 2 &&
               labelWidths.every(
-                (width) =>
-                    width + horizontalPadding * 2 <=
-                    constraints.maxWidth / optionCount,
+                (width) => width + horizontalPadding * 2 <= slotWidth,
               );
           if (canFill) {
-            return Row(
-              children: [
-                for (var index = 0; index < optionCount; index++)
-                  Expanded(child: _buildButton(index, horizontalPadding)),
-              ],
+            return _withIndicator(
+              List.filled(optionCount, slotWidth),
+              Row(
+                children: [
+                  for (var index = 0; index < optionCount; index++)
+                    Expanded(child: _buildButton(index, horizontalPadding)),
+                ],
+              ),
             );
           }
           _scheduleReveal(buttonWidths, constraints.maxWidth);
           return SingleChildScrollView(
             controller: _scrollController,
             scrollDirection: Axis.horizontal,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var index = 0; index < optionCount; index++)
-                  SizedBox(
-                    width: buttonWidths[index],
-                    child: _buildButton(index, tokens.space12),
-                  ),
-              ],
+            child: _withIndicator(
+              buttonWidths,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var index = 0; index < optionCount; index++)
+                    SizedBox(
+                      width: buttonWidths[index],
+                      child: _buildButton(index, tokens.space12),
+                    ),
+                ],
+              ),
             ),
           );
         },
       ),
+    );
+  }
+
+  // 整行共用一条下划线。仅改变绘制位置，快速改选时从当前帧折返，
+  // 不让字体、筛选内容和已滚动的列表参与逐帧布局。
+  Widget _withIndicator(List<double> widths, Widget row) {
+    final index = widget.options.indexWhere(
+      (option) => option.value == widget.selected,
+    );
+    final tokens = context.wenyouTokens;
+    final sign = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+    return Stack(
+      children: [
+        row,
+        if (index >= 0)
+          PositionedDirectional(
+            start: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(
+                  end:
+                      widths.take(index).fold<double>(0, (a, b) => a + b) +
+                      (widths[index] - tokens.space24) / 2,
+                ),
+                duration: wenyouMotionDuration(
+                  context,
+                  WenyouFoundationMotion.standard,
+                ),
+                curve: wenyouStandardMotionCurve,
+                builder: (context, dx, child) => Transform.translate(
+                  offset: Offset(sign * dx, 0),
+                  child: child,
+                ),
+                child: Container(
+                  key: ValueKey('${widget.keyPrefix}-indicator'),
+                  width: tokens.space24,
+                  height: 2,
+                  decoration: BoxDecoration(
+                    color: tokens.brandForeground,
+                    borderRadius: BorderRadius.circular(tokens.radiusPill),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -365,6 +475,7 @@ class _WenyouAdaptiveTabBarState<T> extends State<_WenyouAdaptiveTabBar<T>> {
     return _ContentTabButton<T>(
       key: ValueKey('${widget.keyPrefix}-${option.keyValue ?? option.value}'),
       option: option,
+      toolbar: widget.toolbar,
       horizontalPadding: horizontalPadding,
       selected: option.value == widget.selected,
       onSelected: widget.onSelected,
@@ -379,7 +490,9 @@ class _WenyouAdaptiveTabBarState<T> extends State<_WenyouAdaptiveTabBar<T>> {
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
-    return painter.width;
+    final width = painter.width;
+    painter.dispose();
+    return width;
   }
 
   void _scheduleReveal(List<double> widths, double viewportWidth) {
@@ -387,6 +500,7 @@ class _WenyouAdaptiveTabBarState<T> extends State<_WenyouAdaptiveTabBar<T>> {
       (option) => option.value == widget.selected,
     );
     if (selectedIndex < 0 || !viewportWidth.isFinite) return;
+    final animate = _revealSelection && !wenyouAnimationsDisabled(context);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
       final position = _scrollController.position;
@@ -404,7 +518,15 @@ class _WenyouAdaptiveTabBarState<T> extends State<_WenyouAdaptiveTabBar<T>> {
       }
       target = target.clamp(0.0, position.maxScrollExtent).toDouble();
       if ((target - visibleStart).abs() > 0.5) {
-        _scrollController.jumpTo(target);
+        if (animate) {
+          _scrollController.animateTo(
+            target,
+            duration: WenyouFoundationMotion.standard,
+            curve: wenyouStandardMotionCurve,
+          );
+        } else {
+          _scrollController.jumpTo(target);
+        }
       }
     });
   }
@@ -413,6 +535,7 @@ class _WenyouAdaptiveTabBarState<T> extends State<_WenyouAdaptiveTabBar<T>> {
 class _ContentTabButton<T> extends StatelessWidget {
   const _ContentTabButton({
     required this.option,
+    required this.toolbar,
     required this.horizontalPadding,
     required this.selected,
     required this.onSelected,
@@ -421,6 +544,7 @@ class _ContentTabButton<T> extends StatelessWidget {
   });
 
   final WenyouFilterOption<T> option;
+  final bool toolbar;
   final double horizontalPadding;
   final bool selected;
   final ValueChanged<T> onSelected;
@@ -440,54 +564,58 @@ class _ContentTabButton<T> extends StatelessWidget {
             minWidth: tokens.minimumTouchTarget,
             minHeight: tokens.minimumTouchTarget,
           ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final indicatorWidth = math.min(
-                tokens.space24,
-                math.max(0.0, constraints.maxWidth - tokens.space16),
-              );
-              return Stack(
-                alignment: Alignment.center,
-                children: [
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: horizontalPadding,
-                    ),
-                    child: Text(
-                      option.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      softWrap: false,
-                      style: Theme.of(context).textTheme.wenyouLabel.copyWith(
-                        color: selected
-                            ? tokens.brandForeground
-                            : tokens.mutedText,
-                        fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                      ),
-                    ),
-                  ),
-                  if (selected)
-                    Positioned(
-                      bottom: 0,
-                      child: Container(
-                        width: indicatorWidth,
-                        height: 2,
-                        decoration: BoxDecoration(
-                          color: tokens.brandForeground,
-                          borderRadius: BorderRadius.circular(
-                            tokens.radiusPill,
-                          ),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+              child: Text(
+                option.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                softWrap: false,
+                style:
+                    (toolbar
+                            ? Theme.of(context).textTheme.wenyouSubsectionTitle
+                            : Theme.of(context).textTheme.wenyouLabel)
+                        .copyWith(
+                          color: selected
+                              ? tokens.brandForeground
+                              : tokens.mutedText,
+                          fontWeight: selected
+                              ? FontWeight.w600
+                              : FontWeight.w400,
                         ),
-                      ),
-                    ),
-                ],
-              );
-            },
+              ),
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _FilterChevron extends StatelessWidget {
+  const _FilterChevron({required this.isOpen});
+
+  final bool isOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.wenyouTokens;
+    final icon = WenyouIcon(
+      WenyouIconIds.navigationExpand,
+      size: 16,
+      color: isOpen ? tokens.brandForeground : tokens.mutedText,
+    );
+    if (wenyouAnimationsDisabled(context)) {
+      return RotatedBox(quarterTurns: isOpen ? 2 : 0, child: icon);
+    }
+    return AnimatedRotation(
+      turns: isOpen ? .5 : 0,
+      duration: tokens.feedbackDuration,
+      curve: wenyouStandardMotionCurve,
+      child: icon,
     );
   }
 }
@@ -502,6 +630,8 @@ class WenyouDropdownFilter<T> extends StatelessWidget {
     this.appearance = WenyouDropdownFilterAppearance.outlined,
     this.optionKeyPrefix,
     this.selectedLabel,
+    this.leadingIcon,
+    this.highlighted = false,
     super.key,
   });
   final List<WenyouFilterOption<T>> options;
@@ -512,11 +642,30 @@ class WenyouDropdownFilter<T> extends StatelessWidget {
   final WenyouDropdownFilterAppearance appearance;
   final String? optionKeyPrefix;
   final String? selectedLabel;
+  final String? leadingIcon;
+  final bool highlighted;
+
+  /// 紧凑顶栏只显示一行。按最长中文选项预留宽度，切换选项时保持锚点位置。
+  static double toolbarWidth(
+    BuildContext context, {
+    required int characters,
+    bool leading = false,
+  }) {
+    final tokens = context.wenyouTokens;
+    final caption = Theme.of(context).textTheme.wenyouCaption;
+    final em = MediaQuery.textScalerOf(context).scale(caption.fontSize!);
+    final iconWidth = tokens.space16 + tokens.space4;
+    return tokens.space4 * 2 + em * characters + iconWidth * (leading ? 2 : 1);
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
-    final quiet = appearance == WenyouDropdownFilterAppearance.quiet;
+    final toolbar = appearance == WenyouDropdownFilterAppearance.toolbar;
+    final quiet = appearance != WenyouDropdownFilterAppearance.outlined;
+    // 大字优先保留筛选名称，隐藏辅助图标时仍保留展开反馈。
+    final showLeading =
+        leadingIcon != null && MediaQuery.textScalerOf(context).scale(12) <= 18;
     final label =
         selectedLabel ??
         options
@@ -538,7 +687,11 @@ class WenyouDropdownFilter<T> extends StatelessWidget {
           minHeight: tokens.minimumTouchTarget,
         ),
         padding: EdgeInsets.symmetric(
-          horizontal: quiet ? tokens.space8 : tokens.space12,
+          horizontal: toolbar
+              ? tokens.space4
+              : quiet
+              ? tokens.space8
+              : tokens.space12,
         ),
         decoration: BoxDecoration(
           color: isOpen
@@ -554,6 +707,16 @@ class WenyouDropdownFilter<T> extends StatelessWidget {
         child: Row(
           mainAxisSize: quiet ? MainAxisSize.min : MainAxisSize.max,
           children: [
+            if (showLeading) ...[
+              WenyouIcon(
+                leadingIcon!,
+                size: 16,
+                color: isOpen || highlighted
+                    ? tokens.brandForeground
+                    : tokens.mutedText,
+              ),
+              SizedBox(width: tokens.space4),
+            ],
             Flexible(
               fit: quiet ? FlexFit.loose : FlexFit.tight,
               child: Text(
@@ -569,21 +732,32 @@ class WenyouDropdownFilter<T> extends StatelessWidget {
                               ? tokens.mutedText
                               : isOpen
                               ? tokens.onAccentedBackground
+                              : highlighted
+                              ? tokens.brandForeground
                               : quiet
                               ? tokens.mutedText
                               : tokens.text,
-                          fontWeight: quiet ? FontWeight.w500 : FontWeight.w400,
+                          fontWeight: highlighted
+                              ? FontWeight.w600
+                              : quiet
+                              ? FontWeight.w500
+                              : FontWeight.w400,
                         ),
               ),
             ),
-            SizedBox(width: tokens.space8),
-            WenyouIcon(
-              isOpen
-                  ? WenyouIconIds.navigationCollapse
-                  : WenyouIconIds.navigationExpand,
-              size: 16,
-              color: tokens.mutedText,
+            SizedBox(
+              width: toolbar || showLeading ? tokens.space4 : tokens.space8,
             ),
+            if (toolbar || leadingIcon != null)
+              _FilterChevron(isOpen: isOpen)
+            else
+              WenyouIcon(
+                isOpen
+                    ? WenyouIconIds.navigationCollapse
+                    : WenyouIconIds.navigationExpand,
+                size: 16,
+                color: tokens.mutedText,
+              ),
           ],
         ),
       ),

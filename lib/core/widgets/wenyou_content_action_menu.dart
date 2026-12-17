@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/navigation/navigation_link_writer.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_anchored_popover.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_modal_action_menu.dart';
@@ -159,6 +160,7 @@ Future<void> copyPostCardContent(
       if (!context.mounted) return;
       final retry = await showDialog<bool>(
         context: context,
+        animationStyle: wenyouOverlayMotion(context),
         barrierDismissible: false,
         builder: (dialogContext) => AlertDialog(
           title: const Text('复制失败'),

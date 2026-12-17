@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_async_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
@@ -17,6 +18,7 @@ Future<MediaUploadInput?> showAvatarCropDialog(
 }) {
   return showDialog<MediaUploadInput>(
     context: context,
+    animationStyle: wenyouOverlayMotion(context),
     barrierDismissible: false,
     builder: (_) => _AvatarCropDialog(input: input, processor: processor),
   );
@@ -29,6 +31,7 @@ Future<ProfileCoverImageSelection?> showProfileCoverCropDialog(
 }) {
   return showDialog<ProfileCoverImageSelection>(
     context: context,
+    animationStyle: wenyouOverlayMotion(context),
     barrierDismissible: false,
     builder: (_) => _ProfileCoverCropDialog(input: input, processor: processor),
   );

@@ -2,7 +2,7 @@
 
 温油站的 Flutter 原生客户端。正式、Debug 和 Profile APK 均仅支持 Android 8+（API 26）的 ARM64 设备，手机竖屏优先。共享 Dart 代码保持 iOS 兼容，但当前不做 iOS 验收。
 
-当前版本：`0.12.0+102`（发布候选）。负责人确认按已合入 `dev` 的内容准备本版，签名制品、检查与待验收项见[0.12.0 发布准备](docs/architecture/mobile-0.12.0-release-preparation.md)。上一正式版见[0.11.0 发布记录](docs/architecture/mobile-0.11.0-release.md)。普通应用构建连接公网 API `https://wenyou.site/api/v1`；开发反馈使用普通 Flutter Debug 与热重载，线上自动化只读。
+当前版本：`0.13.0+104`（Android 正式版）。核对范围和安装包信息见[发布记录](docs/architecture/mobile-0.13.0-release.md)。普通应用构建连接公网 API `https://wenyou.site/api/v1`。开发反馈使用普通 Flutter Debug 与热重载，线上自动化只读。
 
 ## 技术基线
 
@@ -13,10 +13,10 @@
 - Drift：完整 Markdown 编辑快照和待确认幂等创建操作
 - Flutter Quill：仅作为内存编辑模型；后端、云草稿和本地快照始终保存服务端声明版本的完整 Markdown；客户端兼容 v3/v4/v5
 - flutter_secure_storage：Access/Refresh Token 单记录原子替换
-- wenyousite-foundation v7.6.0：跨端品牌资源、语义 Token、元素系统、图标注册表、三角色系统字体语义、移动 profile 与编辑器体验契约
+- wenyousite-foundation v7.6.1：跨端品牌资源、语义 Token、元素系统、图标注册表、三角色系统字体语义、移动 profile 与编辑器体验契约
 - WenyouThemeTokens：Foundation 常量到 Flutter ThemeExtension 的轻量适配层
 
-产品与模块事实从 [`docs/README.md`](docs/README.md) 开始阅读；共享审美以 Foundation 远端最新正式发布 Tag 为准，构建锁定当前 [`v7.6.0`](https://github.com/morenk/wenyousite-foundation/tree/v7.6.0)；每次 Foundation 相关实现前必须先检查远端发布并在落后时升级，完整协作约束见 [`AGENTS.md`](AGENTS.md)。
+产品与模块事实从 [`docs/README.md`](docs/README.md) 开始阅读；共享审美以 Foundation 远端最新正式发布 Tag 为准，构建锁定当前 [`v7.6.1`](https://github.com/morenk/wenyousite-foundation/tree/v7.6.1)；每次 Foundation 相关实现前必须先检查远端发布并在落后时升级，完整协作约束见 [`AGENTS.md`](AGENTS.md)。
 
 ## 本地环境
 

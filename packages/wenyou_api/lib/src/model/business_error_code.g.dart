@@ -300,6 +300,9 @@ const BusinessErrorCode _$TEXT_FONT_LIST_CHANGED = const BusinessErrorCode._(
 const BusinessErrorCode _$TEXT_FONT_WITHDRAWN = const BusinessErrorCode._(
   'TEXT_FONT_WITHDRAWN',
 );
+const BusinessErrorCode _$THREAD_EXPORT_MEDIA_LIMIT = const BusinessErrorCode._(
+  'THREAD_EXPORT_MEDIA_LIMIT',
+);
 const BusinessErrorCode _$TEXT_FONT_UNAVAILABLE = const BusinessErrorCode._(
   'TEXT_FONT_UNAVAILABLE',
 );
@@ -535,6 +538,8 @@ BusinessErrorCode _$valueOf(String name) {
       return _$TEXT_FONT_LIST_CHANGED;
     case 'TEXT_FONT_WITHDRAWN':
       return _$TEXT_FONT_WITHDRAWN;
+    case 'THREAD_EXPORT_MEDIA_LIMIT':
+      return _$THREAD_EXPORT_MEDIA_LIMIT;
     case 'TEXT_FONT_UNAVAILABLE':
       return _$TEXT_FONT_UNAVAILABLE;
     case 'RATE_LIMITED':
@@ -661,6 +666,7 @@ final BuiltSet<BusinessErrorCode> _$values =
       _$TEXT_FONT_SUBMISSION_CONFLICT,
       _$TEXT_FONT_LIST_CHANGED,
       _$TEXT_FONT_WITHDRAWN,
+      _$THREAD_EXPORT_MEDIA_LIMIT,
       _$TEXT_FONT_UNAVAILABLE,
       _$RATE_LIMITED,
       _$AUDIO_ACTIVE_LIMIT,
@@ -799,6 +805,8 @@ class _$BusinessErrorCodeMeta {
       _$TEXT_FONT_SUBMISSION_CONFLICT;
   BusinessErrorCode get TEXT_FONT_LIST_CHANGED => _$TEXT_FONT_LIST_CHANGED;
   BusinessErrorCode get TEXT_FONT_WITHDRAWN => _$TEXT_FONT_WITHDRAWN;
+  BusinessErrorCode get THREAD_EXPORT_MEDIA_LIMIT =>
+      _$THREAD_EXPORT_MEDIA_LIMIT;
   BusinessErrorCode get TEXT_FONT_UNAVAILABLE => _$TEXT_FONT_UNAVAILABLE;
   BusinessErrorCode get RATE_LIMITED => _$RATE_LIMITED;
   BusinessErrorCode get AUDIO_ACTIVE_LIMIT => _$AUDIO_ACTIVE_LIMIT;
@@ -928,6 +936,7 @@ class _$BusinessErrorCodeSerializer
     'TEXT_FONT_SUBMISSION_CONFLICT': 40930,
     'TEXT_FONT_LIST_CHANGED': 40931,
     'TEXT_FONT_WITHDRAWN': 41001,
+    'THREAD_EXPORT_MEDIA_LIMIT': 41301,
     'TEXT_FONT_UNAVAILABLE': 50301,
     'RATE_LIMITED': 42900,
     'AUDIO_ACTIVE_LIMIT': 42901,
@@ -1043,6 +1052,7 @@ class _$BusinessErrorCodeSerializer
     40930: 'TEXT_FONT_SUBMISSION_CONFLICT',
     40931: 'TEXT_FONT_LIST_CHANGED',
     41001: 'TEXT_FONT_WITHDRAWN',
+    41301: 'THREAD_EXPORT_MEDIA_LIMIT',
     50301: 'TEXT_FONT_UNAVAILABLE',
     42900: 'RATE_LIMITED',
     42901: 'AUDIO_ACTIVE_LIMIT',

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 
 @immutable
 class WenyouDiceRollDetail {
@@ -155,6 +156,7 @@ class _WenyouDiceNodeState extends State<WenyouDiceNode> {
     try {
       await showModalBottomSheet<void>(
         context: context,
+        sheetAnimationStyle: wenyouOverlayMotion(context, sheet: true),
         isScrollControlled: true,
         useSafeArea: WenyouElementContract.diceDetailUsesSafeArea,
         builder: (context) => _DiceResultSheet(detail: widget.detail!),

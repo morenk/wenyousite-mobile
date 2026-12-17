@@ -18,8 +18,10 @@ void main() {
   late Duration now;
   late int active, peak, catalogAttempts, registrations, legacyRequests;
   late bool damageCatalog, holdFont, holdDescriptor;
-  late int secondDescriptorStatus, secondDescriptorAttempts;
-  late bool withdrawSecond;
+  late int secondDescriptorStatus, secondDescriptorAttempts, firstManifests;
+  late List<DynamicFontFixture> fonts;
+  late Set<String> withdrawnIds;
+  late List<Duration> starts;
   late Completer<void> fontStarted, releaseFont;
   late Completer<void> descriptorStarted, releaseDescriptor, secondRegistered;
   late CancelToken? fontCancel;
@@ -41,7 +43,10 @@ void main() {
     holdDescriptor = false;
     secondDescriptorStatus = 200;
     secondDescriptorAttempts = 0;
-    withdrawSecond = false;
+    firstManifests = 0;
+    fonts = [first, second];
+    withdrawnIds = {};
+    starts = [];
     fontStarted = Completer();
     releaseFont = Completer();
     descriptorStarted = Completer();
@@ -83,6 +88,7 @@ void main() {
         return legacy.data[hash]!;
       }),
       dynamicRequest: (uri, limit, mime, cancel, {etag}) => track(() async {
+        starts.add(now);
         if (uri.path.endsWith('/runtime-policy')) {
           return TextFontResponse(200, first.envelope(first.policy));
         }
@@ -91,23 +97,25 @@ void main() {
           if (damageCatalog) throw const FormatException('错误MIME或超限');
           return TextFontResponse(
             200,
-            first.envelope(first.page(items: [first.entry, second.entry])),
+            first.envelope(
+              first.page(items: [for (final font in fonts) font.entry]),
+            ),
             etag: '"v1"',
           );
         }
-        for (final font in [first, second]) {
+        for (final font in fonts) {
           if (uri.path.endsWith('/versions/${font.id}')) {
             if (font == second) {
               secondDescriptorAttempts++;
               if (secondDescriptorStatus != 200) {
                 return TextFontResponse(secondDescriptorStatus, Uint8List(0));
               }
-              if (withdrawSecond) {
-                return TextFontResponse(
-                  200,
-                  font.envelope(font.descriptor(withdrawn: true)),
-                );
-              }
+            }
+            if (withdrawnIds.contains(font.id)) {
+              return TextFontResponse(
+                200,
+                font.envelope(font.descriptor(withdrawn: true)),
+              );
             }
             if (font == first && holdDescriptor) {
               if (!descriptorStarted.isCompleted) descriptorStarted.complete();
@@ -116,6 +124,10 @@ void main() {
             return TextFontResponse(200, font.envelope(font.descriptor()));
           }
           if (font.data[uri.path] case final bytes?) {
+            if (font == first &&
+                uri.path.endsWith('${font.manifestAsset['sha256']}.json')) {
+              firstManifests++;
+            }
             if (uri.path.endsWith('.ttf') && holdFont) {
               fontCancel = cancel;
               if (!fontStarted.isCompleted) fontStarted.complete();
@@ -134,6 +146,227 @@ void main() {
     if (!releaseDescriptor.isCompleted) releaseDescriptor.complete();
     service.dispose();
     await directory.delete(recursive: true);
+  });
+
+  test('首屏只有普通文字时下一段也能提前就绪，进入屏幕后不重查、不重复注册', () async {
+    final runtime = await service.retain('next', {second.id: 'A'}, ahead: true);
+    await secondRegistered.future.timeout(const Duration(seconds: 5));
+    await runtime.demandQueue!.settle();
+    expect(runtime.loadedFamilies(second.id), [second.family]);
+    final requests = runtime.demandQueue!.requests;
+    await service.retain('next', {second.id: 'A'});
+    await runtime.demandQueue!.settle();
+    expect(runtime.demandQueue!.requests, requests);
+    expect(secondDescriptorAttempts, 1);
+    expect(legacyRequests, 0);
+    expect(registrations, 1);
+    expect(peak, 1);
+  });
+
+  test('当前阅读的下载优先于附近字体的描述符，完成后自动准备下一段', () async {
+    holdFont = true;
+    final visible = service.retain('now', {first.id: 'A'});
+    final next = service.retain('next', {second.id: 'A'}, ahead: true);
+    final runtime = await visible;
+    await next;
+    await fontStarted.future.timeout(const Duration(seconds: 5));
+    expect(secondDescriptorAttempts, 0);
+    expect(fontCancel!.isCancelled, isFalse);
+    releaseFont.complete();
+    await secondRegistered.future.timeout(const Duration(seconds: 5));
+    await runtime.demandQueue!.settle();
+    expect(runtime.loadedFamilies(first.id), [first.family]);
+    expect(runtime.loadedFamilies(second.id), [second.family]);
+    expect(peak, 1);
+  });
+
+  test('离读者最近的字体先完成注册，下一款的慢描述符不拖住它', () async {
+    holdDescriptor = true;
+    final near = service.retain('near', {second.id: 'A'}, ahead: true);
+    final far = service.retain('far', {first.id: 'A'}, ahead: true);
+    final runtime = await near;
+    await far;
+    await descriptorStarted.future.timeout(const Duration(seconds: 5));
+    expect(runtime.loadedFamilies(second.id), [second.family]);
+    expect(runtime.loadedFamilies(first.id), isEmpty);
+    releaseDescriptor.complete();
+    await service.retain('far', {first.id: 'A'});
+    await runtime.demandQueue!.settle();
+    expect(runtime.loadedFamilies(first.id), [first.family]);
+    expect(registrations, 2);
+    expect(peak, 1);
+  });
+
+  test('冷启动同屏多款字体按正文顺序生效，后面的慢版本不挡住已就绪的首段', () async {
+    holdDescriptor = true;
+    final loading = service.retain('now', {second.id: 'A', first.id: 'A'});
+    await descriptorStarted.future.timeout(const Duration(seconds: 5));
+    final partial = service.currentRuntime!;
+    expect(partial.loadedFamilies(second.id), [second.family]);
+    expect(partial.loadedFamilies(first.id), isEmpty);
+    releaseDescriptor.complete();
+    final runtime = await loading;
+    await runtime.demandQueue!.settle();
+    expect(runtime.loadedFamilies(first.id), [first.family]);
+    expect(registrations, 2);
+    expect(peak, 1);
+  });
+
+  test('同屏 32 款杂排先显示首批，窗口恢复后补全，反复阅读不重下且可逐款撤回', () async {
+    for (var i = 3; i <= 32; i++) {
+      fonts.add(DynamicFontFixture(identity: i, fontBytes: [i, 7, 1]));
+    }
+    final runtime = await service.retain('page', {
+      for (final font in fonts) font.id: 'A',
+    });
+    final queue = runtime.demandQueue!;
+    await queue.settle();
+    // 策略与目录、共享声明、每款描述符和清单及分片都占同一窗口。
+    expect(starts, hasLength(64));
+    expect(registrations, 20);
+    expect(runtime.loadedFamilies(first.id), [first.family]);
+    expect(runtime.loadedFamilies(fonts.last.id), isEmpty);
+    now = const Duration(seconds: 59);
+    await service.load();
+    await queue.settle();
+    expect(starts, hasLength(64));
+    now = const Duration(seconds: 60);
+    await service.load();
+    await queue.settle();
+    expect(starts, hasLength(99));
+    expect(registrations, 32);
+    for (final font in fonts) {
+      expect(runtime.loadedFamilies(font.id), [font.family]);
+    }
+    for (var pass = 0; pass < 40; pass++) {
+      await service.retain('page', {
+        for (final font in pass.isEven ? fonts : fonts.reversed) font.id: 'AA',
+      });
+    }
+    await queue.settle();
+    expect(starts, hasLength(99));
+    withdrawnIds.addAll(fonts.take(16).map((font) => font.id));
+    now = const Duration(minutes: 5);
+    await service.load();
+    await queue.settle();
+    for (final font in fonts) {
+      expect(
+        runtime.loadedFamilies(font.id),
+        withdrawnIds.contains(font.id) ? isEmpty : [font.family],
+      );
+    }
+    expect(peak, 1);
+    expect(registrations, 32);
+    expect(runtime.ledger.attemptedCount, 32);
+    service.release('page');
+    expect(queue.pendingCount, 0);
+  });
+
+  test('提前准备的段落已进入屏幕，继续原下载且不重新申请网络额度', () async {
+    holdFont = true;
+    final runtime = await service.retain('next', {second.id: 'A'}, ahead: true);
+    await fontStarted.future.timeout(const Duration(seconds: 5));
+    final requests = runtime.demandQueue!.requests;
+    await service.retain('next', {second.id: 'A'});
+    expect(fontCancel!.isCancelled, isFalse);
+    releaseFont.complete();
+    await secondRegistered.future.timeout(const Duration(seconds: 5));
+    await runtime.demandQueue!.settle();
+    expect(runtime.demandQueue!.requests, requests);
+    expect(secondDescriptorAttempts, 1);
+    expect(registrations, 1);
+  });
+
+  for (final picker in [true, false]) {
+    test('${picker ? "打开字体选择器" : "粘贴版本核对"}优先于预备下载，结束后自动恢复', () async {
+      holdFont = true;
+      final runtime = await service.retain('near', {
+        second.id: 'A',
+      }, ahead: true);
+      await fontStarted.future.timeout(const Duration(seconds: 5));
+      final action = picker
+          ? service.openPicker().then((_) {})
+          : service.checkPasteVersions({first.id});
+      expect(fontCancel!.isCancelled, isTrue);
+      holdFont = false;
+      releaseFont.complete();
+      await action;
+      if (picker) {
+        await runtime.demandQueue!.settle();
+        expect(registrations, 0);
+        service.closePicker();
+      } else {
+        expect(service.canPasteFont(first.id), isTrue);
+      }
+      await secondRegistered.future.timeout(const Duration(seconds: 5));
+      await runtime.demandQueue!.settle();
+      expect(registrations, 1);
+      expect(peak, 1);
+    });
+  }
+
+  test('另一版本刷新后，先前离开的字体重新进入时仍按自己的期限重验', () async {
+    final runtime = await service.retain('now', {second.id: 'A'});
+    await runtime.demandQueue!.settle();
+    expect(runtime.loadedFamilies(second.id), [second.family]);
+    service.release('now');
+    now = const Duration(minutes: 4);
+    await service.retain('other', {first.id: 'A'});
+    await runtime.demandQueue!.settle();
+    await service.openPicker();
+    service.closePicker();
+    now = const Duration(minutes: 6);
+    withdrawnIds.add(second.id);
+    await service.retain('again', {second.id: 'A'});
+    expect(secondDescriptorAttempts, 2);
+    expect(runtime.loadedFamilies(second.id), isEmpty);
+    expect(peak, 1);
+  });
+
+  test('持续出现新版本不会推迟现有正文的五分钟重验', () async {
+    final runtime = await service.retain('reading', {second.id: 'A'});
+    await runtime.demandQueue!.settle();
+    now = const Duration(minutes: 4);
+    await service.retain('other', {first.id: 'A'});
+    await runtime.demandQueue!.settle();
+    expect(secondDescriptorAttempts, 1);
+    now = const Duration(minutes: 5);
+    withdrawnIds.add(second.id);
+    await service.load();
+    expect(secondDescriptorAttempts, 2);
+    expect(runtime.loadedFamilies(second.id), isEmpty);
+    expect(runtime.loadedFamilies(first.id), [first.family]);
+  });
+
+  test('预备字形尚未进入阅读区时发生撤回，前台重验后不得再次显示', () async {
+    final runtime = await service.retain('near', {second.id: 'A'}, ahead: true);
+    await secondRegistered.future.timeout(const Duration(seconds: 5));
+    await runtime.demandQueue!.settle();
+    expect(runtime.loadedFamilies(second.id), [second.family]);
+    withdrawnIds.add(second.id);
+    await service.openPicker();
+    service.closePicker();
+    expect(secondDescriptorAttempts, 2);
+    expect(runtime.loadedFamilies(second.id), isEmpty);
+    await service.retain('near', {second.id: 'A'});
+    expect(runtime.loadedFamilies(second.id), isEmpty);
+    expect(runtime.ledger.attemptedCount, 1);
+  });
+
+  test('跳过尚在查描述符的预备段落，迟到响应不再拉取清单', () async {
+    holdDescriptor = true;
+    final runtime = await service.retain('near', {first.id: 'A'}, ahead: true);
+    await descriptorStarted.future.timeout(const Duration(seconds: 5));
+    service.release('near');
+    final landed = service.retain('landed', {second.id: 'A'});
+    releaseDescriptor.complete();
+    await landed;
+    await secondRegistered.future.timeout(const Duration(seconds: 5));
+    await runtime.demandQueue!.settle();
+    expect(firstManifests, 0);
+    expect(runtime.loadedFamilies(first.id), isEmpty);
+    expect(registrations, 1);
+    expect(peak, 1);
   });
 
   for (final sameOwner in [true, false]) {
@@ -155,6 +388,11 @@ void main() {
       expect(peak, 1);
       expect(catalogAttempts, 1, reason: '尾随刷新复用仍新鲜的目录');
       expect(runtime.ledger.attemptedCount, sameOwner ? 1 : 2);
+      expect(
+        firstManifests,
+        sameOwner ? 0 : 1,
+        reason: '描述符返回时正文已离屏，不再发起旧清单请求',
+      );
       expect(
         service.window.availableAt(service.window.maximumBytes, now),
         const Duration(seconds: 60),
@@ -179,6 +417,7 @@ void main() {
     await runtime.demandQueue!.settle();
     expect(registrations, 0);
     expect(secondRegistered.isCompleted, isFalse);
+    expect(firstManifests, 0);
     expect(runtime.demandQueue!.pendingCount, 0);
   });
 
@@ -243,7 +482,7 @@ void main() {
   for (final withdrawn in [false, true]) {
     test('迟到版本不存在或已撤回不循环请求/不注册 withdrawn=$withdrawn', () async {
       holdDescriptor = true;
-      withdrawSecond = withdrawn;
+      if (withdrawn) withdrawnIds.add(second.id);
       secondDescriptorStatus = withdrawn ? 200 : 404;
       final owner = Object();
       final firstLoad = service.retain(owner, {first.id: 'A'});

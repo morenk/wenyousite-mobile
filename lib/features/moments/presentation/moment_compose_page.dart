@@ -4,8 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
-import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
-import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/application/atomic_editor_clipboard.dart';
 import 'package:wenyousite_mobile/core/diagnostics/diagnostic_widgets.dart';
 import 'package:wenyousite_mobile/core/diagnostics/failure_diagnostics.dart';
@@ -23,6 +21,7 @@ import 'package:wenyousite_mobile/features/moments/application/moment_controller
 import 'package:wenyousite_mobile/features/moments/application/moment_draft_store_ports.dart';
 import 'package:wenyousite_mobile/features/moments/domain/moment_models.dart';
 import 'package:wenyousite_mobile/features/moments/presentation/moment_compose_actions.dart';
+import 'package:wenyousite_mobile/features/moments/presentation/moment_compose_form.dart';
 import 'package:wenyousite_mobile/features/moments/presentation/moment_compose_images.dart';
 import 'package:wenyousite_mobile/features/moments/presentation/moment_compose_leave.dart';
 import 'package:wenyousite_mobile/features/moments/presentation/moment_compose_upload.dart';
@@ -224,124 +223,67 @@ class _MomentComposePageState extends ConsumerState<_MomentComposeEditor>
     MediaUploadTaskState uploadState,
     List<MomentPendingComposeImage> pendingImages,
   ) {
-    final tokens = context.wenyouTokens;
-    final horizontal = wenyouHorizontalPagePadding(context);
     final diagnosticId = FailureDiagnostics.instance.idFor(state.failure);
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          horizontal,
-          tokens.space12,
-          horizontal,
-          tokens.space8,
-        ),
-        child: WenyouConstrainedWidth(
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (state.failure != null || state.awaitingConfirmation) ...[
-                  WenyouStatusBanner(
-                    key: state.awaitingConfirmation
-                        ? const Key('moment-compose-pending')
-                        : null,
-                    message: state.awaitingConfirmation
-                        ? '发布结果暂时无法获取。内容已保留，请点“查看结果”后继续。'
-                        : state.failure!.userMessage,
-                    detail:
-                        wenyouProblemDetailFromId(diagnosticId) ??
-                        wenyouFailureDetail(state.failure, treatAsWrite: true),
-                    tone: WenyouStatusTone.error,
-                    action:
-                        diagnosticId == null &&
-                            state.failure?.businessCode != 40002
-                        ? null
-                        : Wrap(
-                            children: [
-                              if (state.failure?.businessCode == 40002)
-                                TextButton(
-                                  key: const Key(
-                                    'moment-compose-resolve-conflict',
-                                  ),
-                                  onPressed: _resolveConflict,
-                                  child: const Text('处理'),
-                                ),
-                              CopyDiagnosticButton(failure: state.failure),
-                            ],
-                          ),
-                  ),
-                  SizedBox(height: tokens.space8),
-                ],
-                IgnorePointer(
-                  ignoring: (!state.canEditContent || _waitingToPublish),
-                  child: MomentComposeImageStrip(
-                    images: _images,
-                    coverMediaId: _coverMediaId,
-                    uploadState: uploadState,
-                    pendingImages: pendingImages,
-                    order: _imageOrder,
-                    onAdd:
-                        _imageOrder.length >= 9 ||
-                            !state.canEditContent ||
-                            _waitingToPublish ||
-                            _selectingImages
-                        ? null
-                        : _pickAndUpload,
-                    onRetry: _retryUpload,
-                    onCoverSelected: _selectCover,
-                    onRemove: _removeImage,
-                    onReorder: _reorderImages,
-                  ),
+    final showImages =
+        _images.isNotEmpty ||
+        pendingImages.isNotEmpty ||
+        uploadState.isBusy ||
+        uploadState.failure != null;
+    final editable = state.canEditContent && !_waitingToPublish;
+    final addImage = _imageOrder.length >= 9 || !editable || _selectingImages
+        ? null
+        : _pickAndUpload;
+    return Form(
+      key: _formKey,
+      child: MomentComposeForm(
+        titleController: _titleController,
+        contentController: _contentController,
+        editable: editable,
+        onAddImage: addImage,
+        banner: state.failure != null || state.awaitingConfirmation
+            ? WenyouStatusBanner(
+                key: state.awaitingConfirmation
+                    ? const Key('moment-compose-pending')
+                    : null,
+                message: state.awaitingConfirmation
+                    ? '发布结果暂时无法获取。内容已保留，请点“查看结果”后继续。'
+                    : state.failure!.userMessage,
+                detail:
+                    wenyouProblemDetailFromId(diagnosticId) ??
+                    wenyouFailureDetail(state.failure, treatAsWrite: true),
+                tone: WenyouStatusTone.error,
+                action:
+                    diagnosticId == null && state.failure?.businessCode != 40002
+                    ? null
+                    : Wrap(
+                        children: [
+                          if (state.failure?.businessCode == 40002)
+                            TextButton(
+                              key: const Key('moment-compose-resolve-conflict'),
+                              onPressed: _resolveConflict,
+                              child: const Text('处理'),
+                            ),
+                          CopyDiagnosticButton(failure: state.failure),
+                        ],
+                      ),
+              )
+            : null,
+        imageStrip: showImages
+            ? IgnorePointer(
+                ignoring: !editable,
+                child: MomentComposeImageStrip(
+                  images: _images,
+                  coverMediaId: _coverMediaId,
+                  pendingImages: pendingImages,
+                  order: _imageOrder,
+                  onAdd: addImage,
+                  onRetry: _retryUpload,
+                  onCoverSelected: _selectCover,
+                  onRemove: _removeImage,
+                  onReorder: _reorderImages,
                 ),
-                SizedBox(height: tokens.space12),
-                TextFormField(
-                  key: const Key('moment-compose-title'),
-                  controller: _titleController,
-                  readOnly: (!state.canEditContent || _waitingToPublish),
-                  maxLength: 40,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: '标题（必填）',
-                    hintText: '给这一刻起个标题',
-                    counterText: '',
-                  ),
-                  validator: (value) {
-                    final length = value?.trim().runes.length ?? 0;
-                    return length < 2 || length > 40 ? '请输入 2～40 个字符的标题' : null;
-                  },
-                ),
-                SizedBox(height: tokens.space8),
-                Expanded(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border.all(color: tokens.border),
-                      borderRadius: BorderRadius.circular(tokens.radiusCompact),
-                    ),
-                    child: WenyouAtomicTextEditor(
-                      controller: _contentController,
-                      enabled: state.canEditContent && !_waitingToPublish,
-                      editorKey: const Key('moment-compose-content'),
-                      placeholder: '分享此刻的想法…',
-                      semanticLabel: '正文（选填）',
-                      expands: true,
-                    ),
-                  ),
-                ),
-                if (_contentController.failure case final failure?) ...[
-                  SizedBox(height: tokens.space8),
-                  Text(
-                    failure,
-                    key: const Key('moment-compose-content-failure'),
-                    style: Theme.of(context).textTheme.wenyouCaption.copyWith(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
+              )
+            : null,
       ),
     );
   }

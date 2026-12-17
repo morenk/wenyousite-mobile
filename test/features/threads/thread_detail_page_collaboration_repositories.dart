@@ -80,7 +80,9 @@ class ThreadDetailPageTestFakeHomeRepository implements HomeRepository {
   int threadCalls = 0;
 
   @override
-  Future<List<ThreadCategory>> fetchCategories() async => const [
+  Future<List<ThreadCategory>> fetchCategories({
+    bool refresh = false,
+  }) async => const [
     ThreadCategory(id: 'category-rpg', slug: 'RPG', name: '角色扮演', sortOrder: 1),
   ];
 

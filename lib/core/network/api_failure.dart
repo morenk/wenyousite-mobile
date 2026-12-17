@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -111,12 +112,12 @@ class ApiFailure implements Exception {
   }) {
     if (exception.error case final ApiFailure failure) return failure;
     final response = exception.response;
-    final body = response?.data;
-    final envelope = body is Map ? body.cast<Object?, Object?>() : null;
+    final envelope = _errorEnvelope(exception);
     final codeValue = envelope?['code'];
     final businessCode = switch (codeValue) {
       int value => value,
-      num value => value.toInt(),
+      double value when value.isFinite && value == value.truncateToDouble() =>
+        value.toInt(),
       String value => int.tryParse(value),
       _ => null,
     };
@@ -151,6 +152,24 @@ class ApiFailure implements Exception {
           _messageFor(exception, businessCode, source),
       cause: exception,
     );
+  }
+
+  static Map<Object?, Object?>? _errorEnvelope(DioException exception) {
+    final body = exception.response?.data;
+    if (body is Map) return body.cast<Object?, Object?>();
+    // ZIP 等二进制下载的错误信封也会被 Dio 作为原始字节返回。
+    if (exception.requestOptions.responseType == ResponseType.bytes &&
+        body is List<int> &&
+        body.isNotEmpty &&
+        body.length <= 64 * 1024) {
+      try {
+        final decoded = jsonDecode(utf8.decode(body));
+        if (decoded is Map<String, Object?>) return decoded;
+      } on FormatException {
+        // 非 JSON 的代理错误仍按 HTTP 状态处理。
+      }
+    }
+    return null;
   }
 
   final FailureSource? source;

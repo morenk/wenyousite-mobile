@@ -38,6 +38,7 @@ class DirectConversationListController
 
   final DirectConversationView _view;
   final DirectMessageRepository _repository;
+  DirectUnreadState? _pairedUnread;
   var _epoch = 0;
 
   Future<void> load() async {
@@ -63,7 +64,22 @@ class DirectConversationListController
     }
   }
 
-  Future<void> refresh() async {
+  /// 切栏、回前台、下拉或返回会话时已经同步列表。只合并同轮角标，
+  /// 不让迟到的回调重拉首屏，或抢占用户正在进行的分页。
+  Future<void> refreshAfterUnread(DirectUnreadState request) async {
+    if (!mounted ||
+        identical(_pairedUnread, request) ||
+        state.phase == DirectConversationListPhase.loading ||
+        state.isLoadingMore ||
+        state.isRefreshing) {
+      return;
+    }
+    await refresh();
+  }
+
+  Future<void> refresh({DirectUnreadState? pairedUnread}) async {
+    if (!mounted) return;
+    _pairedUnread = pairedUnread?.isLoading == true ? pairedUnread : null;
     final epoch = ++_epoch;
     final before = state.copyWith(isLoadingMore: false);
     if (before.phase != DirectConversationListPhase.ready) {

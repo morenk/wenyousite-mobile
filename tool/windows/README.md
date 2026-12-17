@@ -1,5 +1,13 @@
 # Windows Android 发布工具
 
+### Android 下载模式
+
+默认使用 `gateway`。仅在兼容 Backend 已合并部署、契约已同步并获得直连发布授权后，才能为本次发布显式设置 `WENYOU_RELEASE_ANDROID_DOWNLOAD_MODE=direct`。若固定 OpenAPI 没有 `mobileReleasesAndroidDownload` 或模式无效，在预检、构建和上传前停止。两个通道均校验不可覆盖的源对象、两次说明版本与最终制品身份，失败不自动切换或恢复。
+
+直连模式的预检和晋级均省去 `--gateway`，`publicUrl` 必须与原 RainS3 对象地址完全一致。网关模式要求本站固定构建地址。二者不能混用。见[直连候选记录](../../docs/architecture/android-direct-download-acceptance.md)。
+
+### 默认网关流程
+
 Android 发布候选要求后台先确认精确版本的纯文本说明。`Publish-WenyouAndroid.ps1`、`Invoke-WenyouAndroidRelease.ps1 -Mode Publish` 共用 `release-mobile-from-local.sh`：构建前调用现有受限 SSH 入口的 `--gateway --preflight`，严格验证平台、版本名、build 和 `confirmedRevision`；上传后再次预检，revision 变化则停止，晋级携带原 `--notes-revision`。`--skip-checks` 不能绕过预检，旧服务器不支持网关入口时在构建前停止，不回退旧通道，不自动执行 `--recover`。
 
 JSON 构建摘要保存 `notesConfirmedRevision`，将确认记录与 APK 摘要、版本和源提交绑定；无预检的分段构建该值为 `null`。

@@ -5,8 +5,10 @@ import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_avatar_button.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_card_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_confirmation_dialog.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_settings_body.dart';
@@ -178,9 +180,12 @@ class _MemberRow extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
-            child: InkWell(
+            child: WenyouCardButton(
               key: ValueKey('thread-member-profile-${member.userId}'),
-              onTap: () => context.push(AppRouteLocations.user(member.userId)),
+              onTap: () => context.push(
+                AppRouteLocations.user(member.userId),
+                extra: WenyouCardOrigin.capture(context),
+              ),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 56),
                 child: Row(

@@ -13,6 +13,42 @@ import 'package:wenyousite_mobile/features/users/data/public_user_repository.dar
 import 'package:wenyousite_mobile/features/users/domain/public_user_models.dart';
 
 void main() {
+  test('私聊独立角标更新不能抢占首屏、翻页或进行中的列表刷新', () async {
+    final more = Completer<CursorPage<DirectConversation>>();
+    final repository = _FakeDirectMessageRepository();
+    repository.listHandler = (cursor) async {
+      if (cursor != null) return more.future;
+      return CursorPage(
+        items: [_conversation()],
+        cursor: 'next',
+        hasMore: true,
+      );
+    };
+    final controller = DirectConversationListController(
+      DirectConversationView.inbox,
+      repository,
+      autoStart: false,
+    );
+    addTearDown(controller.dispose);
+    const signal = DirectUnreadState(isLoading: true);
+    final first = controller.load();
+    await controller.refreshAfterUnread(signal);
+    await first;
+    final paging = controller.loadMore();
+    await controller.refreshAfterUnread(signal);
+    more.complete(
+      CursorPage(items: [_conversation(id: 'two')], hasMore: false),
+    );
+    await paging;
+    expect(controller.state.items.last.id, 'two');
+    final fresh = controller.refresh();
+    await controller.refreshAfterUnread(signal);
+    await fresh;
+    expect(repository.listCursors, [null, 'next', null]);
+    await controller.refreshAfterUnread(signal);
+    expect(repository.listCursors, [null, 'next', null, null]);
+  });
+
   test('公共分页并发：会话刷新不启动旧分页，失败后解除过期分页busy', () async {
     final repository = _FakeDirectMessageRepository();
     final more = Completer<CursorPage<DirectConversation>>();

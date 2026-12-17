@@ -12,12 +12,12 @@ part 'user_condition_dto.g.dart';
 /// UserConditionDto
 ///
 /// Properties:
-/// * [role] - 角色筛选（USER / ADMIN / SUPER_ADMIN）
+/// * [role] - 角色筛选
 /// * [createdAfter] - 注册时间起始（ISO 8601）
 /// * [createdBefore] - 注册时间截止（ISO 8601）
 @BuiltValue()
 abstract class UserConditionDto implements Built<UserConditionDto, UserConditionDtoBuilder> {
-  /// 角色筛选（USER / ADMIN / SUPER_ADMIN）
+  /// 角色筛选
   @BuiltValueField(wireName: r'role')
   BuiltList<UserConditionDtoRoleEnum>? get role;
   // enum roleEnum {  USER,  ADMIN,  SUPER_ADMIN,  };

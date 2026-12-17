@@ -123,69 +123,61 @@ class PostComposerEditorRegion extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Semantics(
-                        textField: true,
-                        label: label,
-                        child: TextFontQuillEditor(
-                          editorKey: const Key('post-composer-body'),
-                          controller: editorSession.controller,
-                          focusNode: editorSession.focusNode,
-                          scrollController: editorSession.scrollController,
-                          config: QuillEditorConfig(
-                            onTapUp: (details, _) => editorAudioOwnsPointer(
+                  child: Semantics(
+                    textField: true,
+                    label: label,
+                    child: TextFontQuillEditor(
+                      mentionsEnabled:
+                          !locked && editorSession.codecFailure == null,
+                      mentionThreadId: threadId,
+                      editorKey: const Key('post-composer-body'),
+                      controller: editorSession.controller,
+                      focusNode: editorSession.focusNode,
+                      scrollController: editorSession.scrollController,
+                      config: QuillEditorConfig(
+                        onTapUp: (details, _) => editorAudioOwnsPointer(
+                          context,
+                          details.globalPosition,
+                        ),
+                        onSingleLongTapStart: (details, _) =>
+                            editorAudioOwnsPointer(
                               context,
                               details.globalPosition,
                             ),
-                            onSingleLongTapStart: (details, _) =>
-                                editorAudioOwnsPointer(
-                                  context,
-                                  details.globalPosition,
-                                ),
-                            onSingleLongTapEnd: (details, _) =>
-                                editorAudioOwnsPointer(
-                                  context,
-                                  details.globalPosition,
-                                ),
-                            scrollable: true,
-                            expands: true,
-                            autoFocus: true,
-                            paintCursorAboveText: true,
-                            padding: EdgeInsets.all(tokens.space16),
-                            placeholder: placeholder,
-                            customStyles: wenyouEditorTextStyles(
+                        onSingleLongTapEnd: (details, _) =>
+                            editorAudioOwnsPointer(
+                              context,
+                              details.globalPosition,
+                            ),
+                        scrollable: true,
+                        expands: true,
+                        autoFocus: true,
+                        paintCursorAboveText: true,
+                        padding: EdgeInsets.all(tokens.space16),
+                        placeholder: placeholder,
+                        customStyles: wenyouEditorTextStyles(
+                          context,
+                          bodyFontSize: bodyFontSize,
+                        ),
+                        // Flutter Quill 尚未稳定开放自定义块前导渲染入口。
+                        // ignore: experimental_member_use
+                        customLeadingBlockBuilder:
+                            wenyouEditorLeadingBlockBuilder(
                               context,
                               bodyFontSize: bodyFontSize,
                             ),
-                            // Flutter Quill 尚未稳定开放自定义块前导渲染入口。
-                            // ignore: experimental_member_use
-                            customLeadingBlockBuilder:
-                                wenyouEditorLeadingBlockBuilder(
-                                  context,
-                                  bodyFontSize: bodyFontSize,
-                                ),
-                            embedBuilders: wenyouEditorEmbedBuilders(
-                              mentionLabels: mentionLabels,
-                              mediaDisplays: editorSession.mediaDisplays,
-                              mediaAudios: editorSession.mediaAudios,
-                              editorFocusNode: editorSession.focusNode,
-                              pendingImages: pendingImages,
-                            ),
-                            customShortcuts: editorSession.clipboardShortcuts,
-                            customActions: editorSession.clipboardActions,
-                            contextMenuBuilder: editorSession.buildContextMenu,
-                          ),
+                        embedBuilders: wenyouEditorEmbedBuilders(
+                          mentionLabels: mentionLabels,
+                          mediaDisplays: editorSession.mediaDisplays,
+                          mediaAudios: editorSession.mediaAudios,
+                          editorFocusNode: editorSession.focusNode,
+                          pendingImages: pendingImages,
                         ),
+                        customShortcuts: editorSession.clipboardShortcuts,
+                        customActions: editorSession.clipboardActions,
+                        contextMenuBuilder: editorSession.buildContextMenu,
                       ),
-                      MentionSuggestions(
-                        controller: editorSession.controller,
-                        focusNode: editorSession.focusNode,
-                        threadId: threadId,
-                        enabled: !locked && editorSession.codecFailure == null,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
                 ConstrainedBox(

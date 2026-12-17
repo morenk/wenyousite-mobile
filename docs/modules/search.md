@@ -1,5 +1,7 @@
 # 搜索
 
+2026-12-18 [夜间列表与卡片展开](../architecture/motion-implementation.md#夜间列表与卡片展开)。全站搜索中的主题、楼层、动态和用户主操作从结果卡片展开，子操作仍单独响应。
+
 2026-10-19 映射内部重构候选：动态作者与图片 DTO 共用 MomentDtoMapper；搜索和信息流各自的错误标签、诊断码、封面及互动权限校验不变。详见[公共流程验收](../architecture/shared-flows-acceptance.md)。
 
 
@@ -20,9 +22,9 @@
 
 首批轻表面（2026-10-07 负责人确认合并）：全站搜索及主题内搜索仅使用柔和浅色页底与原白色结果表面，保留输入、分类、惰性加载和跳转；不改搜索流程。详见[首批轻表面候选](../architecture/mobile-soft-surfaces-acceptance.md)。
 
-全站搜索的输入框与分类固定在结果列表上方，滚动结果后可直接改词或切换分类。结果仍保持既有惰性请求、分页、失败重试和稳定目标路由；新查询与不同分类使用独立滚动键。
+搜索布局候选，待负责人真机验收。全站和主题内搜索把返回、查询框及提交放在同一顶栏。滚动后仍可改词或按键盘搜索键提交。清空时清除当前结果并恢复输入焦点。全站搜索的结果分类也固定在列表上方。结果仍保持既有惰性请求、分页、失败重试和稳定目标路由；新查询与不同分类使用独立滚动键。
 
-首页和动态顶栏的搜索按钮进入独立 `/search` 页面；它不占用底部导航分支。页面包含输入框和“动态 / 主题帖 / 楼层内容 / 用户”四个共享纯文字等宽内容页签，360dp 起全部可见且不横向滚动，只响应明确点按，不提供横滑换页。动态、主题帖、楼层内容和用户结果统一占满单列可用宽度，不得随标题、正文或用户名长度收缩；主题帖结果直接复用首页与标签页的整宽主题卡片，并完整呈现服务端投影的状态、作者等级、摘要、封面、标签、玩家/回复/加油计数与默认子贴活跃时间。动态结果进入 `/moments/:momentId`，主题帖结果进入 `/threads/:threadId`，标签进入 `/tags/:tagId`，用户结果进入 `/users/:userId`，楼层内容结果进入 `/threads/:threadId?post=:postId`。主题详情工具栏进入公开 `/threads/:threadId/search`，其楼层结果同样固定为单列全宽，并继续用稳定帖子 ID 回到同一详情定位目标上下文。
+点按首页搜索框任意位置或动态顶栏搜索按钮，进入独立 `/search` 页面并自动聚焦输入框。只有主动提交才发起查询。返回后保留原主栏和列表位置。主题内搜索保持原来的聚焦方式。页面包含输入框和“动态 / 主题 / 楼层 / 用户”四个等宽文字页签，320dp 双倍字号下也能同时使用，只响应明确点按，不提供横滑换页。动态、主题帖、楼层内容和用户结果统一占满单列可用宽度，不得随标题、正文或用户名长度收缩；主题帖结果直接复用首页与标签页的整宽主题卡片，并完整呈现服务端投影的状态、作者等级、摘要、封面、标签、玩家/回复/加油计数与默认子贴活跃时间。动态结果进入 `/moments/:momentId`，主题帖结果进入 `/threads/:threadId`，标签进入 `/tags/:tagId`，用户结果进入 `/users/:userId`，主楼层结果进入 `/threads/:threadId?post=:postId`，已带父楼 ID 的楼中楼结果直接进入 `/threads/:threadId/posts/:parentPostId/replies?post=:postId`。主题详情工具栏进入公开 `/threads/:threadId/search`，其楼层结果同样固定为单列全宽，并继续用稳定帖子 ID 回到同一详情定位目标上下文。
 
 ## 4. 用户操作流程
 
@@ -89,9 +91,15 @@
 
 用户搜索结果头像缺图或加载失败时显示用户名首个可读字符，不使用无法区分具名用户的统一人物占位。
 
-正文摘要按 Markdown 安全策略转为有限长度纯文本，保留图片与骰子的可理解语义；动态搜索 DTO 映射为 moments 共享卡片模型并复用 Foundation 图片呈现。结果只传稳定 ID，不携带服务端 DTO 跨页面。楼层定位由 threads 模块补取目标上下文，用户资料由 users 模块只读展示；编辑器提及只消费 `usersMentionCandidates` 的主题授权候选，不复用搜索页状态或全站用户搜索。
+正文摘要按 Markdown 安全策略转为有限长度纯文本，保留图片与骰子的可理解语义；动态搜索 DTO 映射为 moments 共享卡片模型并复用 Foundation 图片呈现。结果只传稳定 ID，不携带服务端 DTO 跨页面。主楼层和缺少父楼坐标的旧链接由 threads 核验目标，已知父楼的回复由 posts 读取父楼及目标窗口，用户资料由 users 模块只读展示；编辑器提及只消费 `usersMentionCandidates` 的主题授权候选，不复用搜索页状态或全站用户搜索。
 
 ## 11. 测试场景与验收条件
+
+- [ ] [首页搜索候选](../architecture/home-search-candidate.md)待负责人真机验收。点按搜索框右侧留白能直接输入，关闭搜索后键盘收起，原分类、排序与列表位置保留。
+
+- [x] [阅读跳转](../architecture/discussion-navigation-performance.md)已通过验收。全站和主题内搜索滚动到较后面的回复，进入独立讨论后返回，应保持查询、结果列表及点击行的位置。已知父楼的回复不经过空主题页。
+
+- [ ] 长列表按需构建候选，待负责人验收。全站四类结果及主题内楼层只构建可视范围和附近缓存区内的卡片。全站搜索滚到底部切换分类再返回，应保留该分类的浏览位置。动态、楼层内容和主题内楼层到达末尾后仍需点按加载更多，失败重试保留已有结果。
 
 - [x] 四个共享纯文字页签全部可见、仅点按并按需加载，动态/楼层内容分页不会触发其他页签请求。
 - [x] 快速改词时旧响应不能覆盖新结果。
@@ -109,6 +117,16 @@
 不做语音搜索、云历史、结果离线缓存和全文高亮编辑。楼层内容结果通过目标楼层强调，不渲染后端 HTML 高亮片段；综合端点仅作为后端兼容读模型保留，移动端页面不请求或展示综合 Tab。主题帖搜索尚未接入 cursor 分页，当前省略参数的兼容调用最多返回 50 条。
 
 ## 13. 最近审查的契约版本和后端提交
+
+2026-12-18 复核已部署 Backend `a18ad7162d1d26de596c57c039a9d882dac50aec`，API `5.46.0-dev.20261217.1`。本次帖子导出增量不改变本模块接口。
+
+2026-12-17 复核已部署 Backend `1ab27fa3766de7b812c872108b1d9ff555044202`，API `5.45.0-dev.20261215.2`。本次后端更新未改变移动端契约、样例与指南。
+
+2026-12-14 复核 Backend `c60c45bc2192b4b33270ef7be7f32e2bbd1b80f7`，API `5.44.0-dev.20261024.3` 与本模块契约均未变化。
+
+复核 Backend `937c4a28d305f0866115f69b6fbbb855932ab40d`，API `5.45.0-dev.20261215.2`。站务通知和公告增量不改变本模块接口。
+
+2026-12-13 对照 Backend `74385a5dfbf79c25308f1d3ab027ad25bd5d0785` 的 `5.45.0-dev.20261207.1` 契约。此次接口变化集中在[帖子导出](../../contracts/thread-export.md)。
 
 2026-11-01 来源复核：固定已部署 Backend `19a6c4ed48829a781182527faaafce6e788e9e2e`／API `5.44.0-dev.20261024.3`。机器契约与生成客户端无变化，来源同步不改变本模块业务；见[已部署来源核对](../architecture/backend-contract-source-20261101.md)。
 
@@ -139,6 +157,8 @@
 2026-10-18 契约来源复核：固定 Backend `da68203a494c6d0f6d377c23399390c2cee397f3`／API `5.40.0-dev.20261018.1`。本次只增加主题详情可选真实收藏与官方订阅总数，不改变本模块既有操作契约；消费者接入与验证见[统计契约同步](../architecture/thread-action-counts-contract-sync.md)。
 
 契约复核：固定已部署 Backend `08bbf5dbcd791270764fc2152fe9b61f683d7fa1`／API `5.39.0-dev.20261017.1`，合并音频预算错误与独立文本颜色能力。主题链正文保留颜色读取头、写入声明、保存校验和取色入口；音频上传、媒体展示与可定制工具栏继续保留。Foundation 固定正式 `v7.5.0`；独占空段、相邻彩色标题与对齐边界新增共享用例，OpenAPI 与合并基线一致。
+
+2026-10-15 Android 直连契约同步：固定 Backend `882889c5d8dc4a47893cb4fe913a0f68e536ce2f`／`5.37.0-dev.20261015.1`，新增 Web 下载信息接口；本模块既有行为保持，Mobile 继续由 `/meta` 下载策略驱动更新。来源尚未合并部署，见[直连契约同步](../architecture/android-direct-download-contract-sync.md)。
 
 2026-10-10 合并来源复核：通过官方同步入口固定到实际部署 Backend `b5f0e3bb0b99a3f9763b31e3080cb4d4f2e64045`，OpenAPI 仍为 `5.36.0-dev.20261005.1`。相对退役实施提交，机器契约、共享语料、生成客户端及本模块行为不变；仅来源登记更新，详见[退役验收记录](../architecture/retire-development-preview-acceptance.md)。
 
@@ -217,6 +237,6 @@
 
 ## 14. 相关代码与架构文档
 
-代码入口：`lib/features/search/application/search_repository_ports.dart`、`lib/features/search/data/`、`lib/main.dart`。参见[导航](../architecture/navigation.md)、[楼层与回复](posts.md)、[用户与资料](users.md)、[语义图标](../architecture/icons.md)、[Foundation v6.9.0 Flutter profile](https://github.com/morenk/wenyousite-foundation/blob/v6.9.0/docs/platforms/mobile.md)。
+代码入口：`lib/features/search/application/search_repository_ports.dart`、`lib/features/search/data/`、`lib/features/search/presentation/search_page.dart`、`lib/features/search/presentation/search_query_bar.dart`、`lib/main.dart`。参见[导航](../architecture/navigation.md)、[楼层与回复](posts.md)、[用户与资料](users.md)、[语义图标](../architecture/icons.md)、[Foundation v7.6.1 Flutter profile](https://github.com/morenk/wenyousite-foundation/blob/v7.6.1/docs/platforms/mobile.md)。
 
 2026-10-31 发布来源复核：固定已部署 Backend `19a6c4ed48829a781182527faaafce6e788e9e2e`／API `5.44.0-dev.20261024.3`；机器契约和客户端行为不变，见[0.12.0 来源复核](../architecture/backend-contract-source-20261031.md)。

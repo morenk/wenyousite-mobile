@@ -3,10 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
+import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
+import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_retained_tabs.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/direct_messages/application/direct_message_controllers.dart';
+import 'package:wenyousite_mobile/features/direct_messages/domain/direct_message_models.dart';
 import 'package:wenyousite_mobile/features/direct_messages/presentation/direct_messages_page.dart';
 import 'package:wenyousite_mobile/features/notifications/application/notification_controllers.dart';
 import 'package:wenyousite_mobile/features/notifications/presentation/notifications_page.dart';
@@ -18,25 +23,47 @@ abstract final class MessageCenterSections {
       WenyouNavigationContract.messageSections[1];
 }
 
-class MessageCenterPage extends ConsumerStatefulWidget {
+class MessageCenterPage extends ConsumerWidget {
   const MessageCenterPage({this.requestedSection, super.key});
 
   final String? requestedSection;
 
   @override
-  ConsumerState<MessageCenterPage> createState() => _MessageCenterPageState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionControllerProvider);
+    if (!session.isAuthenticated) return const _MessageCenterLoginPrompt();
+    final enabled = ref.watch(directMessagesEnabledProvider);
+    // 只有同一会话、相同可见栏目的切换才保留私聊筛选和已访问列表。
+    return _MessageCenter(
+      key: ValueKey((session.generation, enabled)),
+      requestedSection: requestedSection,
+      messagesEnabled: enabled,
+    );
+  }
 }
 
-class _MessageCenterPageState extends ConsumerState<MessageCenterPage> {
+class _MessageCenter extends ConsumerStatefulWidget {
+  const _MessageCenter({
+    required this.requestedSection,
+    required this.messagesEnabled,
+    super.key,
+  });
+
+  final String? requestedSection;
+  final bool messagesEnabled;
+
+  @override
+  ConsumerState<_MessageCenter> createState() => _MessageCenterState();
+}
+
+class _MessageCenterState extends ConsumerState<_MessageCenter> {
   var _canonicalizationScheduled = false;
   final _visitedSections = <String>{};
+  var _directView = DirectConversationView.inbox;
 
   @override
   Widget build(BuildContext context) {
-    final session = ref.watch(sessionControllerProvider);
-    if (!session.isAuthenticated) return const _MessageCenterLoginPrompt();
-
-    final messagesEnabled = ref.watch(directMessagesEnabledProvider);
+    final messagesEnabled = widget.messagesEnabled;
     final selected = _selectedSection(messagesEnabled);
     _visitedSections.add(selected);
     _canonicalizeIfNeeded(selected);
@@ -55,70 +82,63 @@ class _MessageCenterPageState extends ConsumerState<MessageCenterPage> {
         ? ref.watch(notificationListControllerProvider)
         : null;
 
-    return Scaffold(
-      backgroundColor: wenyouBrowsePageBackground(context),
-      appBar: AppBar(
-        backgroundColor: wenyouBrowsePageBackground(context),
-        title: const Text('消息'),
-        actions: [
-          if (selected == MessageCenterSections.notifications &&
-              notificationUnread > 0 &&
-              notificationState?.phase == NotificationListPhase.ready)
-            WenyouAsyncButton(
-              key: const Key('notification-mark-all-read'),
-              label: '全部已读',
-              isLoading:
-                  notificationState!.pendingAction ==
-                  NotificationPendingAction.markAllRead,
-              onPressed: notificationState.isMutating
-                  ? null
-                  : _markAllNotificationsRead,
-              icon: WenyouIconIds.actionMarkRead,
-              variant: WenyouAsyncButtonVariant.text,
-            ),
-        ],
+    final showMarkRead =
+        notificationUnread > 0 &&
+        notificationState?.phase == NotificationListPhase.ready;
+    return WenyouBrowseScaffold(
+      label: '消息',
+      header: _MessageToolbar(
+        tabs: messagesEnabled
+            ? _MessageSectionBar(
+                selected: selected,
+                notificationUnread: notificationUnread,
+                directUnread: directUnread,
+                onSelected: _replaceSection,
+              )
+            : null,
+        menu: selected == MessageCenterSections.directMessages
+            ? DirectMessageViewMenu(
+                selected: _directView,
+                onSelected: (view) => setState(() => _directView = view),
+              )
+            : const NotificationFilterMenu(),
+        showMarkRead: showMarkRead,
+        markingRead:
+            notificationState?.pendingAction ==
+            NotificationPendingAction.markAllRead,
+        onMarkRead: notificationState?.isBusy == false
+            ? _markAllNotificationsRead
+            : null,
       ),
-      body: Column(
-        children: [
-          if (messagesEnabled)
-            _MessageSectionBar(
-              selected: selected,
-              notificationUnread: notificationUnread,
-              directUnread: directUnread,
-              onSelected: _replaceSection,
-            ),
-          Expanded(
-            child: WenyouSwipeTabRegion<String>(
-              key: const Key('message-section-swipe'),
-              values: messagesEnabled
-                  ? [
-                      MessageCenterSections.notifications,
+      body: WenyouSwipeTabRegion<String>(
+        key: const Key('message-section-swipe'),
+        values: messagesEnabled
+            ? [
+                MessageCenterSections.notifications,
+                MessageCenterSections.directMessages,
+              ]
+            : [MessageCenterSections.notifications],
+        selected: selected,
+        onSelected: _replaceSection,
+        child: WenyouRetainedTabs(
+          index: selected == MessageCenterSections.directMessages ? 1 : 0,
+          children: [
+            _visitedSections.contains(MessageCenterSections.notifications)
+                ? NotificationSection(
+                    active: selected == MessageCenterSections.notifications,
+                  )
+                : const SizedBox.expand(),
+            messagesEnabled &&
+                    _visitedSections.contains(
                       MessageCenterSections.directMessages,
-                    ]
-                  : [MessageCenterSections.notifications],
-              selected: selected,
-              onSelected: _replaceSection,
-              child: IndexedStack(
-                index: selected == MessageCenterSections.directMessages ? 1 : 0,
-                children: [
-                  _visitedSections.contains(MessageCenterSections.notifications)
-                      ? const NotificationSection()
-                      : const SizedBox.expand(),
-                  messagesEnabled &&
-                          _visitedSections.contains(
-                            MessageCenterSections.directMessages,
-                          )
-                      ? DirectMessagesPage(
-                          embedded: true,
-                          active:
-                              selected == MessageCenterSections.directMessages,
-                        )
-                      : const SizedBox.expand(),
-                ],
-              ),
-            ),
-          ),
-        ],
+                    )
+                ? DirectMessagesSection(
+                    view: _directView,
+                    active: selected == MessageCenterSections.directMessages,
+                  )
+                : const SizedBox.expand(),
+          ],
+        ),
       ),
     );
   }
@@ -168,6 +188,107 @@ class _MessageCenterPageState extends ConsumerState<MessageCenterPage> {
   }
 }
 
+class _MessageToolbar extends StatelessWidget {
+  const _MessageToolbar({
+    required this.tabs,
+    required this.menu,
+    required this.showMarkRead,
+    required this.markingRead,
+    required this.onMarkRead,
+  });
+
+  final Widget? tabs;
+  final Widget menu;
+  final bool showMarkRead;
+  final bool markingRead;
+  final VoidCallback? onMarkRead;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.wenyouTokens;
+    final text = Theme.of(context).textTheme;
+    const actionKey = Key('notification-mark-all-read');
+    const label = '全部已读';
+    final actions = Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        Flexible(child: menu),
+        if (showMarkRead)
+          WenyouAsyncIconButton(
+            key: actionKey,
+            label: label,
+            isLoading: markingRead,
+            onPressed: onMarkRead,
+            icon: WenyouIconIds.actionMarkRead,
+          ),
+      ],
+    );
+    final sections = tabs;
+    if (sections == null) {
+      return Row(
+        children: [
+          Text('消息', style: text.wenyouSectionTitle),
+          Expanded(child: actions),
+        ],
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 两个栏目的位置不随未读归零、私聊请求或列表忙态变化。
+        final scaler = MediaQuery.textScalerOf(context);
+        final tabWidth =
+            TextPainter.computeWidth(
+              text: TextSpan(
+                text: '通知 99+',
+                style: text.wenyouSubsectionTitle.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              textDirection: Directionality.of(context),
+              textScaler: scaler,
+            ) +
+            tokens.space16;
+        final actionWidth =
+            tokens.minimumTouchTarget +
+            tokens.space8 * 4 +
+            tokens.space16 +
+            scaler.scale(text.wenyouCaption.fontSize!) * 2;
+        if (constraints.maxWidth < tabWidth * 2 + actionWidth) {
+          return Column(
+            children: [
+              sections,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  if (showMarkRead) menu else Flexible(child: menu),
+                  if (showMarkRead)
+                    Flexible(
+                      child: WenyouAsyncButton(
+                        key: actionKey,
+                        label: label,
+                        isLoading: markingRead,
+                        onPressed: onMarkRead,
+                        variant: WenyouAsyncButtonVariant.text,
+                        compact: true,
+                        icon: WenyouIconIds.actionMarkRead,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: sections),
+            SizedBox(width: actionWidth, child: actions),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _MessageSectionBar extends StatelessWidget {
   const _MessageSectionBar({
     required this.selected,
@@ -187,7 +308,7 @@ class _MessageSectionBar extends StatelessWidget {
       key: const Key('message-section-tabs'),
       keyPrefix: 'message-section',
       semanticsLabel: '消息栏目',
-      placement: WenyouTabPlacement.page,
+      placement: WenyouTabPlacement.toolbar,
       options: [
         WenyouFilterOption(
           value: MessageCenterSections.notifications,
@@ -212,26 +333,41 @@ class _MessageCenterLoginPrompt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final canPop = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
+    final background = wenyouBrowsePageBackground(context);
     return Scaffold(
-      backgroundColor: wenyouBrowsePageBackground(context),
-      appBar: AppBar(
-        backgroundColor: wenyouBrowsePageBackground(context),
-        title: const Text('消息'),
-      ),
-      body: WenyouPageBody(
-        maxWidth: 600,
-        child: WenyouPanel(
-          child: WenyouEmptyState(
-            icon: WenyouIconIds.metricComments,
-            title: '登录后查看消息',
-            action: FilledButton.icon(
-              key: const Key('notification-login'),
-              onPressed: () => context.pushNamed(
-                'login',
-                queryParameters: const {'returnTo': '/notifications'},
+      backgroundColor: background,
+      appBar: canPop
+          ? AppBar(
+              backgroundColor: background,
+              toolbarHeight: context.wenyouTokens.minimumTouchTarget,
+              title: const Text('消息'),
+            )
+          : null,
+      body: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        namesRoute: !canPop,
+        label: canPop ? null : '消息',
+        child: SafeArea(
+          child: WenyouContentFrame(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.symmetric(
+                vertical: context.wenyouTokens.space24,
               ),
-              icon: const WenyouIcon(WenyouIconIds.actionLogin),
-              label: const Text('去登录'),
+              child: WenyouEmptyState(
+                icon: WenyouIconIds.metricComments,
+                title: '登录后查看消息',
+                action: FilledButton.icon(
+                  key: const Key('notification-login'),
+                  onPressed: () => context.pushNamed(
+                    'login',
+                    queryParameters: const {'returnTo': '/notifications'},
+                  ),
+                  icon: const WenyouIcon(WenyouIconIds.actionLogin),
+                  label: const Text('去登录'),
+                ),
+              ),
             ),
           ),
         ),

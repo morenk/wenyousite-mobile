@@ -8,6 +8,7 @@ import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/application/bookmark_folder_catalog.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/widgets/reading_quick_scroll.dart';
@@ -115,6 +116,7 @@ class _MomentDetailPageState extends ConsumerState<MomentDetailPage> {
     final sessionScope = ref.watch(sessionScopeProvider);
     final viewerId = ref.read(sessionControllerProvider.notifier).currentUserId;
     _quickScroll.synchronize(
+      hasAfter: state.hasMoreComments,
       scope: (
         widget.momentId,
         widget.targetCommentId,
@@ -580,7 +582,10 @@ class _MomentDetailPageState extends ConsumerState<MomentDetailPage> {
           .removeComment(comment.id);
       if (!removed || !mounted || !context.mounted) return;
       if (_targetScope?.commentId == comment.id) {
-        context.replace(AppRouteLocations.moment(widget.momentId));
+        context.replace(
+          AppRouteLocations.moment(widget.momentId),
+          extra: WenyouCardOrigin.forReplacement(context),
+        );
       }
       _invalidateTargetContext();
     }

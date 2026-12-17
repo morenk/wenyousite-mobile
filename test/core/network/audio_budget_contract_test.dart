@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wenyou_api/wenyou_api.dart';
 
 void main() {
-  test('5.44管理字体契约保留公开字体、音频、颜色与旧42900错误', () {
+  test('5.46 区分导出图片上限、字体、音频、颜色与旧 42900 错误', () {
     final expected = {
       40016: BusinessErrorCode.TEXT_COLOR_CAPABILITY_REQUIRED,
       40017: BusinessErrorCode.TEXT_COLOR_DISABLED,
@@ -13,6 +13,7 @@ void main() {
       40019: BusinessErrorCode.TEXT_FONT_CAPABILITY_REQUIRED,
       40020: BusinessErrorCode.TEXT_FONT_DISABLED,
       40021: BusinessErrorCode.INVALID_TEXT_FONT,
+      41301: BusinessErrorCode.THREAD_EXPORT_MEDIA_LIMIT,
       42900: BusinessErrorCode.RATE_LIMITED,
       42901: BusinessErrorCode.AUDIO_ACTIVE_LIMIT,
       42902: BusinessErrorCode.AUDIO_DAILY_BYTES_LIMIT,
@@ -27,13 +28,13 @@ void main() {
     }
     final contract =
         jsonDecode(File('contracts/openapi.json').readAsStringSync()) as Map;
-    expect((contract['info'] as Map)['version'], '5.44.0-dev.20261024.3');
+    expect((contract['info'] as Map)['version'], '5.46.0-dev.20261217.1');
     final manifest = File(
       'contracts/backend-contract.properties',
     ).readAsStringSync();
     expect(
       manifest,
-      contains('backendRevision=19a6c4ed48829a781182527faaafce6e788e9e2e'),
+      contains('backendRevision=a18ad7162d1d26de596c57c039a9d882dac50aec'),
     );
   });
 }

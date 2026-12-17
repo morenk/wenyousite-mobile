@@ -17,7 +17,7 @@ class MarkdownFontInline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      TextFontScope(texts: texts, builder: buildText);
+      TextFontScope(texts: texts, builder: buildText, readAhead: true);
 }
 
 /// 上游只合并直接返回的 Text，自定义字体的异步 Scope 会把段落截断。
@@ -38,19 +38,16 @@ List<Widget> mergeMarkdownFontInlines(
       result.addAll(parts);
       return;
     }
-    final texts = <String, String>{};
+    final texts = <String, StringBuffer>{};
     for (final scope in parts.whereType<MarkdownFontInline>()) {
       for (final entry in scope.texts.entries) {
-        texts.update(
-          entry.key,
-          (text) => '$text${entry.value}',
-          ifAbsent: () => entry.value,
-        );
+        (texts[entry.key] ??= StringBuffer()).write(entry.value);
       }
     }
     result.add(
       TextFontScope(
-        texts: texts,
+        readAhead: true,
+        texts: texts.map((id, buffer) => MapEntry(id, buffer.toString())),
         builder: (context, runtime) {
           final resolved = [
             for (final part in parts)

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart'
     show wenyouHorizontalPagePadding;
 
@@ -12,6 +13,7 @@ Future<T?> showWenyouSheet<T>({
   bool dismissible = true,
 }) => showModalBottomSheet<T>(
   context: context,
+  sheetAnimationStyle: wenyouOverlayMotion(context, sheet: true),
   isScrollControlled: true,
   useSafeArea: true,
   isDismissible: dismissible,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_snack_bar_activity.dart';
 
 const wenyouBriefSnackBarDuration = Duration(milliseconds: 2500);
@@ -70,6 +71,7 @@ extension WenyouSnackBarMessenger on ScaffoldMessengerState {
         behavior: behavior,
         margin: margin,
       ),
+      snackBarAnimationStyle: wenyouOverlayMotion(context),
     );
     if (epoch != null) {
       controller.closed.then((_) => activity.finish(epoch));

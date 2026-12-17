@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/application/image_gallery.dart';
 import 'package:wenyousite_mobile/core/application/user_facing_failure.dart';
 import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
@@ -147,6 +148,7 @@ class _ContentImageViewerPageState
         ...widget.extraActions,
         if (canSave || canAddSticker)
           PopupMenuButton<_ContentImageAction>(
+            popUpAnimationStyle: wenyouOverlayMotion(context),
             icon: const WenyouIcon(WenyouIconIds.actionMore),
             key: const Key('content-image-actions'),
             tooltip: '图片操作',

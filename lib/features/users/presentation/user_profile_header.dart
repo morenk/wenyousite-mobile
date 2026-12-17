@@ -140,6 +140,7 @@ class UserProfileHeader extends StatelessWidget {
                 if (levelProgress != null) ...[
                   SizedBox(height: tokens.space8),
                   _ProfileLevelProgress(
+                    level: level,
                     value: levelProgress!,
                     label: levelProgressLabel ?? '等级进度',
                   ),
@@ -158,8 +159,13 @@ class UserProfileHeader extends StatelessWidget {
 }
 
 class _ProfileLevelProgress extends StatelessWidget {
-  const _ProfileLevelProgress({required this.value, required this.label});
+  const _ProfileLevelProgress({
+    required this.level,
+    required this.value,
+    required this.label,
+  });
 
+  final int level;
   final double value;
   final String label;
 
@@ -172,6 +178,8 @@ class _ProfileLevelProgress extends StatelessWidget {
           Expanded(
             child: WenyouLinearProgressIndicator(
               value: value,
+              color: wenyouLevelTier(context, level)?.foreground,
+              backgroundColor: tokens.softPanel,
               semanticsLabel: '等级进度',
             ),
           ),

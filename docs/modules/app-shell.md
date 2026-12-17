@@ -1,5 +1,7 @@
 # 应用壳
 
+2026-12-18 [夜间列表与卡片展开](../architecture/motion-implementation.md#夜间列表与卡片展开)。主栏缓存的页签、列表和诊断面板在日夜切换时跟随主题。保留页面状态和普通直达链接的返回行为。切回消息和恢复前台时延续已加载的通知，私聊页合并同一轮角标引起的重复刷新。
+
 2026-10-27 候选／待负责人验收：设置的主动检查每次重读实际安装版本与最新策略，复用更新说明与安全下载／安装动作，不受自动提示去重影响。没有新建历史浏览页；检查失败、缺少策略和安装包未就绪分别保留重试，不显示为已是最新版。详见[候选与定位调查](../architecture/mobile-update-reply-navigation-candidate.md)。
 
 2026-10-25 组合候选／待负责人真机验收：独立测试分支同时包含 PR #117 的相册宿主／路由保留与 PR #118 的同值元信息保位，实际更新检查与切号边界保留；见[组合记录](../architecture/pr117-118-combined-candidate.md)。
@@ -24,13 +26,17 @@
 
 ## 3. 页面、入口和导航关系
 
+旧的 `/tools` 和下级地址统一回到“我的” `/me`，不保留子路径和查询参数。没有对应的命名页面、内嵌页面或登录前置步骤。回归覆盖旧目录、四种详情、未知标识和旧嵌入地址。
+
 首批轻表面（2026-10-07 负责人确认合并）：统一收藏目录页只调整为柔和浅色页底，原类型页签、收藏夹菜单及内容切换保持；负责人随后明确把消息页纳入本批，消息中心改为同一柔和页底与连续白色列表，主导航和消息流程不变。详见[首批轻表面候选](../architecture/mobile-soft-surfaces-acceptance.md)。
 
 更新前／升级后一次说明候选／待负责人验收：Android 推荐弹窗直接显示目标版本、构建号、人工摘要、全部纯文本条目和原下载动作，长说明在弹窗内上下滚动；下载／安装与关闭位于固定底部，状态、进度和长错误随正文滚动。可点“暂不更新”、遮罩或系统返回关闭。强制更新由不可关闭的启动门禁弹窗承载，不受任何一次提示或旧忽略记录影响。移除独立“查看更新”按钮、说明／历史页面、账号设置及游客历史入口；旧 `/mobile-releases` 与详情地址安全回到 `/me`。iOS 仅保留原 TestFlight 提示与动作，不读取 Android 说明或新增升级后能力。
 
 个人中心的收藏夹入口位于私人工具区，仍导航到统一主题／动态收藏目录。收藏目录失败操作统一为“重试”；底部导航和发布选择器保持。
 
-启动门禁包裹 `/home`、`/moments`、`/notifications`、`/me` 四个保状态分支，底栏固定为“首页 / 动态 / 发布 / 消息 / 我的”；中央粉色“发布”是动作而非分支，`/search` 由首页和动态顶栏进入，公开 `/appearance` 由游客“我的”和登录后的账号设置进入。系统启动层只承担 Flutter 第一帧之前不可避免的过渡，Android 与 iOS 均保持纯白底色，不显示标识或文案；从 Flutter 首帧开始使用已恢复或跟随系统解析后的主题，品牌加载页、系统状态栏和导航栏同步采用当前语义色。Android 冷启动的零尺寸预热帧只保留空白，拿到有效 viewport 后才构建品牌内容。四个分支与壳容器间瞬时切换并保留状态；Android 真实业务页入栈和返回由应用主题统一提供 180ms 水平位移，不缩放或淡化当前页。门禁结合构建策略、契约兼容性与安装包实际可用性决定继续进入、推荐更新、强制更新或等待新版；Android 先用 `/meta.mobileCompatibility` 的 HTTPS 地址校验下载响应元数据，确认包名、构建、版本名、大小和 SHA-256 后才显示更新动作，下载验证后唤起系统安装器，iOS 外跳 TestFlight。任一主导航分支点击发布都会在按钮上方打开“发布主题帖 / 发布动态”两项锚点气泡，选择后进入受保护的 `/compose/thread` 或 `/compose/moment`；外部点击只关闭气泡，不触发底栏后方页面。入口统一朗读“发布内容”；游客登录或注册成功后恢复创建目标。登录用户的消息图标展示“通知未读 + 私聊未读/请求”的合计角标，进入分支与回前台时分别校准两类服务端事实；该角标使用 Foundation `destructive / onDestructive`，高 16dp、10sp 粗体等宽数字，超过 99 显示 `99+`，零值隐藏。消息中心的“通知 / 私聊”使用共享等宽内容页签，支持点按或在内容区左右滑动切换并通过规范 URL 保存栏目；横滑只作用于页面内部栏目，不切换底部主分支。
+主栏布局候选，待负责人真机验收。首页首行放品牌与宽搜索框，先选分类，再在分类下方排序或筛选状态。动态和消息保留各自的首行操作。页面名称保留在底部导航和读屏名称中。“我的”在资料就绪后从资料头开始。需要返回上一级时，共享浏览页顶栏会保留返回按钮。底部的四个分支和中央发布动作保持原位。首页当前布局见[首页搜索与筛选候选](../architecture/home-search-candidate.md)。其他主栏见[主栏与功能页布局候选](../architecture/mobile-ui-space-candidate.md)。
+
+启动门禁包裹 `/home`、`/moments`、`/notifications`、`/me` 四个保状态分支，底栏固定为“首页 / 动态 / 发布 / 消息 / 我的”；中央粉色“发布”是动作而非分支，从首页宽搜索框和动态顶栏进入 `/search` 后可直接输入，公开 `/appearance` 由游客“我的”和登录后的账号设置进入。系统启动层只承担 Flutter 第一帧之前不可避免的过渡，Android 按系统日夜模式显示白色或 Foundation 夜间底色，iOS 保持白底，不显示标识或文案；从 Flutter 首帧开始使用已恢复或跟随系统解析后的主题，品牌加载页、系统状态栏和导航栏同步采用当前语义色。Android 冷启动的零尺寸预热帧只保留空白，拿到有效 viewport 后才构建品牌内容。四个分支与壳容器间瞬时切换并保留状态；Android 真实业务页入栈和返回由应用主题统一提供 180ms 水平位移，不缩放或淡化当前页。门禁结合构建策略、契约兼容性与安装包实际可用性决定继续进入、推荐更新、强制更新或等待新版；Android 先用 `/meta.mobileCompatibility` 的 HTTPS 地址校验下载响应元数据，确认包名、构建、版本名、大小和 SHA-256 后才显示更新动作，下载验证后唤起系统安装器，iOS 外跳 TestFlight。任一主导航分支点击发布都会在按钮上方打开“发布主题帖 / 发布动态”两项锚点气泡，选择后进入受保护的 `/compose/thread` 或 `/compose/moment`；外部点击只关闭气泡，不触发底栏后方页面。入口统一朗读“发布内容”；游客登录或注册成功后恢复创建目标。登录用户的消息图标展示“通知未读 + 私聊未读/请求”的合计角标，进入分支与回前台时分别校准两类服务端事实；该角标使用 Foundation `destructive / onDestructive`，高 16dp、10sp 粗体等宽数字，超过 99 显示 `99+`，零值隐藏。消息中心的“通知 / 私聊”使用共享等宽内容页签，支持点按或在内容区左右滑动切换并通过规范 URL 保存栏目；横滑只作用于页面内部栏目，不切换底部主分支。
 
 首页、动态与消息的相邻栏目内容统一按 Foundation standard 180ms 沿切换方向轻量入场，减少动态效果时瞬时完成；页签保持稳定，动态与消息按需构建并保留已访问栏目，避免切换时整页闪烁或重复读取。
 
@@ -39,6 +45,8 @@
 Foundation v7.1.0 时间呈现候选／待验收：普通内容不足 72 小时保留相对时间，满 72 小时和未来时间显示同年短日期或跨年完整日期；读屏提供完整日期，不含时分。安全、审计、账务、预约及到期时刻保留精确时间。原始时间戳不变。普通内容时间共用一个前台分钟刷新源，恢复前台立即更新，没有消费者或进入后台时停止；不为每行创建计时器。
 
 ## 4. 用户操作流程
+
+维护公告候选／待负责人验收。启动与回到前台复用现有 `GET /meta`，首页下拉时独立复核公告，不额外执行登录或自动签到。仅在首页投放一处，支持展开、收起和关闭。到期自动移除，刷新失败时只保留仍在展示期的公告。公告内容本身不改变注册、阅读或发布权限。
 
 组件统一第一批（2026-09-19，负责人验收通过）：消息中心“全部已读”和收藏夹新建入口改用共享异步操作组件，保留原通知及目录状态；处理中不能重复触发。 入口清单、自动检查及真机步骤见[组件统一验收](../architecture/component-consistency-acceptance.md)。
 
@@ -54,11 +62,15 @@ Android 后台消息提醒默认开启，可在账号设置按设备关闭，选
 
 ## 5. API operationId 与生成类型
 
+`metaGetMeta` 的可选字段 `ApiMetaResponseDto.maintenanceNotice` 由 `MaintenanceNoticeResponseDto` 解码。公告损坏时仅剔除这一字段后用原生成类型重验，其余必填字段和版本门禁仍生效。按 UTC 比较开始和结束时间，开始时刻包含在内，到期时刻不再展示。
+
 - `metaGetMeta` → `MetaGetMeta200Response`、`ApiMetaResponseDto`、`MobileCompatibilityDto`、`MobilePlatformCompatibilityDto`。
 - `mobileReleasesDetail` → `MobileReleasesDetail200Response`、`PublicMobileReleaseDto`，公开读取，不发送登录凭据；业务 404 才视为缺失说明。App 不再调用 `mobileReleasesList`；该已部署 HTTP、历史数据与生成 SDK 保留兼容，移动端 API 覆盖清单明确登记不再提供历史浏览。
 - 后台在线提醒复用 `notificationsFindAll`、`directConversationsUnread` 与按需 `directConversationsFindAll`，不新增服务端接口。
 
 ## 6. 状态模型和数据流
+
+页面转场性能优化已通过验收。共享推入和全屏过渡在同一次动画中复用曲线与方向状态。父动画更换或页面销毁时释放监听。进入途中返回应从当前进度折返，继续遵循系统减少动画设置和已有平台返回手势。验证见[阅读跳转](../architecture/discussion-navigation-performance.md)。
 
 创作可靠性候选／待负责人验收：系统返回由应用 `WenyouRouterDelegate` 处理空初始化配置，并将连续返回合并为一次在途操作；正常 Navigator／Shell、弹层、PopScope 与根 `onExit` 保留优先级。等待退出期间配置变化时终止旧返回，不返回新页面。诊断遇空配置清空旧路由名称。离线证据与 HONOR 未覆盖边界见[创作候选](../architecture/compose-reliability-candidate.md)。
 
@@ -139,9 +151,13 @@ Android 的 Debug、Profile 和 Release 均仅支持 `arm64-v8a`，使用 ARM64 
 
 本模块页面排版统一遵循[移动端视觉基线](../architecture/visual-baseline.md)中的 Foundation v6.9.0 语义文字角色，不自定义字号或直接依赖 Material 字体槽位。
 
-遵循[导航](../architecture/navigation.md)、[网络与会话](../architecture/networking.md)、[依赖边界与架构门禁](../architecture/dependencies.md)和[Foundation v6.9.0 Flutter profile](https://github.com/morenk/wenyousite-foundation/blob/v6.9.0/docs/platforms/mobile.md)。app 组合层只连接 capability、全局外观与跨 feature 缓存失效等接口，不持有业务页面状态。亮色与黑夜只使用中央 `WenyouThemeTokens`、Foundation 语义色/等级/图标及全局 `ColorScheme`；图片内容与布局结构保持一致。原生图标与启动图只同步 Foundation 平台资产，Flutter 页面只消费 `WenyouBrandContract` 和 `WenyouBrandMark`；更新页复用中央 Token、语义图标、共享面板、状态横幅和 Foundation 最小触控目标的主按钮，以“当前构建 → 可用构建”作为版本识别元素。Android 竖屏优先；iOS 不下载 IPA，只交给 TestFlight。
+遵循[导航](../architecture/navigation.md)、[网络与会话](../architecture/networking.md)、[依赖边界与架构门禁](../architecture/dependencies.md)和[Foundation v7.6.1 Flutter profile](https://github.com/morenk/wenyousite-foundation/blob/v7.6.1/docs/platforms/mobile.md)。app 组合层只连接 capability、全局外观与跨 feature 缓存失效等接口，不持有业务页面状态。亮色与黑夜只使用中央 `WenyouThemeTokens`、Foundation 语义色/等级/图标及全局 `ColorScheme`；图片内容与布局结构保持一致。原生图标与启动图只同步 Foundation 平台资产，Flutter 页面只消费 `WenyouBrandContract` 和 `WenyouBrandMark`；更新页复用中央 Token、语义图标、共享面板、状态横幅和 Foundation 最小触控目标的主按钮，以“当前构建 → 可用构建”作为版本识别元素。Android 竖屏优先；iOS 不下载 IPA，只交给 TestFlight。
 
 ## 11. 测试场景与验收条件
+
+- [ ] 候选待真机复验。带顶部和底部安全区依次打开首页、动态、消息、我的，确认发布入口始终可用，返回首页仍是原分类。见 `test/features/app_shell/main_tabs_layout_test.dart`。
+
+- [ ] 候选待负责人复验。检查首页展开、关闭与到期，下拉刷新和恢复前台无重复提示，旧版及公告异常时仍可启动。Android 站务提醒在账号匹配前不跳转关联主题，详见[通知模块](notifications.md)。
 
 下载网关隔离 HTTP 回归覆盖固定构建 URL、private/no-store、无 Cookie HEAD→整包 GET、空正文 429 的六种原因及未知／缺失回退、服务端长 Retry-After 跨北京时间零点的等待与显式恢复、503 状态优先、跨构建限额、缓存预检不能绕过等待、已验证文件继续安装、非预期 206 拒绝和元数据完整性；应用壳与目标复核测试固定错误提示及不可绕过的强制门禁。本次非视觉增补不增加字体或样式测试。原生签名、旧正式 APP 和真实网关联调仍待隔离环境／负责人验收，见[适配记录](../architecture/private-apk-download-acceptance.md)。
 
@@ -157,7 +173,7 @@ Android 的 Debug、Profile 和 Release 均仅支持 `arm64-v8a`，使用 ARM64 
 - [x] 冷启动兼容检查接受 Markdown v3/v4/v5、拒绝更旧或未知版本；v4 映射文字块对齐能力，v5 再映射图片块对齐能力，v3 保持入口隐藏。
 - [x] 兼容元信息进入四分支应用壳，游客无需登录。
 - [x] 启动前恢复外观偏好，系统/亮色/黑夜可即时切换；游客公开可达，读写失败回退与重试完整。
-- [x] 亮暗 ThemeData、系统栏、语义 Token 对比度及黑夜外观页具有自动化回归；原生静态启动层保持白色。
+- [x] 亮暗 ThemeData、系统栏、语义 Token 对比度及黑夜外观页具有自动化回归；Android 原生启动层跟随系统明暗模式。
 - [x] 主版本未知时进入不可绕过的更新流程；安装包未就绪时显示等待页且不暴露契约版本，网络失败可重试且有请求 ID。
 - [x] 低于最低构建时显示不可跳过的强制更新；低于推荐构建时先进入应用再显示轻量横幅，可忽略并记住目标构建。
 - [x] 强制更新会预检 APK 对象；地址缺失、404 或发布元数据不完整时每 60 秒、恢复前台和手动操作重查，从等待态可无重启切换到更新入口并展示目标版本名与构建号。
@@ -174,7 +190,7 @@ Android 的 Debug、Profile 和 Release 均仅支持 `arm64-v8a`，使用 ARM64 
 - [x] 冷启动或回前台首帧稳定后发现新的完整主题、子贴、楼层、讨论、回复与私密邀请传送门时先询问再进入准确路由；取消与跳转都跨重启记住同一次复制，站外重新复制相同链接会因复制事件变化再次提示，应用内复制、混合文字、非法链接和站外链接不误触发，持久记录不含链接或邀请 token。
 - [x] Xiaomi Android 16 真机通过公网契约检查、冷启动与进程存活冒烟。
 - [x] 应用壳、启动状态在 360、400、600dp 宽度无溢出，关键控件满足 48dp 触控区。
-- [x] Android adaptive/monochrome/legacy 图标与 iOS AppIcon 均与 Foundation v6.9.0 哈希一致；Android 12+、旧版 Android 和 iOS 系统启动层只显示纯白底色，Flutter 品牌首帧的整体居中、尺寸、文案、字体、实际可见最短停留时间、零尺寸预热帧和快速就绪切换均有回归。
+- [x] Android adaptive/monochrome/legacy 图标与 iOS AppIcon 均与 Foundation v6.9.0 哈希一致；Android 12+ 和旧版 Android 的启动窗口跟随系统使用明暗底色，iOS 保持白底，Flutter 品牌首帧的整体居中、尺寸、文案、字体、实际可见最短停留时间、零尺寸预热帧和快速就绪切换均有回归。
 - [x] Android 全量备份与设备迁移明确关闭；iOS 应用名、相册用途文案、iPhone 竖屏和应用本地化声明有静态回归。
 - [ ] Android 8+ 模拟器通过启动冒烟。
 
@@ -184,9 +200,19 @@ Android 的 Debug、Profile 和 Release 均仅支持 `arm64-v8a`，使用 ARM64 
 
 当前 `/meta.mobileCompatibility` 只提供最低/推荐构建与更新地址，没有独立的安装包发布阶段字段；移动端因此通过 HTTPS HEAD 和对象元数据把缺失、404 或尚未完整发布统一收敛为等待态。后续若后端正式契约增加明确发布阶段，应先同步 OpenAPI 与生成客户端，再用服务端声明替代这层兼容推断。
 
-当前已完成构建策略门禁、全局亮色/黑夜外观、推荐更新忽略、Android HTTPS 在线下载、双层完整性/身份校验与系统安装器、iOS TestFlight 外跳、本地一键发布入口；后台常驻与横幅提醒为候选／待负责人验收。Debug 构建使用独立 `site.wenyou.app.debug` 包名，Profile 性能构建使用 `site.wenyou.app.profile`，两者都避免占用正式更新链；完整门禁与发布入口均会核对线上契约、后端 revision 和 Markdown 版本。自动测试以伪 APK 固定下载与缓存状态机，Android 原生包解析、系统覆盖和后台尽力轮询仍需用 Android 8+ 真机完成最终验收；iOS 构建与上传必须在配置签名的 macOS 上执行。后台 30 秒节拍依赖当前 Flutter 进程与系统调度，留在最近任务不代表 Dart isolate 会持续运行；Doze、厂商省电、网络中断或进程终止都可能延迟/停止检查，不承诺实时送达。V1 不申请豁免、不做 App Links、FCM、WebSocket 或开机恢复。Profile 基线只覆盖固定离线关键交互，不能替代全部真实业务路径的人工手感验收。原生启动层在 Flutter 首帧前仍是静态白色。
+当前已完成构建策略门禁、全局亮色/黑夜外观、推荐更新忽略、Android HTTPS 在线下载、双层完整性/身份校验与系统安装器、iOS TestFlight 外跳、本地一键发布入口；后台常驻与横幅提醒为候选／待负责人验收。Debug 构建使用独立 `site.wenyou.app.debug` 包名，Profile 性能构建使用 `site.wenyou.app.profile`，两者都避免占用正式更新链；完整门禁与发布入口均会核对线上契约、后端 revision 和 Markdown 版本。自动测试以伪 APK 固定下载与缓存状态机，Android 原生包解析、系统覆盖和后台尽力轮询仍需用 Android 8+ 真机完成最终验收；iOS 构建与上传必须在配置签名的 macOS 上执行。后台 30 秒节拍依赖当前 Flutter 进程与系统调度，留在最近任务不代表 Dart isolate 会持续运行；Doze、厂商省电、网络中断或进程终止都可能延迟/停止检查，不承诺实时送达。V1 不申请豁免、不做 App Links、FCM、WebSocket 或开机恢复。Profile 基线只覆盖固定离线关键交互，不能替代全部真实业务路径的人工手感验收。Android 原生启动层仅能读取系统模式，应用单独指定的外观从 Flutter 首帧生效。
 
 ## 13. 最近审查的契约版本和后端提交
+
+2026-12-18 复核已部署 Backend `a18ad7162d1d26de596c57c039a9d882dac50aec`，API `5.46.0-dev.20261217.1`。维护公告仍可缺省，旧版启动响应保持兼容。
+
+2026-12-17 复核已部署 Backend `1ab27fa3766de7b812c872108b1d9ff555044202`，API `5.45.0-dev.20261215.2`。本次后端更新未改变移动端契约、样例与指南。
+
+2026-12-14 复核 Backend `c60c45bc2192b4b33270ef7be7f32e2bbd1b80f7`，API `5.44.0-dev.20261024.3` 与本模块契约均未变化。
+
+复核 Backend `937c4a28d305f0866115f69b6fbbb855932ab40d`，API `5.45.0-dev.20261215.2`。公开 meta 新增可选维护公告。通知标题不改变移动推送协议与权限。
+
+2026-12-13 对照 Backend `74385a5dfbf79c25308f1d3ab027ad25bd5d0785` 的 `5.45.0-dev.20261207.1` 契约。此次接口变化集中在[帖子导出](../../contracts/thread-export.md)。
 
 2026-11-01 来源复核：固定已部署 Backend `19a6c4ed48829a781182527faaafce6e788e9e2e`／API `5.44.0-dev.20261024.3`。机器契约与生成客户端无变化，来源同步不改变本模块业务；见[已部署来源核对](../architecture/backend-contract-source-20261101.md)。
 
@@ -213,6 +239,8 @@ Android 的 Debug、Profile 和 Release 均仅支持 `arm64-v8a`，使用 ARM64 
 2026-10-18 契约来源复核：固定 Backend `da68203a494c6d0f6d377c23399390c2cee397f3`／API `5.40.0-dev.20261018.1`。本次只增加主题详情可选真实收藏与官方订阅总数，不改变本模块既有操作契约；消费者接入与验证见[统计契约同步](../architecture/thread-action-counts-contract-sync.md)。
 
 契约复核：固定已部署 Backend `08bbf5dbcd791270764fc2152fe9b61f683d7fa1`／API `5.39.0-dev.20261017.1`，合并音频预算错误与独立文本颜色能力。主题链正文保留颜色读取头、写入声明、保存校验和取色入口；音频上传、媒体展示与可定制工具栏继续保留。Foundation 固定正式 `v7.5.0`；独占空段、相邻彩色标题与对齐边界新增共享用例，OpenAPI 与合并基线一致。
+
+2026-10-15 Android 直连契约同步：固定 Backend `882889c5d8dc4a47893cb4fe913a0f68e536ce2f`／`5.37.0-dev.20261015.1`，新增 Web 下载信息接口；本模块既有行为保持，Mobile 继续由 `/meta` 下载策略驱动更新。来源尚未合并部署，见[直连契约同步](../architecture/android-direct-download-contract-sync.md)。
 
 2026-10-10 合并来源复核：通过官方同步入口固定到实际部署 Backend `b5f0e3bb0b99a3f9763b31e3080cb4d4f2e64045`，OpenAPI 仍为 `5.36.0-dev.20261005.1`。相对退役实施提交，机器契约、共享语料、生成客户端及本模块行为不变；仅来源登记更新，详见[退役验收记录](../architecture/retire-development-preview-acceptance.md)。
 
@@ -299,7 +327,7 @@ Android 的 Debug、Profile 和 Release 均仅支持 `arm64-v8a`，使用 ARM64 
 
 后台执行入口：`lib/core/application/background_execution.dart`、`lib/core/platform/android_background_execution_gateway.dart`、`lib/features/app_shell/application/background_reminder_runtime.dart`，Android 原生实现为 `BackgroundExecutionChannel.kt` 与 `WenyouBackgroundReminderService.kt`；设备偏好为 `lib/core/application/background_reminder_preference.dart`，候选验收见[常驻与横幅记录](../architecture/background-reminders-acceptance.md)。
 
-代码入口：`lib/app/app_theme.dart`、`lib/app/app_router.dart`、`lib/app/wenyou_app.dart`、`lib/core/application/background_online_reminders.dart`、`lib/features/app_shell/application/background_online_poller.dart`、`lib/features/app_shell/application/background_online_reminder_coordinator.dart`、`lib/features/app_shell/presentation/app_scaffold.dart`、`lib/features/app_shell/presentation/startup_gate.dart`、`lib/core/platform/android_background_notification_gateway.dart`、`lib/main.dart`、`android/app/src/main/`、`ios/Runner/Assets.xcassets/`、`test/features/app_shell/`、`integration_test/performance_test.dart`、`tool/windows/Measure-WenyouAndroidPerformance.ps1`、`tool/release-mobile-from-local.sh`。参见[设置](settings.md)、[私有发布运维](../../contracts/mobile-release-operations.md)、[Foundation v6.9.0 Flutter profile](https://github.com/morenk/wenyousite-foundation/blob/v6.9.0/docs/platforms/mobile.md)、[移动端性能基线](../architecture/performance.md)、[语义图标](../architecture/icons.md)、[导航](../architecture/navigation.md)、[网络与会话](../architecture/networking.md)、[温油钱包](wallet.md)和[站内私聊](direct-messages.md)。
+代码入口：`lib/app/app_theme.dart`、`lib/app/app_router.dart`、`lib/app/wenyou_app.dart`、`lib/core/application/background_online_reminders.dart`、`lib/features/app_shell/application/background_online_poller.dart`、`lib/features/app_shell/application/background_online_reminder_coordinator.dart`、`lib/features/app_shell/presentation/app_scaffold.dart`、`lib/features/app_shell/presentation/startup_gate.dart`、`lib/core/platform/android_background_notification_gateway.dart`、`lib/main.dart`、`android/app/src/main/`、`ios/Runner/Assets.xcassets/`、`test/features/app_shell/`、`integration_test/performance_test.dart`、`tool/windows/Measure-WenyouAndroidPerformance.ps1`、`tool/release-mobile-from-local.sh`。参见[设置](settings.md)、[私有发布运维](../../contracts/mobile-release-operations.md)、[Foundation v7.6.1 Flutter profile](https://github.com/morenk/wenyousite-foundation/blob/v7.6.1/docs/platforms/mobile.md)、[移动端性能基线](../architecture/performance.md)、[语义图标](../architecture/icons.md)、[导航](../architecture/navigation.md)、[网络与会话](../architecture/networking.md)、[温油钱包](wallet.md)和[站内私聊](direct-messages.md)。
 
 复制链接后恢复前台提示的候选与定向回归见[验收记录](../architecture/clipboard-own-link-acceptance.md)，原问题仍待负责人真机复验。
 

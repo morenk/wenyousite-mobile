@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="wenyou_brand_surface">#F3C6DD</color>
+    <!-- 与 Flutter 首帧的 WenyouFoundationDarkPalette.background 保持一致。 -->
+    <color name="wenyou_launch_night">#17131C</color>
 </resources>

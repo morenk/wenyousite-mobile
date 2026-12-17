@@ -36,6 +36,10 @@ class DiscussionWindowPrefetch {
   double? _lastPixels;
   Duration? _lastSample;
   Object? _lastRequestPosition;
+  Object? _scope;
+  int _generation = 0;
+  String? _beforeCursor;
+  String? _afterCursor;
   Future<void> Function(bool before)? _load;
 
   void update({
@@ -43,10 +47,26 @@ class DiscussionWindowPrefetch {
     required bool ready,
     required bool hasBefore,
     required bool hasAfter,
+    int paginationRevision = 0,
+    String? beforeCursor,
+    String? afterCursor,
     required Future<void> Function(bool before) load,
   }) {
-    if ((_ids.firstOrNull, _ids.lastOrNull) !=
-        (ids.firstOrNull, ids.lastOrNull)) {
+    // 同一条件下定位、取消或刷新也会废弃原窗口，不能继续等待旧补页。
+    final scope = (reading.scope, paginationRevision);
+    final changed = _scope != scope;
+    if (changed) {
+      _scope = scope;
+      _generation++;
+      _busy = false;
+      _pendingBefore = null;
+      _reversed = false;
+      _direction = 0;
+      _latencySeconds = .2;
+    }
+    if (changed ||
+        (_ids.firstOrNull, _ids.lastOrNull) !=
+            (ids.firstOrNull, ids.lastOrNull)) {
       // 窗口前插和裁剪的像素补偿不作为阅读速度。
       _lastPixels = null;
       _lastSample = null;
@@ -57,6 +77,8 @@ class DiscussionWindowPrefetch {
     _ready = ready;
     _hasBefore = hasBefore;
     _hasAfter = hasAfter;
+    _beforeCursor = beforeCursor;
+    _afterCursor = afterCursor;
     _load = load;
     _schedule();
   }
@@ -79,13 +101,15 @@ class DiscussionWindowPrefetch {
     final scroll = reading.scrollController;
     if (!scroll.hasClients) return;
     final now = _now;
-    final pixels = scroll.position.pixels;
+    final pixels = reading.scrollTravel;
     final previous = _lastPixels;
     final elapsed = _lastSample == null
         ? 0
         : (now - _lastSample!).inMicroseconds;
-    if (previous != null && (pixels - previous).abs() >= 1) {
+    if (previous != null) {
       final delta = pixels - previous;
+      // 高刷新率下慢读的单帧位移可能不足一个逻辑像素，跨帧累积。
+      if (delta.abs() < 1) return;
       _direction = delta < 0 ? -1 : 1;
       if (elapsed > 0) _speed = delta.abs() * 1000000 / elapsed;
       if (_busy && _pendingBefore != (_direction < 0)) _reversed = true;
@@ -140,6 +164,7 @@ class DiscussionWindowPrefetch {
   Future<void> _request(bool before) async {
     final position = (
       before,
+      before ? _beforeCursor : _afterCursor,
       _ids.firstOrNull,
       _ids.lastOrNull,
       reading.visibleBookmark?.id,
@@ -151,17 +176,21 @@ class DiscussionWindowPrefetch {
     _pendingBefore = before;
     _reversed = false;
     final started = _now;
+    final generation = _generation;
     try {
       await _load?.call(before);
     } finally {
-      final elapsed = (_now - started).inMicroseconds / 1000000;
-      if (elapsed > 0) _latencySeconds = elapsed;
-      final rejected = !canApply;
-      _busy = false;
-      _pendingBefore = null;
-      _reversed = false;
-      if (rejected) _lastRequestPosition = null;
-      if (!_disposed) _schedule();
+      // 已失效的慢请求不能释放新窗口的补页。
+      if (!_disposed && generation == _generation) {
+        final elapsed = (_now - started).inMicroseconds / 1000000;
+        if (elapsed > 0) _latencySeconds = elapsed;
+        final rejected = !canApply;
+        _busy = false;
+        _pendingBefore = null;
+        _reversed = false;
+        if (rejected) _lastRequestPosition = null;
+        _schedule();
+      }
     }
   }
 

@@ -5,6 +5,7 @@ import 'package:wenyousite_mobile/core/models/cursor_page.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/network/media_display_mapper.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
+import 'package:wenyousite_mobile/core/network/optional_response_metadata.dart';
 import 'package:wenyousite_mobile/features/notifications/application/notification_repository_ports.dart';
 import 'package:wenyousite_mobile/features/notifications/domain/notification_models.dart';
 import 'package:wenyousite_mobile/features/thread_identity/identity_mapping.dart';
@@ -23,10 +24,10 @@ class ApiNotificationRepository implements NotificationRepository {
     String? cursor,
   }) async {
     try {
-      final envelope = (await _api.notificationsFindAll(
-        cursor: cursor,
-        type: filter.wireValue,
-      )).data;
+      final envelope = await readWithOptionalMetadata(
+        _api.notificationsFindAll(cursor: cursor, type: filter.wireValue),
+        _withoutMalformedFields,
+      );
       if (envelope == null) {
         throw const ApiFailure(userMessage: '通知加载失败，请稍后重试。');
       }
@@ -38,6 +39,35 @@ class ApiNotificationRepository implements NotificationRepository {
     } on DioException catch (error) {
       throw ApiFailure.fromDio(error);
     }
+  }
+
+  NotificationsFindAll200Response? _withoutMalformedFields(
+    Map<String, Object?> envelope,
+  ) {
+    final rows = envelope['data'];
+    if (rows is! List<Object?>) return null;
+    final repaired = List<Object?>.of(rows);
+    var changed = false;
+    for (final (index, row) in rows.indexed) {
+      if (row is! Map<String, Object?>) continue;
+      final payload = row['payload'];
+      if (payload is! Map<String, Object?>) continue;
+      final cleaned = {...payload}
+        ..removeWhere(
+          (key, value) =>
+              (key == 'title' || key == 'campaignId') &&
+              value != null &&
+              value is! String,
+        );
+      if (cleaned.length == payload.length) continue;
+      repaired[index] = {...row, 'payload': cleaned};
+      changed = true;
+    }
+    if (!changed) return null;
+    return standardSerializers.deserializeWith(
+      NotificationsFindAll200Response.serializer,
+      {...envelope, 'data': repaired},
+    );
   }
 
   @override
@@ -118,6 +148,9 @@ class ApiNotificationRepository implements NotificationRepository {
       payload: payload == null
           ? null
           : NotificationPayload(
+              title: dto.type == NotificationResponseDtoTypeEnum.system
+                  ? payload.title
+                  : null,
               action: payload.action,
               actorName: payload.actorName,
               rpIdentity: mapRpIdentity(payload.rpIdentity),
@@ -183,12 +216,17 @@ class ApiNotificationRepository implements NotificationRepository {
       return '该评论已删除';
     }
     if (dto.moment != null || dto.momentId != null) return '该动态已删除';
-    if (dto.post != null ||
-        dto.postId != null ||
-        dto.thread != null ||
-        dto.threadId != null) {
-      return '该内容已删除';
+    if (dto.post != null || dto.postId != null) return '该内容已删除';
+    final payload = dto.payload;
+    if (dto.type == NotificationResponseDtoTypeEnum.system &&
+        (dto.target.kind == NotificationTargetResponseDtoKindEnum.thread ||
+            dto.target.kind == NotificationTargetResponseDtoKindEnum.none) &&
+        (payload?.title?.trim().isNotEmpty == true ||
+            payload?.campaignId?.trim().isNotEmpty == true)) {
+      // 失效站务通知会清空导航坐标，仍保留独立的标题或活动来源。
+      return '主题帖不可用';
     }
+    if (dto.thread != null || dto.threadId != null) return '该内容已删除';
     return '该内容已删除或不可访问';
   }
 
