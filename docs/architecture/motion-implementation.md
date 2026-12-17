@@ -8,10 +8,11 @@
 | --- | --- | --- |
 | 全屏加载、局部列表、按钮、图片、字体、音频忙碌 | `WenyouCircularProgressIndicator` / `WenyouLinearProgressIndicator` | 独立重绘；减少动画暂停循环 ticker；真实 value 继续更新；未知值保持 null，禁止假百分比 |
 | 首页、主题、动态、搜索、私信、通知、个人页等下拉刷新 | `WenyouRefreshIndicator` | 保留原生手势和 Future 生命周期；减少动画用 noSpinner 加静态忙碌提示，不暂停整个刷新控制器；失败仍由原业务界面负责 |
-| 页面路由 | `wenyou_page_transitions.dart` | 卡片由可见区域展开，普通链接沿用原过渡。保留返回栈、深链与减少动画分支 |
+| 页面路由 | `wenyou_page_transitions.dart` | Android 卡片、普通入口、全屏任务共用展开和收回。保留返回栈、深链与减少动画分支 |
 | 抽屉、菜单、弹层、键盘避让 | 共享弹层与 `wenyouOverlayMotion` | 统一策略；编辑器／资料页避让时长取 Foundation，减少动画归零；没有添加等待延时 |
 | 按钮按压、音频切换、内部引用 | 现有共享控件与 `wenyou_motion.dart` | 复用 fast／standard、标准曲线；减少动画不缩放／不补间；焦点、读屏、真实播放状态保留 |
-| 图片查看器翻页收尾 | `wenyou_image_viewer_page.dart` | 普通使用 standard，减少动画直接 jumpToPage；拖动本身仍跟随手势 |
+| 内容栏目 | `wenyou_section_transition.dart` | 点按原位接替，横拖按手势方向收尾，复用保活内容 |
+| 图片查看器 | `wenyou_image_viewer_page.dart` | 双击与翻页使用 standard，下拉回弹使用 fast，手势可接管 |
 | 表单错误定位 | 编辑器／个人资料现有 ensureVisible | 使用 standard 与共同减少动画判断，不隐藏校验错误、不制造保存进度 |
 | 主题／回复目标定位与最后收尾 | `DiscussionTargetCover` / `DiscussionTargetLoading` | 正文与循环指示器隔离重绘，现有几何稳定和 Foundation 淡出逻辑保留；无假进度、无额外强制等候 |
 | 字体加载和正文更新 | 字体服务、队列、完整性 helper、Markdown builder | 复用已解析身份；大 SHA 校验离开 UI isolate；手势生命周期稳定。原有字库预算、撤回、离线与安全校验不变 |
@@ -20,6 +21,24 @@
 | 排序、筛选、临时目标描边 | 现有共享组件 | 已有 Foundation 与减少动画分支；不顺带重写业务状态机 |
 
 这张表区分已存在的共享实现和本轮修改；不是每个页面真机视觉验收通过的声明。自动测试覆盖几何、点击、减少动画、加载生命周期及既有 Golden，实际设备掉帧仍需负责人复验或独立 Profile 测量。
+
+## 统一页面与手势反馈
+
+本轮为视觉候选，待负责人验收。下方的 Android 104 验收记录仅对应此前的安装包。
+
+- Android 真实入栈只走 `WenyouPageExpansion`，按 Foundation slow 240ms 展开、standard 180ms 收回。卡片提供可见轮廓，普通链接、工具入口、选图与全屏原图从中心展开。返回时来源消失、滚出视口或窗口尺寸改变，也按中心收回。主分支不额外推页，无来源栈的兜底与面板内的嵌套导航直接完成，iOS 保留平台手势。
+- 页面保持最终排版。卡片轮廓先遮住旧字，再露出按同一锚点缩放的新内容。转场只更新裁剪、变换和前景色，不对整页做半透明合成。展开途中退出沿同一进度折返。按压保留原命中区，正文、图片与图标独立重绘。
+- 底栏和各内容页签复用 `WenyouSectionTransition`。点按时内容原位接替，下划线由当前位置和宽度继续，横向滑动才延续松手方向。初次加载、重选、刷新和分页不重播。隐藏栏保活与暂停 ticker 的策略不变。
+- 发布按钮随锚点菜单开合转动。锚点菜单贴近触发器显现，第一帧可点，关闭立即生效。长按操作菜单沿用对话框的进退时间。系统减少动态效果时直接到位。
+- 图集双击以点击位置为中心缩放，再次触摸立即接管。适屏时，横拖停住保持当前位置，松手后只由查看器收尾。短距离下拉跟手并回弹，超过关闭阈值松手退出。多指和已放大时不触发翻页或关闭。减少动态效果时保留翻页、关闭、缩放和手动平移，取消自动补间与下拉形变。
+
+### 离线回归与真机复验
+
+基线 `be9aa9b7` 与候选使用同一组 Widget 场景。按压再取消时，静态卡片内容连同首帧的绘制次数从 13 次降到 1 次。展开卡片的连续 12 帧每帧推进 16ms，旧转场触发 12 次 `LayoutBuilder` 布局，候选未触发，详情均只构建 1 次。图集横拖 96dp 停住 90ms，原画面自行退到约 63dp，候选保持 96dp。以上是固定场景的布局、绘制和位移记录，不能推算真机帧率。
+
+定向入口包括 `test/core/navigation/wenyou_page_transitions_test.dart`、`test/core/navigation/wenyou_card_transition_test.dart`、`test/core/widgets/wenyou_card_button_test.dart`、`test/core/widgets/wenyou_filter_controls_test.dart`、`test/core/widgets/wenyou_anchored_popover_test.dart`、`test/core/widgets/wenyou_modal_action_menu_test.dart`、`test/core/widgets/image_gallery_gestures_test.dart` 和 `test/features/app_shell/main_tabs_layout_test.dart`。
+
+真机需在日间、夜间和减少动态效果下复验。分别从窄卡片、私聊行、账号设置和原图进入并立即返回，检查边缘、文字交接和滚动位置。连续改选底栏与栏目，再用横拖、双击、下拉和双指接管，留意跳帧、误触和回弹。偶发掉帧的设备、路径与帧时间仍待按[性能基线](performance.md)采集。
 
 ## 夜间列表与卡片展开
 

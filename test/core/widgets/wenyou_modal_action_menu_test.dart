@@ -63,7 +63,7 @@ void main() {
     );
 
     await tester.tap(find.byKey(const Key('modal-trigger')));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     final menu = find.byKey(const Key('wenyou-modal-action-menu'));
     expect(menu, findsOneWidget);
@@ -87,15 +87,15 @@ void main() {
     );
 
     await tester.tapAt(const Offset(8, 8));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(menu, findsNothing);
 
     await tester.tap(find.byKey(const Key('modal-trigger')));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(menu, findsOneWidget);
 
     await tester.tap(find.byKey(const Key('wenyou-modal-action-close')));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(menu, findsNothing);
   });
 
@@ -161,7 +161,7 @@ void main() {
     );
 
     await tester.tap(find.byKey(const Key('large-modal-trigger')));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     final first = tester.getRect(find.byKey(const Key('large-action-1')));
     final third = tester.getRect(find.byKey(const Key('large-action-3')));

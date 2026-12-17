@@ -47,6 +47,13 @@ void main() {
 
     await tester.tap(find.byKey(const Key('popover-trigger')));
     await tester.pump();
+    final action = find.byKey(const ValueKey('popover-action-0'));
+    expect(action.hitTestable(), findsOneWidget);
+    expect(tester.getSize(action), const Size(56, 72));
+    final start = tester.getRect(action);
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(tester.getRect(action).width, inExclusiveRange(start.width, 56));
+    await tester.pumpAndSettle();
 
     final first = tester.getRect(
       find.byKey(const ValueKey('popover-action-0')),

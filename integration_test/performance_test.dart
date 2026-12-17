@@ -2,14 +2,20 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_theme.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/application/appearance_preference.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_card_transition.dart'
+    show WenyouCardTransition;
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_markdown.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/moments/domain/moment_models.dart';
+import 'package:wenyousite_mobile/features/moments/presentation/moment_waterfall_card.dart';
+import 'package:wenyousite_mobile/features/moments/presentation/moment_waterfall_sliver.dart';
 import 'package:wenyousite_mobile/features/moments/presentation/moment_widgets.dart';
 import 'package:wenyousite_mobile/features/settings/presentation/appearance_settings_page.dart';
 
@@ -21,6 +27,7 @@ void main() {
 
     await _measureAppearanceSwap(binding, tester);
     await _measureStandardNavigation(binding, tester);
+    await _measureCardNavigation(binding, tester);
     await _measureMomentFeedScroll(binding, tester);
     await _measureMarkdownTimelineScroll(binding, tester);
   });
@@ -82,8 +89,72 @@ Future<void> _measureStandardNavigation(
   }, reportKey: 'standard_navigation');
 }
 
-Future<void> _openAndCloseRoute(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('open-standard-route')));
+// 普通页面和窄卡片复用同一详情负载，分别观察居中展开与真实来源裁剪。
+Future<void> _measureCardNavigation(
+  IntegrationTestWidgetsFlutterBinding binding,
+  WidgetTester tester,
+) async {
+  final router = GoRouter(
+    routes: [
+      GoRoute(
+        path: '/',
+        builder: (context, _) => Scaffold(
+          body: SafeArea(
+            child: CustomScrollView(
+              slivers: [
+                MomentWaterfallSliver(
+                  itemKeys: [for (var i = 0; i < 16; i++) ValueKey(i)],
+                  itemBuilder: (context, index) => Builder(
+                    builder: (card) => MomentWaterfallCard(
+                      moment: _moment(index),
+                      onTap: () => context.push<void>(
+                        '/detail',
+                        extra: WenyouCardOrigin.capture(card),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      wenyouCardRoute(
+        path: '/detail',
+        name: 'benchmark-detail',
+        builder: (_, _) => const _NavigationDestination(),
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(
+    MaterialApp.router(
+      routerConfig: router,
+      theme: AppTheme.light,
+      themeAnimationStyle: AnimationStyle.noAnimation,
+      debugShowCheckedModeBanner: false,
+    ),
+  );
+  await tester.pumpAndSettle();
+  const source = Key('moment-open-benchmark-0');
+  await tester.tap(find.byKey(source));
+  await tester.pumpAndSettle();
+  // 没有拿到卡片来源时必须停止，避免把退化为居中展开的普通页面计为卡片。
+  expect(find.byType(WenyouCardTransition), findsOneWidget);
+  await tester.tap(find.byKey(const Key('close-standard-route')));
+  await tester.pumpAndSettle();
+  await binding.watchPerformance(() async {
+    for (var index = 0; index < 8; index++) {
+      await _openAndCloseRoute(tester, source: source);
+    }
+  }, reportKey: 'card_navigation');
+}
+
+Future<void> _openAndCloseRoute(
+  WidgetTester tester, {
+  Key source = const Key('open-standard-route'),
+}) async {
+  await tester.tap(find.byKey(source));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('close-standard-route')));
   await tester.pumpAndSettle();

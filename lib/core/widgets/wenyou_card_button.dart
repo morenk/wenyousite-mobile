@@ -50,12 +50,18 @@ class _WenyouCardButtonState extends State<WenyouCardButton> {
       borderRadius: widget.borderRadius,
       onTap: widget.onTap == null ? null : _activate,
       excludeFromSemantics: widget.excludeFromSemantics,
+      splashFactory: NoSplash.splashFactory,
       onHighlightChanged: _highlight,
       child: AnimatedScale(
         scale: animate && _pressed ? .987 : 1,
-        duration: animate ? WenyouFoundationMotion.fast : Duration.zero,
+        duration: !animate
+            ? Duration.zero
+            : _pressed
+            ? WenyouFoundationMotion.fast
+            : WenyouFoundationMotion.standard,
         curve: wenyouStandardMotionCurve,
-        child: widget.child,
+        // 只更新按压变换，避免每帧重画卡片内的封面、正文和图标。
+        child: RepaintBoundary(child: widget.child),
       ),
     );
   }

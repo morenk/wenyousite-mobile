@@ -154,6 +154,50 @@ void main() {
     });
   }
 
+  testWidgets('窄卡片标题跟随左边缘，转场不对整页做半透明合成', (tester) async {
+    final scene = _Scene();
+    await scene.show(tester);
+    await scene.open(tester);
+    final target = find.byKey(_destination);
+    final visibility = find
+        .descendant(
+          of: find.byType(WenyouCardTransition),
+          matching: find.byType(Opacity),
+        )
+        .first;
+    var last = _outline(tester);
+    var shown = false;
+    for (var frame = 1; frame <= 15; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final shape = _outline(tester);
+      expect(shape.width, greaterThanOrEqualTo(last.width));
+      expect(shape.height, greaterThanOrEqualTo(last.height));
+      if (frame == 1) {
+        // 第一帧不过早用掉大半行程。
+        expect(
+          shape.height - last.height,
+          lessThan((_screen.height - last.height) / 10),
+        );
+      }
+      final alpha = tester.widget<Opacity>(visibility).opacity;
+      expect(alpha, anyOf(0.0, 1.0));
+      if (alpha == 1) {
+        shown = true;
+        final topLeft = tester.getTopLeft(target);
+        expect(topLeft.dx, closeTo(shape.left, .01));
+        expect(topLeft.dy, closeTo(shape.top, .01));
+      } else {
+        expect(shown, isFalse);
+        expect(target.hitTestable(), findsNothing);
+      }
+      last = shape;
+    }
+    expect(shown, isTrue);
+    expect(scene.builds, 1);
+    expect(last.outerRect, Offset.zero & _screen);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('展开中立刻返回没有跳帧，随后直达同一详情不携带上次的来源', (tester) async {
     final scene = _Scene();
     await scene.show(tester);
@@ -187,7 +231,12 @@ void main() {
     scene.router.pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
-    expect(_clip(tester).clipBehavior, Clip.none);
+    final frame = _outline(tester);
+    expect(
+      (frame.center - _screen.center(Offset.zero)).distance,
+      lessThan(.01),
+    );
+    expect(frame.width, inExclusiveRange(_screen.width * .9, _screen.width));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
@@ -216,11 +265,14 @@ void main() {
     scene.router.pop();
     await tester.pump();
     await tester.pump(WenyouFoundationMotion.standard ~/ 2);
-    expect(_clip(tester).clipBehavior, Clip.none);
+    const resized = Size(590, 600);
+    final outline = _clip(tester).clipper!.getClip(resized);
     expect(
-      tester.getRect(find.byKey(_destination)),
-      const Rect.fromLTWH(0, 0, 590, 600),
+      (outline.center - resized.center(Offset.zero)).distance,
+      lessThan(.01),
     );
+    expect(outline.width, inExclusiveRange(resized.width * .9, resized.width));
+    expect(tester.getSize(find.byKey(_destination)), resized);
     await tester.pumpAndSettle();
     expect(find.byKey(_card), findsOneWidget);
     expect(tester.takeException(), isNull);

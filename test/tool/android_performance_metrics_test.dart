@@ -16,6 +16,26 @@ void main() {
     expect(report['profilePackage'], 'site.wenyou.app.profile');
   });
 
+  test('普通页面通过时，卡片转场单独统计光栅化超预算帧', () {
+    final runs = [_run(4000), _run(4000), _run(4000)];
+    for (final run in runs.take(2)) {
+      run['card_navigation'] = {
+        ..._scenario(4000),
+        'frame_rasterizer_times': [...List<int>.filled(98, 4000), 19000, 20000],
+      };
+    }
+    final report = evaluateAndroidPerformance(
+      runs: runs,
+      device: const {},
+      sourceRevision: 'sample',
+      generatedAt: DateTime.utc(2026, 8, 26),
+    );
+    final scenes = report['scenarios']! as Map<String, Object?>;
+    expect((scenes['standard_navigation']! as Map)['passed'], isTrue);
+    expect((scenes['card_navigation']! as Map)['passed'], isFalse);
+    expect(report['passed'], isFalse);
+  });
+
   test('任一场景的中位数超出预算时门禁失败', () {
     final runs = [_run(4000), _run(5000), _run(6000)];
     for (final run in runs) {

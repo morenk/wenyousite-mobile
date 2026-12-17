@@ -46,17 +46,7 @@ void main() {
       for (var frame = 0; frame < 20; frame++) {
         await show(first);
       }
-      if (fullscreen) {
-        final fade = tester.widget<FadeTransition>(find.byType(FadeTransition));
-        expect(fade.child, isA<SizedBox>());
-        expect(fade.opacity.value, inExclusiveRange(0, 1));
-      } else {
-        final slide = tester.widget<SlideTransition>(
-          find.byType(SlideTransition),
-        );
-        expect(slide.child, isA<SizedBox>());
-        expect(slide.position.value.dx, inExclusiveRange(0, 1));
-      }
+      expect(_outline(tester).width, inExclusiveRange(0, 800));
       expect(first.listeners, hasLength(1));
       await show(next);
       expect(first.listeners, isEmpty);
@@ -65,7 +55,7 @@ void main() {
       expect(next.listeners, isEmpty);
     });
   }
-  testWidgets('Android 普通路由只使用 180ms 横向位移', (tester) async {
+  testWidgets('Android 普通路由从中心展开，折返连贯且正文只构建一次', (tester) async {
     final observer = _RecordingNavigatorObserver();
     var destinationBuilds = 0;
     await tester.pumpWidget(
@@ -94,29 +84,28 @@ void main() {
     await tester.pump();
 
     final route = observer.lastPushed! as PageRoute<void>;
-    expect(route.transitionDuration, WenyouFoundationMotion.standard);
+    expect(route.transitionDuration, WenyouFoundationMotion.slow);
     expect(route.reverseTransitionDuration, WenyouFoundationMotion.standard);
+    await tester.pump();
+    final initial = _outline(tester);
+    expect(initial.center, const Offset(400, 300));
+    expect(initial.width, inExclusiveRange(0, 800));
     await tester.pump(const Duration(milliseconds: 90));
-    expect(_movingSlides(tester), hasLength(1));
-    expect(find.byType(FadeTransition), findsNothing);
+    final entering = _outline(tester);
+    expect(entering.width, inExclusiveRange(initial.width, 800));
+    expect((entering.center - initial.center).distance, lessThan(.01));
+    expect(find.byType(SlideTransition), findsNothing);
     expect(destinationBuilds, 1);
-
-    final entering = _movingSlides(tester).single.position.value;
-    expect(entering.dy, 0);
     Navigator.of(tester.element(find.text('目标页'))).pop();
     await tester.pump();
-    expect(
-      _movingSlides(tester).single.position.value.dx,
-      closeTo(entering.dx, .001),
-    );
+    expect(_outline(tester), entering);
     await tester.pump(const Duration(milliseconds: 45));
-    expect(_movingSlides(tester), hasLength(1));
-    expect(find.byType(FadeTransition), findsNothing);
+    expect(_outline(tester).width, lessThan(entering.width));
     expect(destinationBuilds, 1);
     await tester.pumpAndSettle();
   });
 
-  testWidgets('全屏媒体只使用 120ms 淡化', (tester) async {
+  testWidgets('全屏媒体沿用页面展开与收回，保持全屏任务语义', (tester) async {
     final observer = _RecordingNavigatorObserver();
     await tester.pumpWidget(
       MaterialApp(
@@ -141,13 +130,20 @@ void main() {
 
     final route = observer.lastPushed! as PageRoute<void>;
     expect(route.fullscreenDialog, isTrue);
-    expect(route.transitionDuration, WenyouFoundationMotion.fast);
-    expect(route.reverseTransitionDuration, WenyouFoundationMotion.fast);
+    expect(route.transitionDuration, WenyouFoundationMotion.slow);
+    expect(route.reverseTransitionDuration, WenyouFoundationMotion.standard);
     await tester.pump(const Duration(milliseconds: 60));
-    final fade = tester.widget<FadeTransition>(find.byType(FadeTransition));
-    expect(fade.opacity.value, inExclusiveRange(0, 1));
-    expect(_movingSlides(tester), isEmpty);
+    final open = _outline(tester);
+    expect((open.center - const Offset(400, 300)).distance, lessThan(.01));
+    expect(open.height, inExclusiveRange(0, 600));
     await tester.pumpAndSettle();
+    expect(_outline(tester), const Rect.fromLTWH(0, 0, 800, 600));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(WenyouFoundationMotion.standard ~/ 2);
+    expect(_outline(tester).height, inExclusiveRange(0, 600));
+    await tester.pumpAndSettle();
+    expect(find.text('查看'), findsOneWidget);
   });
 
   testWidgets('关闭动画时页面路由降为零时长', (tester) async {
@@ -230,9 +226,11 @@ class _RecordingNavigatorObserver extends NavigatorObserver {
   }
 }
 
-List<SlideTransition> _movingSlides(WidgetTester tester) {
-  return tester
-      .widgetList<SlideTransition>(find.byType(SlideTransition))
-      .where((transition) => transition.position.value.dx.abs() > 0.001)
-      .toList();
+Rect _outline(WidgetTester tester) {
+  final clips = tester
+      .widgetList<ClipRRect>(find.byType(ClipRRect))
+      .where((clip) => clip.clipper != null);
+  return clips
+      .map((clip) => clip.clipper!.getClip(const Size(800, 600)).outerRect)
+      .reduce((a, b) => a.width < b.width ? a : b);
 }

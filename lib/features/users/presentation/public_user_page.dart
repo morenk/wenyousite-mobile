@@ -10,6 +10,7 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_anchored_popover.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_nested_scroll.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_section_transition.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/reports/domain/report_models.dart';
 import 'package:wenyousite_mobile/features/reports/presentation/report_widgets.dart';
@@ -149,36 +150,41 @@ class _PublicUserPageState extends ConsumerState<PublicUserPage> {
             ],
             body: state.profile!.isDeactivated
                 ? const SizedBox.shrink()
-                : _showMoments
-                ? widget.userMoments?.builder(widget.userId) ??
-                      Center(
-                        child: TextButton(
-                          onPressed: () => context.pushNamed(
-                            'user-moments',
-                            pathParameters: {'userId': widget.userId},
+                : WenyouSectionTransition(
+                    selection: _showMoments ? 'moments' : state.activeTab.name,
+                    child: _showMoments
+                        ? widget.userMoments?.builder(widget.userId) ??
+                              Center(
+                                child: TextButton(
+                                  onPressed: () => context.pushNamed(
+                                    'user-moments',
+                                    pathParameters: {'userId': widget.userId},
+                                  ),
+                                  child: const Text('查看动态'),
+                                ),
+                              )
+                        : CustomScrollView(
+                            key: PageStorageKey(
+                              'public-user-${widget.userId}-${state.activeTab.name}',
+                            ),
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            slivers: [
+                              const WenyouNestedScrollInset(),
+                              SliverPadding(
+                                padding: _pagePadding(context),
+                                sliver: PublicUserContentSectionSliver(
+                                  tab: state.activeTab,
+                                  state: state,
+                                  onRetry: ref
+                                      .read(provider.notifier)
+                                      .retryActive,
+                                  onLoadMore: ref
+                                      .read(provider.notifier)
+                                      .loadMoreActive,
+                                ),
+                              ),
+                            ],
                           ),
-                          child: const Text('查看动态'),
-                        ),
-                      )
-                : CustomScrollView(
-                    key: PageStorageKey(
-                      'public-user-${widget.userId}-${state.activeTab.name}',
-                    ),
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      const WenyouNestedScrollInset(),
-                      SliverPadding(
-                        padding: _pagePadding(context),
-                        sliver: PublicUserContentSectionSliver(
-                          tab: state.activeTab,
-                          state: state,
-                          onRetry: ref.read(provider.notifier).retryActive,
-                          onLoadMore: ref
-                              .read(provider.notifier)
-                              .loadMoreActive,
-                        ),
-                      ),
-                    ],
                   ),
           ),
         ),

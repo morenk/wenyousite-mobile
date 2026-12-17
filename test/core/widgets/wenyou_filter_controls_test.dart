@@ -223,14 +223,68 @@ void main() {
     expect(tester.getCenter(indicator).dx, 90);
     await tester.pump(const Duration(milliseconds: 60));
     final mid = tester.getCenter(indicator).dx;
+    final stretch = tester.getRect(indicator).width;
     expect(mid, inExclusiveRange(180, 270));
+    expect(stretch, inExclusiveRange(24, 34));
     await tester.tap(find.byKey(const ValueKey('test-tab-0')));
     await tester.pump();
     expect(tester.getCenter(indicator).dx, closeTo(mid, .01));
+    expect(tester.getRect(indicator).width, closeTo(stretch, .01));
     await tester.pumpAndSettle();
     expect(tester.getCenter(indicator).dx, 90);
+    expect(tester.getRect(indicator).width, closeTo(24, .01));
   });
 
+  testWidgets('点按改选不横移，横拖和归位不会逐帧重绘静态列表', (tester) async {
+    var selected = 0;
+    var paints = 0;
+    const key = Key('section');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, update) => Column(
+              children: [
+                TextButton(
+                  onPressed: () => update(() => selected = 1),
+                  child: const Text('改选'),
+                ),
+                Expanded(
+                  child: WenyouSwipeTabRegion<int>(
+                    values: const [0, 1],
+                    selected: selected,
+                    onSelected: (value) => update(() => selected = value),
+                    child: CustomPaint(
+                      key: key,
+                      painter: _PaintCounter(() => paints++),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final body = find.byKey(key);
+    final center = tester.getCenter(body);
+    await tester.tap(find.text('改选'));
+    await tester.pump();
+    expect(tester.getCenter(body).dx, closeTo(center.dx, .01));
+    await tester.pumpAndSettle();
+    final initial = paints;
+    final drag = await tester.startGesture(center);
+    for (var i = 0; i < 5; i++) {
+      await drag.moveBy(const Offset(20, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(tester.getCenter(body).dx, greaterThan(center.dx));
+    await drag.cancel();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(body), center);
+    expect(paints, initial);
+  });
   testWidgets('内容滑动区按方向播放切栏动画并忽略短滑与边界', (tester) async {
     var selected = 1;
 
@@ -727,4 +781,13 @@ class _FourTabGoldenFixture extends StatelessWidget {
       onSelected: (_) {},
     );
   }
+}
+
+class _PaintCounter extends CustomPainter {
+  _PaintCounter(this.onPaint);
+  final VoidCallback onPaint;
+  @override
+  void paint(Canvas canvas, Size size) => onPaint();
+  @override
+  bool shouldRepaint(_PaintCounter oldDelegate) => false;
 }

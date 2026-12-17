@@ -1,6 +1,7 @@
 const androidPerformanceScenarioKeys = <String>[
   'appearance_swap',
   'standard_navigation',
+  'card_navigation',
   'moment_feed_scroll',
   'markdown_timeline_scroll',
 ];

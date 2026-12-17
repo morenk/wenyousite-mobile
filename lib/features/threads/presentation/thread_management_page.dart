@@ -12,6 +12,7 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_confirmation_dialog.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_edit_conflict_dialog.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_section_transition.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_settings_body.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_sheet.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
@@ -164,26 +165,29 @@ class _ThreadManagementPageState extends ConsumerState<ThreadManagementPage> {
               enabled: !state.isDeleting,
             ),
             Expanded(
-              child: switch (state.phase) {
-                ThreadManagementPhase.loading => const WenyouPageBody(
-                  child: WenyouDetailSkeleton(label: '正在加载主题管理'),
-                ),
-                ThreadManagementPhase.failed => _ManagementFatalState(
-                  failureMessage: state.failure?.userMessage,
-                  detail: wenyouFailureDetail(state.failure),
-                  onRetry: () => ref.read(provider.notifier).load(),
-                ),
-                ThreadManagementPhase.ready => switch (_section) {
-                  ThreadManagementSection.settings => _buildSettings(
-                    state,
-                    bootstrap!,
+              child: WenyouSectionTransition(
+                selection: _section,
+                child: switch (state.phase) {
+                  ThreadManagementPhase.loading => const WenyouPageBody(
+                    child: WenyouDetailSkeleton(label: '正在加载主题管理'),
                   ),
-                  ThreadManagementSection.subthreads =>
-                    SubthreadManagementContent(threadId: widget.threadId),
-                  ThreadManagementSection.members =>
-                    ThreadMemberManagementContent(threadId: widget.threadId),
+                  ThreadManagementPhase.failed => _ManagementFatalState(
+                    failureMessage: state.failure?.userMessage,
+                    detail: wenyouFailureDetail(state.failure),
+                    onRetry: () => ref.read(provider.notifier).load(),
+                  ),
+                  ThreadManagementPhase.ready => switch (_section) {
+                    ThreadManagementSection.settings => _buildSettings(
+                      state,
+                      bootstrap!,
+                    ),
+                    ThreadManagementSection.subthreads =>
+                      SubthreadManagementContent(threadId: widget.threadId),
+                    ThreadManagementSection.members =>
+                      ThreadMemberManagementContent(threadId: widget.threadId),
+                  },
                 },
-              },
+              ),
             ),
           ],
         ),

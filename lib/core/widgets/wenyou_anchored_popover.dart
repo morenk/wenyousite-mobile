@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
 
 enum WenyouPopoverPlacement { above, below }
@@ -171,7 +172,11 @@ class _WenyouAnchoredPopoverState extends State<WenyouAnchoredPopover> {
               container: true,
               explicitChildNodes: true,
               label: widget.semanticLabel,
-              child: widget.popoverBuilder(context, _close),
+              child: _PopoverContents(
+                placement: widget.placement,
+                alignment: widget.alignment,
+                child: widget.popoverBuilder(context, _close),
+              ),
             ),
           )
         else
@@ -180,6 +185,41 @@ class _WenyouAnchoredPopoverState extends State<WenyouAnchoredPopover> {
       builder: (context, _, _) => KeyedSubtree(
         key: _anchorKey,
         child: widget.anchorBuilder(context, handle),
+      ),
+    );
+  }
+}
+
+/// MenuAnchor 继续管理焦点、外部点击和即时关闭。面板本身一次定位，
+/// 选项从靠近触发器的一侧显现，避免重新测量或推迟第一帧的点击。
+class _PopoverContents extends StatelessWidget {
+  const _PopoverContents({
+    required this.placement,
+    required this.alignment,
+    required this.child,
+  });
+
+  final WenyouPopoverPlacement placement;
+  final WenyouPopoverAlignment alignment;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final pivot = AlignmentDirectional(switch (alignment) {
+      WenyouPopoverAlignment.start => -1,
+      WenyouPopoverAlignment.center => 0,
+      WenyouPopoverAlignment.end => 1,
+    }, placement == WenyouPopoverPlacement.above ? 1 : -1);
+    return TweenAnimationBuilder<double>(
+      duration: wenyouMotionDuration(context, WenyouFoundationMotion.fast),
+      curve: wenyouStandardMotionCurve,
+      tween: Tween(begin: 0, end: 1),
+      child: child,
+      builder: (context, t, child) => Transform.scale(
+        alignment: pivot,
+        scale: .96 + .04 * t,
+        transformHitTests: false,
+        child: Opacity(opacity: .32 + .68 * t, child: child),
       ),
     );
   }
