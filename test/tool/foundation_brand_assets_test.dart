@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 
 void main() {
   test('原生品牌资源与 Foundation v7.6.1 生成清单一致', () async {
@@ -93,7 +94,46 @@ void main() {
     }
   });
 
-  test('系统启动过渡保持纯白且应用图标声明 adaptive 与 monochrome', () async {
+  test('Android 夜间启动和 Flutter 接管前的窗口沿用夜间背景', () async {
+    const root = 'android/app/src/main/res';
+    final before12 = await File('$root/values-night/styles.xml').readAsString();
+    final from12 = await File(
+      '$root/values-night-v31/styles.xml',
+    ).readAsString();
+    for (final xml in [before12, from12]) {
+      expect(xml, isNot(contains('@android:color/white')));
+      expect(xml, isNot(contains('@drawable/launch_background')));
+      expect(xml, isNot(contains('Theme.Light')));
+      for (final name in ['LaunchTheme', 'NormalTheme']) {
+        final style = xml.split('name="$name"').last.split('</style>').first;
+        expect(
+          style,
+          contains(
+            'name="android:windowBackground">@color/wenyou_launch_night',
+          ),
+        );
+      }
+    }
+    for (final attribute in [
+      'windowSplashScreenBackground',
+      'windowSplashScreenIconBackgroundColor',
+    ]) {
+      expect(
+        from12,
+        contains('name="android:$attribute">@color/wenyou_launch_night'),
+      );
+    }
+    expect(from12, contains('@drawable/splash_transparent'));
+    final colors = await File('$root/values/colors.xml').readAsString();
+    final rgb = WenyouFoundationDarkPalette.background
+        .toARGB32()
+        .toRadixString(16)
+        .substring(2)
+        .toUpperCase();
+    expect(colors, contains('<color name="wenyou_launch_night">#$rgb</color>'));
+  });
+
+  test('Android 默认与 iOS 启动保持白底，应用图标声明 adaptive 与 monochrome', () async {
     final adaptive = await File(
       'android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml',
     ).readAsString();

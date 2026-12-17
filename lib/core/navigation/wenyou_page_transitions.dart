@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_card_transition.dart';
+
+export 'package:wenyousite_mobile/core/navigation/wenyou_card_transition.dart'
+    show WenyouCardOrigin;
 
 /// Transient navigation intent that must never be persisted in a route URL.
 enum WenyouRouteTransitionIntent { instantFallback }
@@ -40,13 +44,55 @@ NoTransitionPage<T> wenyouInstantPage<T>({
   return NoTransitionPage<T>(key: key, child: child);
 }
 
-/// Creates a declarative page that follows the app theme transition policy.
-MaterialPage<T> wenyouStandardPage<T>({
-  required LocalKey key,
-  required Widget child,
-}) {
-  return MaterialPage<T>(key: key, child: child);
-}
+/// 同一个详情入口可以来自列表、分享链接或通知。只有显式携带卡片来源
+/// 的点击才展开。页面身份、业务参数、返回结果都沿用 go_router。
+GoRoute wenyouCardRoute({
+  required String path,
+  required String name,
+  required GoRouterWidgetBuilder builder,
+}) => GoRoute(
+  path: path,
+  name: name,
+  pageBuilder: (context, state) {
+    final child = Builder(builder: (context) => builder(context, state));
+    final origin = state.extra;
+    if (origin == WenyouRouteTransitionIntent.instantFallback) {
+      return wenyouInstantPage<void>(key: state.pageKey, child: child);
+    }
+    final arguments = {...state.pathParameters, ...state.uri.queryParameters};
+    if (origin is! WenyouCardOrigin ||
+        Theme.of(context).platform != TargetPlatform.android) {
+      return MaterialPage<Object?>(
+        key: state.pageKey,
+        name: name,
+        arguments: arguments,
+        restorationId: state.pageKey.value,
+        child: child,
+      );
+    }
+    return CustomTransitionPage<Object?>(
+      key: state.pageKey,
+      name: name,
+      arguments: arguments,
+      restorationId: state.pageKey.value,
+      transitionDuration: wenyouMotionDuration(
+        context,
+        WenyouFoundationMotion.slow,
+      ),
+      reverseTransitionDuration: wenyouMotionDuration(
+        context,
+        WenyouFoundationMotion.standard,
+      ),
+      transitionsBuilder: (context, animation, _, child) =>
+          WenyouCardTransition(
+            origin: origin,
+            animation: animation,
+            child: child,
+          ),
+      child: child,
+    );
+  },
+);
 
 /// Pushes a full-screen task with the shared lightweight modal transition.
 Future<T?> pushWenyouFullscreenPage<T>({

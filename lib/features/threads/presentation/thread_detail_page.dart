@@ -6,6 +6,7 @@ import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/core/application/failure_mapping.dart';
 import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
 import 'package:wenyousite_mobile/core/diagnostics/debug_diagnostic_console.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/widgets/discussion_navigation.dart';
 import 'package:wenyousite_mobile/core/widgets/discussion_navigation_feedback.dart';
@@ -832,6 +833,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
           target.floor.id,
           postId: focusedReplyId,
         ),
+        extra: WenyouCardOrigin.forReplacement(context),
       );
     });
   }
@@ -950,11 +952,16 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
     context.pushNamed('login', queryParameters: {'returnTo': _location});
   }
 
-  void _openDiscussion(ThreadFloorModel floor, {String? focusedReplyId}) {
+  void _openDiscussion(
+    ThreadFloorModel floor, {
+    String? focusedReplyId,
+    WenyouCardOrigin? origin,
+  }) {
     context.pushNamed(
       'post-replies',
       pathParameters: {'threadId': widget.threadId, 'postId': floor.id},
       queryParameters: {'post': ?focusedReplyId},
+      extra: origin,
     );
   }
 
@@ -1027,6 +1034,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
       setState(_cancelNumberNavigation);
       context.replace(
         AppRouteLocations.thread(widget.threadId, subthreadId: subthread.id),
+        extra: WenyouCardOrigin.forReplacement(context),
       );
     }
     _quickScroll.preserveVisiblePosition();

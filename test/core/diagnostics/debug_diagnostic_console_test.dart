@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wenyousite_mobile/app/app_theme.dart';
+import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/diagnostics/debug_diagnostic_console.dart';
 
 void main() {
@@ -10,6 +12,36 @@ void main() {
 
   test('现场诊断编译开关默认关闭', () {
     expect(wenyouFieldDiagnosticsEnabled, isFalse);
+  });
+
+  testWidgets('暗色模式下诊断浮层和日志底色随应用外观变化', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        builder: (context, child) => WenyouDebugDiagnosticOverlay(
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: const Scaffold(),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('debug-diagnostic-open')));
+    await tester.pumpAndSettle();
+    final panel = tester.widget<Material>(
+      find.byKey(const Key('debug-diagnostic-panel')),
+    );
+    expect(panel.color, WenyouThemeTokens.dark.background);
+    final log = find.byKey(const Key('debug-diagnostic-text'));
+    final surface = tester.widget<DecoratedBox>(
+      find.ancestor(of: log, matching: find.byType(DecoratedBox)).first,
+    );
+    expect(
+      (surface.decoration as BoxDecoration).color,
+      WenyouThemeTokens.dark.panel,
+    );
+    expect(
+      tester.widget<SelectableText>(log).style!.color,
+      WenyouThemeTokens.dark.text,
+    );
   });
 
   test('异常诊断只保留类型与堆栈而不复制异常消息', () {

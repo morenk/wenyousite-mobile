@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/core/application/bookmark_folder_catalog.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/features/app_shell/presentation/bookmark_folder_catalog_page.dart';
 import 'package:wenyousite_mobile/features/app_shell/presentation/mobile_update_settings_link.dart';
 import 'package:wenyousite_mobile/features/moderation/presentation/moderation_appeal_page.dart';
@@ -61,7 +62,7 @@ List<RouteBase> buildAccountRoutes(Ref ref) => [
     name: AppRouteNames.moderationAppeals,
     builder: (context, state) => const ModerationAppealPage(),
   ),
-  GoRoute(
+  wenyouCardRoute(
     path: AppRoutePaths.userProfile,
     name: AppRouteNames.userProfile,
     builder: (context, state) => PublicUserPage(

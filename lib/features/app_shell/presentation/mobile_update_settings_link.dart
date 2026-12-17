@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_settings_row.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_snack_bar.dart';
 import 'package:wenyousite_mobile/features/app_shell/application/app_shell_ports.dart';
@@ -47,6 +48,7 @@ class _MobileUpdateSettingsLinkState
       setState(() => _checking = false);
       await showDialog<void>(
         context: context,
+        animationStyle: wenyouOverlayMotion(context),
         builder: (context) => MobileUpdateNoticeDialog(
           title: '发现新版本',
           update: update,

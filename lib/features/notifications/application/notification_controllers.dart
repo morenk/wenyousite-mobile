@@ -110,6 +110,8 @@ final notificationUnreadControllerProvider =
       );
     }, dependencies: [viewerScopeProvider, notificationRepositoryProvider]);
 
+enum _FirstPageRefresh { pull, poll }
+
 class NotificationListController extends StateNotifier<NotificationListState> {
   NotificationListController(this._repository, this._unread)
     : super(const NotificationListState.loading()) {
@@ -120,7 +122,7 @@ class NotificationListController extends StateNotifier<NotificationListState> {
   final NotificationUnreadController _unread;
   final _requestEpoch = RequestEpoch();
   bool _hasLoadedMore = false;
-  bool _refreshingFirstPage = false;
+  _FirstPageRefresh? _refreshingFirstPage;
   int? _pendingUnreadCount;
 
   Future<void> selectFilter(NotificationFilter filter) async {
@@ -132,6 +134,7 @@ class NotificationListController extends StateNotifier<NotificationListState> {
     if (!mounted) return;
     final nextFilter = filter ?? state.filter;
     final epoch = _requestEpoch.begin();
+    _refreshingFirstPage = null;
     _hasLoadedMore = false;
     _pendingUnreadCount = null;
     state = NotificationListState.loading(filter: nextFilter);
@@ -165,9 +168,8 @@ class NotificationListController extends StateNotifier<NotificationListState> {
     if (!mounted) return;
     if (count == 0) _pendingUnreadCount = null;
     if (count > previousCount) _pendingUnreadCount = count;
-    final pending = _pendingUnreadCount;
-    if (pending == null ||
-        _refreshingFirstPage ||
+    if (_pendingUnreadCount == null ||
+        _refreshingFirstPage != null ||
         _hasLoadedMore ||
         state.phase != NotificationListPhase.ready ||
         state.isBusy ||
@@ -176,19 +178,59 @@ class NotificationListController extends StateNotifier<NotificationListState> {
         !isVisibleAtTop()) {
       return;
     }
+    await _refreshFirstPage(isVisibleAtTop: isVisibleAtTop);
+  }
+
+  /// 回前台和重新进入消息时延续原列表。已翻页或仍有操作反馈时，
+  /// 等用户主动下拉，不用首屏响应挤掉当前阅读位置或错误提示。
+  Future<void> refreshOnReturn() async {
+    if (!mounted || _refreshingFirstPage != null) return;
+    if (state.phase == NotificationListPhase.failed) {
+      await load();
+      return;
+    }
+    if (_hasLoadedMore ||
+        state.actionFailure != null ||
+        state.loadMoreFailure != null) {
+      return;
+    }
+    await refresh();
+  }
+
+  /// 下拉时保留当前列表、滚动位置和分页游标，允许用户继续操作卡片。
+  Future<void> refresh() async {
+    if (!mounted ||
+        state.phase != NotificationListPhase.ready ||
+        state.isBusy ||
+        _refreshingFirstPage == _FirstPageRefresh.pull) {
+      return;
+    }
+    await _refreshFirstPage();
+  }
+
+  Future<void> _refreshFirstPage({bool Function()? isVisibleAtTop}) async {
+    final epoch = _requestEpoch.begin();
+    final pending = _pendingUnreadCount;
     final before = state;
+    _refreshingFirstPage = isVisibleAtTop == null
+        ? _FirstPageRefresh.pull
+        : _FirstPageRefresh.poll;
+    // 手动下拉优先于轮询。期间若切换筛选、翻页或操作通知，保留较新的结果。
     bool canApply() =>
         mounted &&
-        _pendingUnreadCount != null &&
+        _requestEpoch.isCurrent(epoch) &&
         identical(state, before) &&
-        isVisibleAtTop();
-    _refreshingFirstPage = true;
+        (isVisibleAtTop == null ||
+            (_pendingUnreadCount != null && isVisibleAtTop()));
     try {
-      final page = await runAutomaticNetworkRequests(
-        () => _repository.fetchPage(filter: before.filter),
-      );
+      final page = isVisibleAtTop == null
+          ? await _repository.fetchPage(filter: before.filter)
+          : await runAutomaticNetworkRequests(
+              () => _repository.fetchPage(filter: before.filter),
+            );
       if (!canApply()) return;
       if (_pendingUnreadCount == pending) _pendingUnreadCount = null;
+      _hasLoadedMore = false;
       state = NotificationListState(
         phase: NotificationListPhase.ready,
         filter: before.filter,
@@ -203,7 +245,7 @@ class NotificationListController extends StateNotifier<NotificationListState> {
         actionFailure: mapApplicationFailure(error, '通知更新失败，请下拉刷新。'),
       );
     } finally {
-      _refreshingFirstPage = false;
+      if (_requestEpoch.isCurrent(epoch)) _refreshingFirstPage = null;
     }
   }
 

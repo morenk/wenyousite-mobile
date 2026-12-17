@@ -10,6 +10,63 @@ import '../../support/deterministic_test_fonts.dart';
 void main() {
   setUpAll(loadDeterministicTestFonts);
 
+  testWidgets('保留页签和列表实例时，切换外观同步更新整个内容区域', (tester) async {
+    // 主栏会缓存已访问的列表。切换主题时只重建宿主页，模拟返回已访问的栏目。
+    final retained = Column(
+      children: [
+        WenyouContentTabs<int>(
+          key: const Key('retained-tabs'),
+          placement: WenyouTabPlacement.page,
+          semanticsLabel: '消息',
+          options: const [
+            WenyouFilterOption(value: 0, label: '通知'),
+            WenyouFilterOption(value: 1, label: '私聊'),
+          ],
+          selected: 0,
+          onSelected: (_) {},
+        ),
+        Expanded(
+          child: WenyouSwipeTabRegion<int>(
+            key: const Key('retained-swipe'),
+            values: const [0, 1],
+            selected: 0,
+            onSelected: (_) {},
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ],
+    );
+    final page = Builder(
+      builder: (context) => Scaffold(
+        backgroundColor: wenyouBrowsePageBackground(context),
+        body: retained,
+      ),
+    );
+    for (final theme in [AppTheme.light, AppTheme.dark, AppTheme.light]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          themeAnimationStyle: AnimationStyle.noAnimation,
+          home: page,
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final key in ['retained-tabs', 'retained-swipe']) {
+        final region = find.byKey(Key(key));
+        final box = tester.widget<ColoredBox>(
+          find.descendant(of: region, matching: find.byType(ColoredBox)).first,
+        );
+        expect(
+          box.color,
+          theme.brightness == Brightness.dark
+              ? WenyouThemeTokens.dark.background
+              : WenyouThemeTokens.light.softPanel,
+          reason: key,
+        );
+      }
+    }
+  });
+
   for (final dark in [false, true]) {
     testWidgets('顶部页签跟随页面，资料区域可保留内容表面 dark=$dark', (tester) async {
       tester.view.devicePixelRatio = 1;
@@ -162,6 +219,16 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('test-tab-1')));
     await tester.pump();
     expect(selected, 1);
+    final indicator = find.byKey(const ValueKey('test-tab-indicator'));
+    expect(tester.getCenter(indicator).dx, 90);
+    await tester.pump(const Duration(milliseconds: 60));
+    final mid = tester.getCenter(indicator).dx;
+    expect(mid, inExclusiveRange(180, 270));
+    await tester.tap(find.byKey(const ValueKey('test-tab-0')));
+    await tester.pump();
+    expect(tester.getCenter(indicator).dx, closeTo(mid, .01));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(indicator).dx, 90);
   });
 
   testWidgets('内容滑动区按方向播放切栏动画并忽略短滑与边界', (tester) async {
@@ -222,6 +289,85 @@ void main() {
     expect(tester.widget<SlideTransition>(slide).position.value.dx, isNegative);
     await tester.pumpAndSettle();
     expect(tester.widget<SlideTransition>(slide).position.value.dx, 0);
+  });
+
+  testWidgets('轻扫跟手且有阻力，取消平滑归位，快速短划切一栏，竖滑仍滚动列表', (tester) async {
+    var selected = 0;
+    var builds = 0;
+    final list = ScrollController();
+    addTearDown(list.dispose);
+    const key = Key('follow-tabs');
+    final region = find.byKey(key);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => WenyouSwipeTabRegion<int>(
+              key: key,
+              values: const [0, 1, 2],
+              selected: selected,
+              onSelected: (value) => setState(() => selected = value),
+              child: Builder(
+                builder: (context) {
+                  builds++;
+                  return ListView(
+                    controller: list,
+                    children: const [SizedBox(height: 2000)],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final initialBuilds = builds;
+    double x() => tester.getTopLeft(find.byType(ListView)).dx;
+    final gesture = await tester.startGesture(tester.getCenter(region));
+    await gesture.moveBy(const Offset(-40, 0));
+    await tester.pump();
+    final first = x();
+    expect(first, inExclusiveRange(-36, 0));
+    await gesture.moveBy(const Offset(-40, 0));
+    await tester.pump();
+    final second = x();
+    expect(second, lessThan(first));
+    expect((second - first).abs(), lessThan(first.abs()));
+    await gesture.cancel();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(x(), inExclusiveRange(second, 0));
+    await tester.pumpAndSettle();
+    expect(x(), 0);
+    expect(builds, initialBuilds);
+    expect(selected, 0);
+    final edge = await tester.startGesture(tester.getCenter(region));
+    await edge.moveBy(const Offset(90, 0));
+    await tester.pump();
+    expect(x(), 0);
+    await edge.up();
+    await tester.pumpAndSettle();
+    expect(selected, 0);
+    await tester.drag(region, const Offset(-40, 0));
+    await tester.pumpAndSettle();
+    expect(selected, 0);
+    // 约 83 Hz 的实际采样。tester.fling 固定拆成 50 次，40dp 在
+    // 速度跟踪器最后 20 次采样内不足触摸阈值，会被 Flutter 视为慢拖。
+    final flick = await tester.startGesture(tester.getCenter(region));
+    for (var i = 1; i <= 4; i++) {
+      await flick.moveBy(
+        const Offset(-10, 0),
+        timeStamp: Duration(milliseconds: i * 12),
+      );
+      await tester.pump(const Duration(milliseconds: 12));
+    }
+    await flick.up(timeStamp: const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+    expect(selected, 1);
+    await tester.drag(region, const Offset(8, -160));
+    await tester.pumpAndSettle();
+    expect(list.offset, greaterThan(0));
+    expect(selected, 1);
   });
 
   testWidgets('减少动态效果时切栏直接进入最终位置', (tester) async {

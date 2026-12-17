@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_compact_action_content.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
 
@@ -157,11 +158,24 @@ class WenyouInteractionIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return WenyouIcon(
+    final icon = WenyouIcon(
       semanticId,
       size: size,
       color: color,
       variant: selected ? WenyouIconVariant.filled : WenyouIconVariant.outline,
+    );
+    if (wenyouAnimationsDisabled(context)) return icon;
+    // 切换时只轻抬图标，保持计数、命中区域和读屏状态即时更新。
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: selected ? 1 : 0),
+      duration: WenyouFoundationMotion.standard,
+      curve: wenyouStandardMotionCurve,
+      child: icon,
+      builder: (context, t, child) => Transform.scale(
+        scale: 1 + .28 * t * (1 - t),
+        transformHitTests: false,
+        child: child,
+      ),
     );
   }
 }

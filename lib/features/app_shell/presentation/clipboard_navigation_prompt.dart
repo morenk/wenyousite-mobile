@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wenyousite_mobile/app/app_router.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/navigation/internal_reference.dart';
 import 'package:wenyousite_mobile/core/navigation/wenyou_feedback_visibility.dart';
 import 'package:wenyousite_mobile/features/app_shell/application/clipboard_navigation_coordinator.dart';
@@ -165,6 +166,7 @@ class _ClipboardNavigationPromptState
         reference.kind == InternalReferenceKind.subthread;
     final accepted = await showDialog<bool>(
       context: navigatorContext,
+      animationStyle: wenyouOverlayMotion(navigatorContext),
       useRootNavigator: true,
       barrierDismissible: false,
       builder: (dialogContext) => _ClipboardNavigationDialog(

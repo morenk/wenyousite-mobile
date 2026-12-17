@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
@@ -200,19 +201,22 @@ class _HomePageState extends ConsumerState<HomePage> {
               final thread = state.items[index];
               return WenyouContentFrame(
                 top: context.wenyouTokens.cardGap,
-                child: HomeThreadCard(
-                  key: Key('home-thread-${thread.id}'),
-                  thread: thread,
-                  category: state.categoryFor(thread.categorySlug),
-                  onTap: () => context.pushNamed(
-                    'thread-detail',
-                    pathParameters: {'threadId': thread.id},
+                child: Builder(
+                  builder: (cardContext) => HomeThreadCard(
+                    key: Key('home-thread-${thread.id}'),
+                    thread: thread,
+                    category: state.categoryFor(thread.categorySlug),
+                    onTap: () => context.pushNamed(
+                      'thread-detail',
+                      pathParameters: {'threadId': thread.id},
+                      extra: WenyouCardOrigin.capture(cardContext),
+                    ),
+                    onTagTap: (tag) => context.pushNamed(
+                      'tag-threads',
+                      pathParameters: {'tagId': tag.id},
+                    ),
+                    dense: true,
                   ),
-                  onTagTap: (tag) => context.pushNamed(
-                    'tag-threads',
-                    pathParameters: {'tagId': tag.id},
-                  ),
-                  dense: true,
                 ),
               );
             },

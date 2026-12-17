@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/navigation/wenyou_feedback_visibility.dart';
 import 'package:wenyousite_mobile/features/app_shell/application/mobile_release_controller.dart';
 import 'package:wenyousite_mobile/features/app_shell/application/mobile_update_controller.dart';
@@ -247,6 +248,7 @@ class _MobileUpdateNoticeHostState extends ConsumerState<MobileUpdateNoticeHost>
     _attempted.add(attempt);
     final route = DialogRoute<void>(
       context: navigator.context,
+      animationStyle: wenyouOverlayMotion(navigator.context),
       barrierDismissible: true,
       builder: (context) => MobileUpdateNoticeDialog(
         title: title,

@@ -1,6 +1,8 @@
 # 兼容与弃用登记
 
-## [导出帖子](../contracts/thread-export.md)（兼容增量，待负责人验收）
+## [导出帖子](../contracts/thread-export.md)（兼容增量）
+
+2026-12-18 负责人在 Android 104 上确认默认 HTML 和三种格式保存通过，详见[验收记录](CHANGELOG.md#2026-12-18-android-104-原机验收通过)。
 
 - API `5.46.0-dev.20261217.1` 新增 HTML 和图片上限码 41301。省略格式仍为 BOTH，仅包含 Markdown 与 TXT。保留所有旧选项、站务通知和公告字段，无数据迁移。
 - 先部署支持 HTML 的 Backend，再启用对应移动端构建。旧服务不支持 HTML 时可手动改选 TXT 或 Markdown，不自动重发。回退到旧契约构建会恢复“两种都要”默认项。

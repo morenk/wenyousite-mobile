@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/app/app_theme.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_card_transition.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/features/posts/domain/post_models.dart';
 import 'package:wenyousite_mobile/features/posts/presentation/post_replies_page.dart';
 import 'package:wenyousite_mobile/features/social/data/thread_subscription_repository.dart';
@@ -72,10 +74,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final systemBack in [true, false]) {
-    testWidgets('无来源旧链接打开真实回复页，${systemBack ? '系统' : '左上角'}返回原楼后可回首页', (
-      tester,
-    ) async {
+  for (final (label, fromCard, systemBack) in [
+    ('无来源旧链接打开真实回复页，系统返回原楼后可回首页', false, true),
+    ('无来源旧链接打开真实回复页，左上角返回原楼后可回首页', false, false),
+    ('卡片打开无父楼坐标的旧回复，确认归属后保持原卡片和返回位置', true, true),
+  ]) {
+    testWidgets(label, (tester) async {
       final threads = ThreadDetailPageTestFakeThreadDetailRepository(
         postTargetFutures: {
           for (final id in ['reply-1', 'floor-1'])
@@ -101,7 +105,8 @@ void main() {
         ],
       );
       addTearDown(container.dispose);
-      final router = _router('/threads/thread-1?post=reply-1');
+      const location = '/threads/thread-1?post=reply-1';
+      final router = _router(fromCard ? AppRouteLocations.home : location);
       addTearDown(router.dispose);
       await tester.pumpWidget(
         UncontrolledProviderScope(
@@ -113,6 +118,26 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      if (fromCard) {
+        final source = find.text('首页入口');
+        final bounds = tester.getRect(source);
+        final origin = WenyouCardOrigin.capture(tester.element(source));
+        expect(origin, isNotNull);
+        unawaited(router.push<void>(location, extra: origin));
+        await tester.pumpAndSettle();
+        expect(find.byType(PostRepliesPage), findsOneWidget);
+        expect(find.text('回复正文').hitTestable(), findsOneWidget);
+        final transition = tester.widget<WenyouCardTransition>(
+          find.byType(WenyouCardTransition),
+        );
+        expect(transition.origin, same(origin));
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(tester.getRect(source), bounds);
+        expect(threads.targetPostIds, ['reply-1']);
+        expect(tester.takeException(), isNull);
+        return;
+      }
       expect(find.byType(PostRepliesPage), findsOneWidget);
       expect(find.text('回复正文').hitTestable(), findsOneWidget);
       expect(router.canPop(), isFalse);
@@ -165,8 +190,9 @@ GoRouter _router(String initialLocation) => GoRouter(
       path: AppRouteLocations.home,
       builder: (_, _) => const Scaffold(body: Text('首页入口')),
     ),
-    GoRoute(
+    wenyouCardRoute(
       path: '/threads/:threadId',
+      name: 'thread-detail',
       builder: (_, state) => ThreadDetailPage(
         threadId: state.pathParameters['threadId']!,
         entryTarget: ThreadDetailEntryTarget.fromQuery(
@@ -174,7 +200,7 @@ GoRouter _router(String initialLocation) => GoRouter(
         ),
       ),
     ),
-    GoRoute(
+    wenyouCardRoute(
       path: '/threads/:threadId/posts/:postId/replies',
       name: 'post-replies',
       builder: (_, state) => PostRepliesPage(

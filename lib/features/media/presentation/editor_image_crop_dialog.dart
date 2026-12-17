@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/features/media/application/image_crop_ports.dart';
 import 'package:wenyousite_mobile/features/media/application/media_upload_task_controller.dart';
 import 'package:wenyousite_mobile/features/media/domain/media_upload_models.dart';
@@ -60,6 +61,7 @@ Future<List<MediaUploadInput>?> showEditorImageCropDialog(
   assert(inputs.isNotEmpty);
   return showDialog<List<MediaUploadInput>>(
     context: context,
+    animationStyle: wenyouOverlayMotion(context),
     useRootNavigator: false,
     barrierDismissible: false,
     builder: (_) => _EditorImageCropDialog(

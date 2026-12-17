@@ -8,6 +8,7 @@ import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_retained_tabs.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/direct_messages/application/direct_message_controllers.dart';
 import 'package:wenyousite_mobile/features/direct_messages/domain/direct_message_models.dart';
@@ -119,7 +120,7 @@ class _MessageCenterState extends ConsumerState<_MessageCenter> {
             : [MessageCenterSections.notifications],
         selected: selected,
         onSelected: _replaceSection,
-        child: IndexedStack(
+        child: WenyouRetainedTabs(
           index: selected == MessageCenterSections.directMessages ? 1 : 0,
           children: [
             _visitedSections.contains(MessageCenterSections.notifications)

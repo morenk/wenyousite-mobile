@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/application/user_facing_failure.dart';
 import 'package:wenyousite_mobile/core/models/bookmark_folder_models.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
@@ -14,6 +15,7 @@ Future<BookmarkFolderManagementAction?> showWenyouBookmarkFolderManageSheet({
 }) {
   return showModalBottomSheet<BookmarkFolderManagementAction>(
     context: context,
+    sheetAnimationStyle: wenyouOverlayMotion(context, sheet: true),
     showDragHandle: true,
     builder: (context) => SafeArea(
       top: false,
@@ -69,6 +71,7 @@ Future<BookmarkFolderItem?> showWenyouBookmarkFolderRenameDialog({
 }) {
   return showDialog<BookmarkFolderItem>(
     context: context,
+    animationStyle: wenyouOverlayMotion(context),
     builder: (_) => _BookmarkFolderRenameDialog(
       folder: folder,
       onRename: onRename,
@@ -206,6 +209,7 @@ Future<BookmarkFolderDeleteResult?> showWenyouBookmarkFolderDeleteDialog({
 }) {
   return showDialog<BookmarkFolderDeleteResult>(
     context: context,
+    animationStyle: wenyouOverlayMotion(context),
     builder: (dialogContext) {
       var deleting = false;
       UserFacingFailure? failure;

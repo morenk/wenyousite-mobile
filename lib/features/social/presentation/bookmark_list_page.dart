@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_bookmark_folder_picker.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_bookmark_manage_sheet.dart';
@@ -332,6 +333,7 @@ class _BookmarkThreadListItem extends StatelessWidget {
       onTap: () => context.pushNamed(
         'thread-detail',
         pathParameters: {'threadId': item.threadId},
+        extra: WenyouCardOrigin.capture(context),
       ),
       onTagTap: (tag) =>
           context.pushNamed('tag-threads', pathParameters: {'tagId': tag.id}),

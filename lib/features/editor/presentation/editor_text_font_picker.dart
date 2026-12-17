@@ -104,10 +104,12 @@ class _EditorTextFontPickerState extends ConsumerState<EditorTextFontPicker> {
       widget.focusNode?.unfocus();
       final picked = await showModalBottomSheet<String>(
         context: context,
+        sheetAnimationStyle: wenyouOverlayMotion(context, sheet: true),
         isScrollControlled: true,
         useSafeArea: true,
         requestFocus: true,
         builder: (context) => AnimatedPadding(
+          curve: wenyouStandardMotionCurve,
           duration: wenyouMotionDuration(
             context,
             context.wenyouTokens.feedbackDuration,

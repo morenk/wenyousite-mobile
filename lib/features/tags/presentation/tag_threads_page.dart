@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_page_failure_state.dart';
@@ -166,20 +167,23 @@ class _TagThreadsPageState extends ConsumerState<TagThreadsPage> {
             return Padding(
               padding: EdgeInsets.only(top: tokens.cardGap),
               child: WenyouConstrainedWidth(
-                child: HomeThreadCard(
-                  key: Key('tag-thread-${thread.id}'),
-                  thread: thread,
-                  category: resolveThreadCategoryPresentation(
-                    thread.categorySlug,
-                    categories: state.categories,
-                  ),
-                  onTap: () => context.pushNamed(
-                    'thread-detail',
-                    pathParameters: {'threadId': thread.id},
-                  ),
-                  onTagTap: (tag) => context.pushNamed(
-                    'tag-threads',
-                    pathParameters: {'tagId': tag.id},
+                child: Builder(
+                  builder: (cardContext) => HomeThreadCard(
+                    key: Key('tag-thread-${thread.id}'),
+                    thread: thread,
+                    category: resolveThreadCategoryPresentation(
+                      thread.categorySlug,
+                      categories: state.categories,
+                    ),
+                    onTap: () => context.pushNamed(
+                      'thread-detail',
+                      pathParameters: {'threadId': thread.id},
+                      extra: WenyouCardOrigin.capture(cardContext),
+                    ),
+                    onTagTap: (tag) => context.pushNamed(
+                      'tag-threads',
+                      pathParameters: {'tagId': tag.id},
+                    ),
                   ),
                 ),
               ),
