@@ -12,7 +12,7 @@ part 'thread_export_dto.g.dart';
 /// ThreadExportDto
 ///
 /// Properties:
-/// * [format] - 导出格式：TXT、Markdown 或两者
+/// * [format] - ZIP 内正文格式：HTML、TXT、MARKDOWN；BOTH 仅指 Markdown + TXT。省略保持 BOTH，新客户端显式选择 HTML
 /// * [includeAuthors] - 是否保留作者名
 /// * [includeTimestamps] - 是否保留时间戳
 /// * [includeFloorNumbers] - 是否保留楼层号
@@ -21,10 +21,10 @@ part 'thread_export_dto.g.dart';
 /// * [includeMedia] - 是否将站内媒体打包到 ZIP
 @BuiltValue()
 abstract class ThreadExportDto implements Built<ThreadExportDto, ThreadExportDtoBuilder> {
-  /// 导出格式：TXT、Markdown 或两者
+  /// ZIP 内正文格式：HTML、TXT、MARKDOWN；BOTH 仅指 Markdown + TXT。省略保持 BOTH，新客户端显式选择 HTML
   @BuiltValueField(wireName: r'format')
   ThreadExportDtoFormatEnum? get format;
-  // enum formatEnum {  TXT,  MARKDOWN,  BOTH,  };
+  // enum formatEnum {  HTML,  TXT,  MARKDOWN,  BOTH,  };
 
   /// 是否保留作者名
   @BuiltValueField(wireName: r'includeAuthors')
@@ -232,16 +232,19 @@ class _$ThreadExportDtoSerializer implements PrimitiveSerializer<ThreadExportDto
 
 class ThreadExportDtoFormatEnum extends EnumClass {
 
-  /// 导出格式：TXT、Markdown 或两者
+  /// ZIP 内正文格式：HTML、TXT、MARKDOWN；BOTH 仅指 Markdown + TXT。省略保持 BOTH，新客户端显式选择 HTML
+  @BuiltValueEnumConst(wireName: r'HTML')
+  static const ThreadExportDtoFormatEnum HTML = _$threadExportDtoFormatEnum_HTML;
+  /// ZIP 内正文格式：HTML、TXT、MARKDOWN；BOTH 仅指 Markdown + TXT。省略保持 BOTH，新客户端显式选择 HTML
   @BuiltValueEnumConst(wireName: r'TXT')
   static const ThreadExportDtoFormatEnum TXT = _$threadExportDtoFormatEnum_TXT;
-  /// 导出格式：TXT、Markdown 或两者
+  /// ZIP 内正文格式：HTML、TXT、MARKDOWN；BOTH 仅指 Markdown + TXT。省略保持 BOTH，新客户端显式选择 HTML
   @BuiltValueEnumConst(wireName: r'MARKDOWN')
   static const ThreadExportDtoFormatEnum MARKDOWN = _$threadExportDtoFormatEnum_MARKDOWN;
-  /// 导出格式：TXT、Markdown 或两者
+  /// ZIP 内正文格式：HTML、TXT、MARKDOWN；BOTH 仅指 Markdown + TXT。省略保持 BOTH，新客户端显式选择 HTML
   @BuiltValueEnumConst(wireName: r'BOTH')
   static const ThreadExportDtoFormatEnum BOTH = _$threadExportDtoFormatEnum_BOTH;
-  /// 导出格式：TXT、Markdown 或两者
+  /// ZIP 内正文格式：HTML、TXT、MARKDOWN；BOTH 仅指 Markdown + TXT。省略保持 BOTH，新客户端显式选择 HTML
   @BuiltValueEnumConst(wireName: r'unknown_default_open_api', fallback: true)
   static const ThreadExportDtoFormatEnum unknownDefaultOpenApi = _$threadExportDtoFormatEnum_unknownDefaultOpenApi;
 

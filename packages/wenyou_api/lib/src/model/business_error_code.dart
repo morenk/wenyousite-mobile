@@ -333,6 +333,9 @@ class BusinessErrorCode extends EnumClass {
   @BuiltValueEnumConst(wireNumber: 41001)
   static const BusinessErrorCode TEXT_FONT_WITHDRAWN = _$TEXT_FONT_WITHDRAWN;
   /// 稳定业务错误码；名称和值来源于 ErrorCode
+  @BuiltValueEnumConst(wireNumber: 41301)
+  static const BusinessErrorCode THREAD_EXPORT_MEDIA_LIMIT = _$THREAD_EXPORT_MEDIA_LIMIT;
+  /// 稳定业务错误码；名称和值来源于 ErrorCode
   @BuiltValueEnumConst(wireNumber: 50301)
   static const BusinessErrorCode TEXT_FONT_UNAVAILABLE = _$TEXT_FONT_UNAVAILABLE;
   /// 稳定业务错误码；名称和值来源于 ErrorCode
