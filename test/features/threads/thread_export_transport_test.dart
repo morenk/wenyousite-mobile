@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wenyou_api/wenyou_api.dart'
+    show ThreadExportDto, ThreadExportDtoFormatEnum;
 import 'package:wenyousite_mobile/core/config/app_environment.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/network/api_request_policy.dart';
@@ -36,7 +38,23 @@ void main() {
     final api =
         jsonDecode(File('contracts/openapi.json').readAsStringSync()) as Map;
     final schema = api['components']['schemas']['ThreadExportDto'] as Map;
-    final formats = schema['properties']['format']['enum'] as List;
+    final format = schema['properties']['format'] as Map;
+    final formats = format['enum'] as List;
+    final expected = (contract['formats'] as List).cast<Map>().map(
+      (item) => item['format'],
+    );
+    expect(api['info']['version'], contract['apiContractVersion']);
+    expect(formats, unorderedEquals(expected));
+    expect(
+      ThreadExportDtoFormatEnum.values.map((value) => value.name),
+      unorderedEquals([
+        ...expected,
+        ThreadExportDtoFormatEnum.unknownDefaultOpenApi.name,
+      ]),
+    );
+    expect(format['default'], contract['serverDefault']);
+    expect(ThreadExportDto().format?.name, 'BOTH');
+    expect(repository.supportsHtmlExport, isTrue);
     expect(repository.supportsHtmlExport, formats.contains('HTML'));
   });
 
