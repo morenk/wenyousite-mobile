@@ -2,7 +2,7 @@
 
 温油站的 Flutter 原生客户端。正式、Debug 和 Profile APK 均仅支持 Android 8+（API 26）的 ARM64 设备，手机竖屏优先。共享 Dart 代码保持 iOS 兼容，但当前不做 iOS 验收。
 
-当前版本：`0.13.0+104`（Android 正式版）。核对范围和安装包信息见[发布记录](docs/architecture/mobile-0.13.0-release.md)。普通应用构建连接公网 API `https://wenyou.site/api/v1`。开发反馈使用普通 Flutter Debug 与热重载，线上自动化只读。
+当前版本：`0.13.0+104`（Android 正式版）。已向用户推荐[正式安装包](https://wenyou.site/api/v1/app-downloads/android/104/file)。核对范围和安装包信息见[发布记录](docs/architecture/mobile-0.13.0-release.md)。普通应用构建连接公网 API `https://wenyou.site/api/v1`。开发反馈使用普通 Flutter Debug 与热重载，线上自动化只读。
 
 ## 技术基线
 
