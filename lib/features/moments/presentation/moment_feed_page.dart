@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_nested_scroll.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_pagination.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_retained_tabs.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/moments/application/moment_controllers.dart';
 import 'package:wenyousite_mobile/features/moments/domain/moment_models.dart';
@@ -68,7 +70,7 @@ class _MomentFeedPageState extends ConsumerState<MomentFeedPage> {
         values: MomentFeedMode.values,
         selected: _mode,
         onSelected: _selectMode,
-        child: IndexedStack(
+        child: WenyouRetainedTabs(
           index: MomentFeedMode.values.indexOf(_mode),
           children: [
             for (final mode in MomentFeedMode.values)
@@ -268,20 +270,23 @@ class _MomentFeedListState extends ConsumerState<MomentFeedList> {
         footer: _buildFeedFooter(context, state, provider),
         itemBuilder: (context, index) {
           final moment = state.items[index];
-          return MomentWaterfallCard(
-            moment: moment,
-            pendingAction: state.pendingMomentActions[moment.id],
-            onTap: () => context.pushNamed(
-              'moment-detail',
-              pathParameters: {'momentId': moment.id},
-            ),
-            onAuthorTap: () => context.pushNamed(
-              'user-profile',
-              pathParameters: {'userId': moment.author.id},
-            ),
-            onLike: () => _authenticatedAction(
-              context,
-              () => ref.read(provider.notifier).toggleLike(moment),
+          return Builder(
+            builder: (cardContext) => MomentWaterfallCard(
+              moment: moment,
+              pendingAction: state.pendingMomentActions[moment.id],
+              onTap: () => context.pushNamed(
+                'moment-detail',
+                pathParameters: {'momentId': moment.id},
+                extra: WenyouCardOrigin.capture(cardContext),
+              ),
+              onAuthorTap: () => context.pushNamed(
+                'user-profile',
+                pathParameters: {'userId': moment.author.id},
+              ),
+              onLike: () => _authenticatedAction(
+                context,
+                () => ref.read(provider.notifier).toggleLike(moment),
+              ),
             ),
           );
         },

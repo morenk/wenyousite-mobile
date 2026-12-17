@@ -15,10 +15,23 @@ abstract final class AppTheme {
     tokens: WenyouThemeTokens.dark,
   );
 
+  static final ThemeData lightReduced = _build(
+    brightness: Brightness.light,
+    tokens: WenyouThemeTokens.light,
+    reduced: true,
+  );
+  static final ThemeData darkReduced = _build(
+    brightness: Brightness.dark,
+    tokens: WenyouThemeTokens.dark,
+    reduced: true,
+  );
+
   static ThemeData _build({
     required Brightness brightness,
     required WenyouThemeTokens tokens,
+    bool reduced = false,
   }) {
+    final feedback = reduced ? Duration.zero : tokens.feedbackDuration;
     final colorScheme =
         ColorScheme.fromSeed(
           seedColor: tokens.actionSurface,
@@ -187,7 +200,7 @@ abstract final class AppTheme {
                 : tokens.onActionSurface,
           ),
           textStyle: WidgetStatePropertyAll(textTheme.wenyouLabel),
-          animationDuration: tokens.feedbackDuration,
+          animationDuration: feedback,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -199,7 +212,7 @@ abstract final class AppTheme {
           shape: WidgetStatePropertyAll(controlShape),
           side: WidgetStatePropertyAll(BorderSide(color: tokens.border)),
           foregroundColor: WidgetStatePropertyAll(tokens.text),
-          animationDuration: tokens.feedbackDuration,
+          animationDuration: feedback,
         ),
       ),
       textButtonTheme: TextButtonThemeData(
@@ -208,7 +221,7 @@ abstract final class AppTheme {
           shape: WidgetStatePropertyAll(controlShape),
           foregroundColor: WidgetStatePropertyAll(tokens.text),
           textStyle: WidgetStatePropertyAll(textTheme.wenyouLabel),
-          animationDuration: tokens.feedbackDuration,
+          animationDuration: feedback,
         ),
       ),
       iconButtonTheme: IconButtonThemeData(
@@ -217,7 +230,7 @@ abstract final class AppTheme {
             Size.square(tokens.minimumTouchTarget),
           ),
           foregroundColor: WidgetStatePropertyAll(tokens.text),
-          animationDuration: tokens.feedbackDuration,
+          animationDuration: feedback,
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -273,7 +286,7 @@ abstract final class AppTheme {
               borderRadius: BorderRadius.circular(tokens.radiusControl),
             ),
           ),
-          animationDuration: tokens.feedbackDuration,
+          animationDuration: feedback,
         ),
       ),
       chipTheme: ChipThemeData(

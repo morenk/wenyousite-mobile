@@ -4,6 +4,7 @@ import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_pagination.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_time_text.dart';
@@ -105,17 +106,20 @@ class _ThreadSection extends StatelessWidget {
             final item = section.items[index];
             return WenyouConstrainedWidth(
               key: ValueKey(item.id),
-              child: ThreadFeedCard(
-                key: Key('user-thread-${item.id}'),
-                thread: item,
-                category: null,
-                onTap: () => context.pushNamed(
-                  'thread-detail',
-                  pathParameters: {'threadId': item.id},
-                ),
-                onTagTap: (tag) => context.pushNamed(
-                  'tag-threads',
-                  pathParameters: {'tagId': tag.id},
+              child: Builder(
+                builder: (cardContext) => ThreadFeedCard(
+                  key: Key('user-thread-${item.id}'),
+                  thread: item,
+                  category: null,
+                  onTap: () => context.pushNamed(
+                    'thread-detail',
+                    pathParameters: {'threadId': item.id},
+                    extra: WenyouCardOrigin.capture(cardContext),
+                  ),
+                  onTagTap: (tag) => context.pushNamed(
+                    'tag-threads',
+                    pathParameters: {'tagId': tag.id},
+                  ),
                 ),
               ),
             );
@@ -202,7 +206,8 @@ class _UserReplyCard extends StatelessWidget {
       label: '打开 ${item.threadTitle} 中的最近回复',
       child: WenyouPanel(
         contentCard: true,
-        onTap: () => context.push(location),
+        onTap: () =>
+            context.push(location, extra: WenyouCardOrigin.capture(context)),
         padding: EdgeInsets.all(tokens.space16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

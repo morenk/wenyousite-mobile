@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
 
 /// 带图标的设置行和自定义摘要共用边距，窄屏大字优先保留六字标题所需的宽度。
@@ -197,6 +198,7 @@ class WenyouSettingsToggle extends StatelessWidget {
           icon: const WenyouIcon(WenyouIconIds.statusInfo),
           onPressed: () => showDialog<void>(
             context: context,
+            animationStyle: wenyouOverlayMotion(context),
             builder: (context) => AlertDialog(
               scrollable: true,
               title: Text(title),

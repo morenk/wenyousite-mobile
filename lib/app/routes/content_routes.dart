@@ -34,7 +34,7 @@ List<RouteBase> buildContentRoutes() => [
     builder: (context, state) =>
         MomentComposePage(momentId: state.pathParameters['momentId']!),
   ),
-  GoRoute(
+  wenyouCardRoute(
     path: AppRoutePaths.momentDetail,
     name: AppRouteNames.momentDetail,
     builder: (context, state) => MomentDetailPage(
@@ -65,7 +65,7 @@ List<RouteBase> buildContentRoutes() => [
     builder: (context, state) =>
         NewDirectConversationPage(userId: state.pathParameters['userId']!),
   ),
-  GoRoute(
+  wenyouCardRoute(
     path: AppRoutePaths.directConversation,
     name: AppRouteNames.directConversation,
     builder: (context, state) {
@@ -98,7 +98,7 @@ List<RouteBase> buildContentRoutes() => [
     builder: (context, state) =>
         TagThreadsPage(tagId: state.pathParameters['tagId']!),
   ),
-  GoRoute(
+  wenyouCardRoute(
     path: AppRoutePaths.postReplies,
     name: AppRouteNames.postReplies,
     builder: (context, state) => PostRepliesPage(
@@ -129,7 +129,7 @@ List<RouteBase> buildContentRoutes() => [
     builder: (context, state) =>
         SubthreadEditorPage(threadId: state.pathParameters['threadId']!),
   ),
-  GoRoute(
+  wenyouCardRoute(
     path: AppRoutePaths.subthreadEdit,
     name: AppRouteNames.subthreadEdit,
     builder: (context, state) => SubthreadEditorPage(
@@ -157,22 +157,16 @@ List<RouteBase> buildContentRoutes() => [
     builder: (context, state) =>
         ThreadPostSearchPage(threadId: state.pathParameters['threadId']!),
   ),
-  GoRoute(
+  wenyouCardRoute(
     path: AppRoutePaths.threadDetail,
     name: AppRouteNames.threadDetail,
-    pageBuilder: (context, state) {
-      final child = ThreadDetailPage(
-        threadId: state.pathParameters['threadId']!,
-        entryTarget: ThreadDetailEntryTarget.fromQuery(
-          postId: state.uri.queryParameters['post'],
-          subthreadId: state.uri.queryParameters['subthread'],
-        ),
-      );
-      if (state.extra == WenyouRouteTransitionIntent.instantFallback) {
-        return wenyouInstantPage<void>(key: state.pageKey, child: child);
-      }
-      return wenyouStandardPage<void>(key: state.pageKey, child: child);
-    },
+    builder: (context, state) => ThreadDetailPage(
+      threadId: state.pathParameters['threadId']!,
+      entryTarget: ThreadDetailEntryTarget.fromQuery(
+        postId: state.uri.queryParameters['post'],
+        subthreadId: state.uri.queryParameters['subthread'],
+      ),
+    ),
   ),
   GoRoute(
     path: AppRoutePaths.composeMoment,

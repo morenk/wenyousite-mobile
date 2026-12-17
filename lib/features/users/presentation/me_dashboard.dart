@@ -7,6 +7,7 @@ import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_nested_scroll.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_retained_tabs.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/stickers/application/sticker_collection_controller.dart';
 import 'package:wenyousite_mobile/features/users/application/me_profile_controller.dart';
@@ -141,7 +142,7 @@ class _MeDashboardState extends ConsumerState<MeDashboard> {
             ),
           ),
         ],
-        body: IndexedStack(
+        body: WenyouRetainedTabs(
           index: _activeIndex,
           children: [
             for (var index = 0; index < MeContentTab.values.length; index++)

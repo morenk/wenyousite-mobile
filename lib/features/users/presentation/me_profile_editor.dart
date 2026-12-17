@@ -403,90 +403,86 @@ class _UsernameEditorSheetState extends ConsumerState<_UsernameEditorSheet> {
         : null;
     return PopScope(
       canPop: !submitting,
-      child: AnimatedPadding(
-        duration: wenyouMotionDuration(context, tokens.feedbackDuration),
-        padding: EdgeInsets.only(bottom: 0),
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            tokens.space16,
-            0,
-            tokens.space16,
-            tokens.space16,
-          ),
-          child: WenyouConstrainedWidth(
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '修改用户名',
-                          style: Theme.of(context).textTheme.wenyouOverlayTitle,
-                        ),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          tokens.space16,
+          0,
+          tokens.space16,
+          tokens.space16,
+        ),
+        child: WenyouConstrainedWidth(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '修改用户名',
+                        style: Theme.of(context).textTheme.wenyouOverlayTitle,
                       ),
-                      IconButton(
-                        tooltip: '关闭',
-                        onPressed: submitting
-                            ? null
-                            : () => Navigator.pop(context),
-                        icon: const WenyouIcon(WenyouIconIds.actionClose),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: tokens.space8),
-                  TextFormField(
-                    key: const Key('me-username-field'),
-                    controller: _controller,
-                    enabled: !submitting,
-                    autofocus: true,
-                    maxLength: 24,
-                    textInputAction: TextInputAction.done,
-                    decoration: InputDecoration(
-                      labelText: '用户名',
-                      errorText: failure == null
-                          ? null
-                          : failure.businessCode == 40900
-                          ? '这个用户名已被使用'
-                          : failure.userMessage,
                     ),
-                    validator: _validateUsername,
-                    onChanged: (_) => ref
-                        .read(meProfileControllerProvider.notifier)
-                        .clearFeedback(),
-                    onFieldSubmitted: (_) => _save(),
+                    IconButton(
+                      tooltip: '关闭',
+                      onPressed: submitting
+                          ? null
+                          : () => Navigator.pop(context),
+                      icon: const WenyouIcon(WenyouIconIds.actionClose),
+                    ),
+                  ],
+                ),
+                SizedBox(height: tokens.space8),
+                TextFormField(
+                  key: const Key('me-username-field'),
+                  controller: _controller,
+                  enabled: !submitting,
+                  autofocus: true,
+                  maxLength: 24,
+                  textInputAction: TextInputAction.done,
+                  decoration: InputDecoration(
+                    labelText: '用户名',
+                    errorText: failure == null
+                        ? null
+                        : failure.businessCode == 40900
+                        ? '这个用户名已被使用'
+                        : failure.userMessage,
                   ),
-                  Text(
-                    '2–24 个字符，仅支持中文、字母和数字；修改后 7 天内不能再次修改。',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.wenyouCaption.copyWith(color: tokens.mutedText),
-                  ),
-                  SizedBox(height: tokens.space16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
-                        key: const Key('me-username-cancel'),
-                        onPressed: submitting
-                            ? null
-                            : () => Navigator.pop(context),
-                        child: const Text('取消'),
-                      ),
-                      SizedBox(width: tokens.space8),
-                      WenyouAsyncButton(
-                        key: const Key('me-username-save'),
-                        label: '保存',
-                        isLoading: submitting,
-                        onPressed: submitting ? null : _save,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                  validator: _validateUsername,
+                  onChanged: (_) => ref
+                      .read(meProfileControllerProvider.notifier)
+                      .clearFeedback(),
+                  onFieldSubmitted: (_) => _save(),
+                ),
+                Text(
+                  '2–24 个字符，仅支持中文、字母和数字；修改后 7 天内不能再次修改。',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.wenyouCaption.copyWith(color: tokens.mutedText),
+                ),
+                SizedBox(height: tokens.space16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      key: const Key('me-username-cancel'),
+                      onPressed: submitting
+                          ? null
+                          : () => Navigator.pop(context),
+                      child: const Text('取消'),
+                    ),
+                    SizedBox(width: tokens.space8),
+                    WenyouAsyncButton(
+                      key: const Key('me-username-save'),
+                      label: '保存',
+                      isLoading: submitting,
+                      onPressed: submitting ? null : _save,
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_avatar_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_level_badge.dart';
@@ -180,6 +181,7 @@ class _RelationUserCard extends StatelessWidget {
       onTap: () => context.pushNamed(
         'user-profile',
         pathParameters: {'userId': item.userId},
+        extra: WenyouCardOrigin.capture(context),
       ),
       child: Row(
         children: [

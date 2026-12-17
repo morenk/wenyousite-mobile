@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 
 enum WenyouEditConflictChoice { useLatest, keepCurrent }
 
@@ -14,6 +15,7 @@ Future<WenyouEditConflictChoice?> showWenyouEditConflictDialog({
   String? continueEditingLabel,
 }) => showDialog<WenyouEditConflictChoice>(
   context: context,
+  animationStyle: wenyouOverlayMotion(context),
   builder: (dialogContext) => AlertDialog(
     title: Text(title),
     content: Text(message),

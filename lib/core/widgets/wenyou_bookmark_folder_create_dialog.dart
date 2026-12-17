@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/models/bookmark_folder_models.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_feedback.dart';
@@ -16,6 +17,7 @@ Future<BookmarkFolderItem?> showWenyouBookmarkFolderCreateDialog({
   String? failureDetail;
   return showDialog<BookmarkFolderItem>(
     context: context,
+    animationStyle: wenyouOverlayMotion(context),
     builder: (dialogContext) => StatefulBuilder(
       builder: (context, setState) {
         Future<void> submit() async {

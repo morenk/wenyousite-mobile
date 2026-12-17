@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/widgets/discussion_sliver_list.dart';
 import 'package:wenyousite_mobile/core/widgets/reading_quick_scroll.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_content_item_divider.dart';
@@ -40,7 +41,11 @@ List<Widget> buildThreadDetailReadingSlivers(
   required ValueChanged<PostComposerTarget> onCompose,
   required ValueChanged<ThreadFloorModel> onDeleteFloor,
   required ValueChanged<ThreadFloorModel> onToggleFloorPin,
-  required void Function(ThreadFloorModel, {String? focusedReplyId})
+  required void Function(
+    ThreadFloorModel, {
+    String? focusedReplyId,
+    WenyouCardOrigin? origin,
+  })
   onDiscussion,
   required VoidCallback onRequireLogin,
   required PostActionState actions,
@@ -229,67 +234,70 @@ List<Widget> buildThreadDetailReadingSlivers(
                         postId: floor.id,
                         number: floor.floorNumber,
                         label: '第 ${floor.floorNumber} 楼附近',
-                        child: ThreadFloorCard(
-                          key: ValueKey('thread-floor-${floor.id}'),
-                          threadId: threadId,
-                          floor: floor,
-                          galleryTarget: ReadingGalleryTarget(
-                            scope: ReadingGalleryScope.subthread,
-                            scopeId: selected.id,
-                            authorId: state.floorAuthorId,
-                            order: state.floorOrder.name == 'newest'
-                                ? ReadingGalleryOrder.newest
-                                : ReadingGalleryOrder.oldest,
-                          ),
-                          isFocused: focused,
-                          targetFrameKey: focused ? targetKey : null,
-                          canEdit: floor.author.id == viewerId,
-                          canDelete:
-                              floor.author.id == viewerId ||
-                              detail.canManageThread,
-                          canPin: detail.canManageThread,
-                          pending: actions.pendingPostId == floor.id,
-                          onReply: authenticated
-                              ? () => onCompose(
-                                  threadDetailReplyFloorTarget(
-                                    detail,
-                                    selected,
-                                    floor,
-                                  ),
-                                )
-                              : onRequireLogin,
-                          onReplyToReply: authenticated
-                              ? (reply) => onCompose(
-                                  threadDetailReplyInlineTarget(
-                                    detail,
-                                    selected,
-                                    floor,
-                                    reply,
-                                  ),
-                                )
-                              : (_) => onRequireLogin(),
-                          onDiscussion: () => onDiscussion(
-                            floor,
-                            focusedReplyId: usableTarget?.floor.id == floor.id
-                                ? usableTarget?.focusedReplyId
-                                : null,
-                          ),
-                          reportReturnTo:
-                              !detail.isPrivate && floor.author.id != viewerId
-                              ? AppRouteLocations.thread(
-                                  threadId,
-                                  postId: floor.id,
-                                )
-                              : null,
-                          onEdit: () => onCompose(
-                            threadDetailEditFloorTarget(
-                              detail,
-                              selected,
-                              floor,
+                        child: Builder(
+                          builder: (cardContext) => ThreadFloorCard(
+                            key: ValueKey('thread-floor-${floor.id}'),
+                            threadId: threadId,
+                            floor: floor,
+                            galleryTarget: ReadingGalleryTarget(
+                              scope: ReadingGalleryScope.subthread,
+                              scopeId: selected.id,
+                              authorId: state.floorAuthorId,
+                              order: state.floorOrder.name == 'newest'
+                                  ? ReadingGalleryOrder.newest
+                                  : ReadingGalleryOrder.oldest,
                             ),
+                            isFocused: focused,
+                            targetFrameKey: focused ? targetKey : null,
+                            canEdit: floor.author.id == viewerId,
+                            canDelete:
+                                floor.author.id == viewerId ||
+                                detail.canManageThread,
+                            canPin: detail.canManageThread,
+                            pending: actions.pendingPostId == floor.id,
+                            onReply: authenticated
+                                ? () => onCompose(
+                                    threadDetailReplyFloorTarget(
+                                      detail,
+                                      selected,
+                                      floor,
+                                    ),
+                                  )
+                                : onRequireLogin,
+                            onReplyToReply: authenticated
+                                ? (reply) => onCompose(
+                                    threadDetailReplyInlineTarget(
+                                      detail,
+                                      selected,
+                                      floor,
+                                      reply,
+                                    ),
+                                  )
+                                : (_) => onRequireLogin(),
+                            onDiscussion: () => onDiscussion(
+                              floor,
+                              origin: WenyouCardOrigin.capture(cardContext),
+                              focusedReplyId: usableTarget?.floor.id == floor.id
+                                  ? usableTarget?.focusedReplyId
+                                  : null,
+                            ),
+                            reportReturnTo:
+                                !detail.isPrivate && floor.author.id != viewerId
+                                ? AppRouteLocations.thread(
+                                    threadId,
+                                    postId: floor.id,
+                                  )
+                                : null,
+                            onEdit: () => onCompose(
+                              threadDetailEditFloorTarget(
+                                detail,
+                                selected,
+                                floor,
+                              ),
+                            ),
+                            onDelete: () => onDeleteFloor(floor),
+                            onTogglePin: () => onToggleFloorPin(floor),
                           ),
-                          onDelete: () => onDeleteFloor(floor),
-                          onTogglePin: () => onToggleFloorPin(floor),
                         ),
                       ),
                     ],

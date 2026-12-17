@@ -5,6 +5,7 @@ import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_pagination.dart';
@@ -186,6 +187,7 @@ class _ThreadSearchResultCard extends StatelessWidget {
             item.id,
             parentPostId: item.parentPostId,
           ),
+          extra: WenyouCardOrigin.capture(context),
         ),
         padding: EdgeInsets.all(tokens.space16),
         child: Column(

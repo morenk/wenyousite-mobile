@@ -8,6 +8,7 @@ import 'package:wenyousite_mobile/app/app_session_bootstrap.dart';
 import 'package:wenyousite_mobile/app/app_theme.dart';
 import 'package:wenyousite_mobile/app/photo_selection_host.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/application/appearance_preference.dart';
 import 'package:wenyousite_mobile/core/diagnostics/debug_diagnostic_console.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_instant_keyboard_insets.dart';
@@ -56,11 +57,12 @@ class _WenyouMaterialAppState extends ConsumerState<_WenyouMaterialApp> {
         (state) => state.preference,
       ),
     );
+    final reduced = wenyouAnimationsDisabled(context);
     return MaterialApp.router(
       title: '温油站',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      theme: reduced ? AppTheme.lightReduced : AppTheme.light,
+      darkTheme: reduced ? AppTheme.darkReduced : AppTheme.dark,
       themeMode: appearance.themeMode,
       themeAnimationStyle: AnimationStyle.noAnimation,
       locale: const Locale('zh', 'CN'),

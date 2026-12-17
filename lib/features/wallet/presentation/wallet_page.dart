@@ -5,7 +5,9 @@ import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_avatar_button.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_card_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_pagination.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
@@ -458,8 +460,14 @@ class _TransactionTile extends StatelessWidget {
         ? content
         : Material(
             type: MaterialType.transparency,
-            child: InkWell(
-              onTap: () => context.push(path),
+            child: WenyouCardButton(
+              onTap: () => context.push(
+                path,
+                extra: WenyouCardOrigin.capture(
+                  context,
+                  corners: BorderRadius.circular(tokens.radiusControl),
+                ),
+              ),
               borderRadius: BorderRadius.circular(tokens.radiusControl),
               child: content,
             ),

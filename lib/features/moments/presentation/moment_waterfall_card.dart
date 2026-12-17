@@ -3,6 +3,7 @@ import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_actions.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_card_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_interaction_toggle.dart';
 import 'package:wenyousite_mobile/features/moments/domain/moment_models.dart';
 import 'package:wenyousite_mobile/features/moments/presentation/moment_widgets.dart';
@@ -53,7 +54,7 @@ class MomentWaterfallCard extends StatelessWidget {
             Semantics(
               button: true,
               label: _detailSemanticsLabel,
-              child: InkWell(
+              child: WenyouCardButton(
                 key: Key('moment-open-${moment.id}'),
                 onTap: onTap,
                 child: Column(

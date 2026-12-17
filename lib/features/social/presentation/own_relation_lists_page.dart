@@ -4,12 +4,16 @@ import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/application/user_facing_failure.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_avatar_button.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_card_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_level_badge.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_retained_tabs.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/social/application/own_relation_lists_controller.dart';
 import 'package:wenyousite_mobile/features/social/domain/user_relation_list_models.dart';
@@ -86,7 +90,7 @@ class _OwnRelationListsPageState extends ConsumerState<OwnRelationListsPage> {
               values: _kinds,
               selected: _selected,
               onSelected: (kind) => setState(() => _selected = kind),
-              child: IndexedStack(
+              child: WenyouRetainedTabs(
                 index: _kinds.indexOf(_selected),
                 children: [
                   for (final kind in [
@@ -98,10 +102,11 @@ class _OwnRelationListsPageState extends ConsumerState<OwnRelationListsPage> {
                       kind: kind,
                       state: state,
                       onRefresh: controller.refreshAll,
-                      onOpen: (item) async {
+                      onOpen: (item, origin) async {
                         await context.pushNamed(
                           'user-profile',
                           pathParameters: {'userId': item.userId},
+                          extra: origin,
                         );
                         if (mounted && controller.isActive) {
                           await controller.refreshAll();
@@ -148,6 +153,7 @@ class _OwnRelationListsPageState extends ConsumerState<OwnRelationListsPage> {
             action == OwnRelationAction.block
         ? await showDialog<bool>(
                 context: context,
+                animationStyle: wenyouOverlayMotion(context),
                 barrierDismissible: false,
                 builder: (_) => OwnRelationConfirmationDialog(
                   item: item,
@@ -191,7 +197,7 @@ class _OwnRelationListView extends StatefulWidget {
   final UserRelationListKind kind;
   final OwnRelationListsState state;
   final Future<void> Function() onRefresh;
-  final void Function(UserRelationListItem) onOpen;
+  final void Function(UserRelationListItem, WenyouCardOrigin?) onOpen;
   final void Function(UserRelationListItem, OwnRelationAction) onAct;
   final void Function(UserRelationListItem) onMenu;
 
@@ -310,7 +316,7 @@ class _OwnRelationListViewState extends State<_OwnRelationListView>
                   item: item,
                   state: widget.state,
                   kind: widget.kind,
-                  onOpen: () => widget.onOpen(item),
+                  onOpen: (origin) => widget.onOpen(item, origin),
                   onAct: (action) => widget.onAct(item, action),
                   onRefresh: widget.onRefresh,
                   onMenu: () => widget.onMenu(item),
@@ -344,7 +350,7 @@ class _OwnRelationRow extends StatelessWidget {
   final UserRelationListItem item;
   final OwnRelationListsState state;
   final UserRelationListKind kind;
-  final VoidCallback onOpen;
+  final ValueChanged<WenyouCardOrigin?> onOpen;
   final void Function(OwnRelationAction) onAct;
   final VoidCallback onRefresh;
   final VoidCallback onMenu;
@@ -379,12 +385,12 @@ class _OwnRelationRow extends StatelessWidget {
               username: item.username,
               avatarUrl: item.avatarUrl,
               visualSize: tokens.space20 * 2,
-              onTap: onOpen,
+              onTap: () => onOpen(WenyouCardOrigin.capture(context)),
             ),
             SizedBox(width: tokens.space8),
             Expanded(
-              child: InkWell(
-                onTap: onOpen,
+              child: WenyouCardButton(
+                onTap: () => onOpen(WenyouCardOrigin.capture(context)),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
                     minHeight: tokens.minimumTouchTarget,

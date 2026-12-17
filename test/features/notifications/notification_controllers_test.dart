@@ -10,6 +10,108 @@ import 'package:wenyousite_mobile/features/notifications/data/notification_repos
 import 'package:wenyousite_mobile/features/notifications/domain/notification_models.dart';
 
 void main() {
+  test('切回消息时等待在途首屏，失败可重试，翻页后不打断阅读', () async {
+    final initial = Completer<CursorPage<NotificationListItem>>();
+    var reads = 0;
+    final repository = _FakeRepository(
+      fetchPageOperation: (filter, cursor) async {
+        if (++reads == 1) return initial.future;
+        return CursorPage(
+          items: [_item(cursor == null ? 'one' : 'two')],
+          cursor: cursor == null ? 'next' : null,
+          hasMore: cursor == null,
+        );
+      },
+    );
+    final unread = NotificationUnreadController(repository);
+    final controller = NotificationListController(repository, unread);
+    addTearDown(controller.dispose);
+    addTearDown(unread.dispose);
+    await controller.refreshOnReturn();
+    expect(reads, 1);
+    initial.completeError(const ApiFailure(userMessage: '暂时离线'));
+    await _settle();
+    expect(controller.state.failure, isNotNull);
+    await controller.refreshOnReturn();
+    expect(controller.state.items.single.id, 'one');
+    await controller.loadMore();
+    await controller.refreshOnReturn();
+    expect(reads, 3);
+    expect(controller.state.items.map((item) => item.id), ['one', 'two']);
+    await controller.refresh();
+    expect(reads, 4);
+    expect(controller.state.items.single.id, 'one');
+  });
+
+  test('下拉优先于未读轮询，合并连续手势，失败保留原通知和翻页游标', () async {
+    final poll = Completer<CursorPage<NotificationListItem>>();
+    final pull = Completer<CursorPage<NotificationListItem>>();
+    var reads = 0;
+    final repository = _FakeRepository(
+      fetchPageOperation: (filter, cursor) async => switch (++reads) {
+        1 => CursorPage(items: [_item('old')], hasMore: true, cursor: 'next'),
+        2 => poll.future,
+        3 => pull.future,
+        _ => CursorPage(items: [_item('new')], hasMore: false),
+      },
+    );
+    final unread = NotificationUnreadController(repository, autoStart: false);
+    final controller = NotificationListController(repository, unread);
+    addTearDown(controller.dispose);
+    addTearDown(unread.dispose);
+    await _settle();
+    final background = controller.refreshAfterUnreadPoll(0, 1, () => true);
+    final manual = controller.refresh();
+    await controller.refresh();
+    expect(reads, 3);
+    expect(controller.state.items.single.id, 'old');
+    poll.complete(CursorPage(items: [_item('stale')], hasMore: false));
+    await background;
+    await controller.refreshAfterUnreadPoll(1, 2, () => true);
+    expect(reads, 3);
+    pull.completeError(const ApiFailure(userMessage: '网络不可用'));
+    await manual;
+    expect(controller.state.items.single.id, 'old');
+    expect(controller.state.cursor, 'next');
+    expect(controller.state.actionFailure, isNotNull);
+    await controller.refresh();
+    expect(controller.state.items.single.id, 'new');
+    expect(controller.state.hasMore, isFalse);
+    expect(controller.state.actionFailure, isNull);
+  });
+
+  test('下拉响应不覆盖期间的已读操作或新筛选', () async {
+    final first = Completer<CursorPage<NotificationListItem>>();
+    final second = Completer<CursorPage<NotificationListItem>>();
+    var reads = 0;
+    final repository = _FakeRepository(
+      fetchPageOperation: (filter, cursor) async => switch (++reads) {
+        1 => CursorPage(items: [_item('old')], hasMore: false),
+        2 => first.future,
+        3 => second.future,
+        _ => CursorPage(items: [_item('filtered')], hasMore: false),
+      },
+    );
+    final unread = NotificationUnreadController(repository, autoStart: false);
+    final controller = NotificationListController(repository, unread);
+    addTearDown(controller.dispose);
+    addTearDown(unread.dispose);
+    await _settle();
+    final pending = controller.refresh();
+    expect(await controller.markRead('old'), isTrue);
+    first.complete(CursorPage(items: [_item('old')], hasMore: false));
+    await pending;
+    expect(controller.state.items.single.isRead, isTrue);
+    final stale = controller.refresh();
+    final system = NotificationFilters.byId('system');
+    await controller.selectFilter(system);
+    second.completeError(const ApiFailure(userMessage: '旧请求错误'));
+    await stale;
+    expect(controller.state.filter, system);
+    expect(controller.state.items.single.id, 'filtered');
+    expect(controller.state.actionFailure, isNull);
+  });
+
   test('首屏和回读期间收到的未读增量随下次成功轮询各补读一次', () async {
     final first = Completer<CursorPage<NotificationListItem>>();
     final second = Completer<CursorPage<NotificationListItem>>();
@@ -99,6 +201,7 @@ void main() {
     expect(controller.state.items.single.id, 'one');
     expect(controller.state.cursor, 'next');
     expect(controller.state.actionFailure, isNotNull);
+    await controller.refreshOnReturn();
     await controller.refreshAfterUnreadPoll(0, 1, () => true);
     expect(repository.requests, hasLength(2));
     controller.clearActionFailure();

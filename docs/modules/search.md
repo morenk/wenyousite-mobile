@@ -1,5 +1,7 @@
 # 搜索
 
+2026-12-17 [夜间列表与卡片展开](../architecture/motion-implementation.md#夜间列表与卡片展开)（候选／待负责人验收）。全站搜索中的主题、楼层、动态和用户主操作从结果卡片展开，子操作仍单独响应。
+
 2026-10-19 映射内部重构候选：动态作者与图片 DTO 共用 MomentDtoMapper；搜索和信息流各自的错误标签、诊断码、封面及互动权限校验不变。详见[公共流程验收](../architecture/shared-flows-acceptance.md)。
 
 

@@ -241,7 +241,7 @@ class _DiagnosticPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       key: const Key('debug-diagnostic-panel'),
-      color: const Color(0xFFF7F7F9),
+      color: context.wenyouTokens.background,
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -276,8 +276,8 @@ class _DiagnosticPanel extends StatelessWidget {
               Expanded(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    border: Border.all(color: const Color(0xFFD7D7DC)),
+                    color: context.wenyouTokens.panel,
+                    border: Border.all(color: context.wenyouTokens.border),
                     borderRadius: BorderRadius.circular(
                       context.wenyouTokens.radiusCompact,
                     ),
@@ -292,7 +292,7 @@ class _DiagnosticPanel extends StatelessWidget {
                         style: Theme.of(context).textTheme.wenyouCaption
                             .copyWith(
                               fontFamily: 'monospace',
-                              color: const Color(0xFF25252B),
+                              color: context.wenyouTokens.text,
                             ),
                       ),
                     ),

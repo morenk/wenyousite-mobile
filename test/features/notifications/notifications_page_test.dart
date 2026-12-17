@@ -24,6 +24,38 @@ import '../../support/deterministic_test_fonts.dart';
 void main() {
   setUpAll(loadDeterministicTestFonts);
 
+  testWidgets('下拉刷新期间保留通知卡、滚动位置和刷新指示器', (tester) async {
+    final repository = _FakeRepository(items: [_item('stable')]);
+    final router = _router();
+    final container = await _authenticatedContainer(repository);
+    addTearDown(router.dispose);
+    addTearDown(container.dispose);
+    await _pumpAuthenticated(tester, container, router);
+    final card = find.byKey(const ValueKey('notification-stable'));
+    final before = tester.getRect(card);
+    final previous = tester.element(card);
+    final refresh = find.ancestor(
+      of: card,
+      matching: find.byType(RefreshIndicator),
+    );
+    final gate = Completer<void>();
+    repository.fetchGate = gate.future;
+    final count = repository.filters.length;
+    final done = tester.state<RefreshIndicatorState>(refresh).show();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 240));
+    await tester.pump();
+    expect(repository.filters.length, count + 1);
+    expect(card, findsOneWidget);
+    expect(tester.getRect(card), before);
+    expect(tester.element(card), same(previous));
+    expect(refresh, findsOneWidget);
+    gate.complete();
+    await tester.pumpAndSettle();
+    await done;
+    expect(tester.getRect(card), before);
+  });
+
   testWidgets('消息首行直接切栏目、筛选或全部已读，首条通知紧接操作栏', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 760);
@@ -695,6 +727,7 @@ class _FakeRepository implements NotificationRepository {
   final List<String> removedIds = [];
   int markAllCalls = 0;
   Future<void>? removeResult;
+  Future<void>? fetchGate;
 
   @override
   Future<CursorPage<NotificationListItem>> fetchPage({
@@ -702,6 +735,7 @@ class _FakeRepository implements NotificationRepository {
     String? cursor,
   }) async {
     filters.add(filter);
+    if (fetchGate != null) await fetchGate;
     return CursorPage(
       items: items,
       hasMore: hasMore,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_author_picker.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
@@ -501,6 +502,7 @@ class WenyouDiscussionControls<T extends Object> extends StatelessWidget {
   Future<void> _showSettings(BuildContext context) async {
     final selected = await showModalBottomSheet<WenyouDiscussionSelection<T>>(
       context: context,
+      sheetAnimationStyle: wenyouOverlayMotion(context, sheet: true),
       useSafeArea: true,
       showDragHandle: true,
       isScrollControlled: true,

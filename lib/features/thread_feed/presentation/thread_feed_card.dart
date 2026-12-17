@@ -3,6 +3,7 @@ import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_avatar_button.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_card_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_level_badge.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_tag_link.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_time_text.dart';
@@ -47,7 +48,7 @@ class ThreadFeedCard extends StatelessWidget {
           side: BorderSide(color: tokens.border),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
+        child: WenyouCardButton(
           onTap: onTap,
           excludeFromSemantics: true,
           child: Padding(

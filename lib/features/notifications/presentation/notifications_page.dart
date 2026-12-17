@@ -6,7 +6,9 @@ import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
+import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_avatar_button.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_card_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_confirmation_dialog.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_page_failure_state.dart';
@@ -114,12 +116,13 @@ class _NotificationSectionState extends ConsumerState<NotificationSection> {
         scrollController: _scroll,
         onRefresh: () async {
           await Future.wait([
-            notifier.load(),
+            notifier.refresh(),
             ref.read(notificationUnreadControllerProvider.notifier).refresh(),
           ]);
         },
         onLoadMore: notifier.loadMore,
-        onOpen: (item) => _openNotification(context, notifier, item),
+        onOpen: (item, origin) =>
+            _openNotification(context, notifier, item, origin),
         onRead: (id) => unawaited(notifier.markRead(id)),
         onRemove: (id) => _confirmRemove(context, notifier, id),
         onDismissFailure: notifier.clearActionFailure,
@@ -131,6 +134,7 @@ class _NotificationSectionState extends ConsumerState<NotificationSection> {
     BuildContext context,
     NotificationListController notifier,
     NotificationListItem item,
+    WenyouCardOrigin? origin,
   ) {
     if (!item.isRead) unawaited(notifier.markRead(item.id));
     final deletedHint = item.target.deletedHint;
@@ -143,7 +147,7 @@ class _NotificationSectionState extends ConsumerState<NotificationSection> {
       return;
     }
     final location = notificationTargetLocation(item.target);
-    if (location != null) unawaited(context.push(location));
+    if (location != null) unawaited(context.push(location, extra: origin));
   }
 
   Future<void> _confirmRemove(
@@ -200,7 +204,7 @@ class _ReadyNotificationList extends StatelessWidget {
   final ScrollController scrollController;
   final Future<void> Function() onRefresh;
   final Future<void> Function() onLoadMore;
-  final ValueChanged<NotificationListItem> onOpen;
+  final void Function(NotificationListItem, WenyouCardOrigin?) onOpen;
   final ValueChanged<String> onRead;
   final Future<void> Function(String id) onRemove;
   final VoidCallback onDismissFailure;
@@ -282,7 +286,7 @@ class _ReadyNotificationList extends StatelessWidget {
                           isPending: state.pendingId == item.id,
                           actionsDisabled:
                               state.isBusy && state.pendingId != item.id,
-                          onOpen: () => onOpen(item),
+                          onOpen: (origin) => onOpen(item, origin),
                           onRead: () => onRead(item.id),
                           onRemove: () => onRemove(item.id),
                         ),
@@ -332,7 +336,7 @@ class _NotificationCard extends StatefulWidget {
   final BorderRadius borderRadius;
   final bool isPending;
   final bool actionsDisabled;
-  final VoidCallback onOpen;
+  final ValueChanged<WenyouCardOrigin?> onOpen;
   final VoidCallback onRead;
   final VoidCallback onRemove;
 
@@ -381,12 +385,17 @@ class _NotificationCardState extends State<_NotificationCard> {
         color: tokens.panel,
         borderRadius: widget.borderRadius,
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
+        child: WenyouCardButton(
           onTap: widget.actionsDisabled
               ? null
               : standalone
               ? _toggleExpansion
-              : widget.onOpen,
+              : () => widget.onOpen(
+                  WenyouCardOrigin.capture(
+                    context,
+                    corners: widget.borderRadius,
+                  ),
+                ),
           child: Padding(
             padding: EdgeInsets.fromLTRB(
               leadingSpace,
