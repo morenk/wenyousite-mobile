@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -109,6 +110,89 @@ Future<void> _submit(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('非玩家发表被拒，授予和撤销玩家资格均不阻断其他子贴续写', (tester) async {
+    final identities = _Identities()..current = _identity(eligible: false);
+    final posts = PostRepliesPageTestFakePostRepository(
+      onCreate: (input) async {
+        if (input.subthreadId == 'players' && !identities.current.eligible) {
+          throw const ApiFailure(httpStatus: 403, businessCode: 40303);
+        }
+        return postRepliesPageTestReply(
+          'created',
+          input.content,
+          postRepliesPageTestAuthor,
+        );
+      },
+    );
+    final container = await postRepliesPageTestPostContainer(
+      posts,
+      userId: 'author-1',
+      identityRepository: identities,
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(body: Text('主题')),
+        ),
+      ),
+    );
+    Future<void> open(String subthread) async {
+      unawaited(
+        showPostComposerSheet(
+          context: tester.element(find.text('主题')),
+          target: (
+            kind: PostComposerKind.createFloor,
+            threadId: 'thread',
+            subthreadId: subthread,
+            postId: null,
+            parentPostId: null,
+            replyToPostId: null,
+            version: null,
+            initialContent: '',
+            label: '发表楼层',
+          ),
+          supportsRpIdentity: true,
+        ),
+      );
+      await postRepliesPageTestPumpUi(tester);
+    }
+
+    final menu = find.byKey(const Key('post-composer-identity-mode'));
+    String text() => tester
+        .state<QuillEditorState>(find.byKey(const Key('post-composer-body')))
+        .widget
+        .controller
+        .document
+        .toPlainText();
+    await open('players');
+    expect(menu, findsNothing);
+    await postRepliesPageTestReplaceComposerText(tester, '未发表的戏');
+    await _submit(tester);
+    expect(find.byKey(const Key('post-composer-failure')), findsOneWidget);
+    await postRepliesPageTestDismissPostComposerFromOutside(tester);
+
+    identities.current = _identity();
+    await open('open');
+    expect(menu, findsOneWidget);
+    expect(text(), '未发表的戏\n');
+    expect(find.byTooltip('重试发表'), findsNothing);
+    await postRepliesPageTestReplaceComposerText(tester, '取得资格后续写');
+    await postRepliesPageTestDismissPostComposerFromOutside(tester);
+
+    identities.current = _identity(eligible: false);
+    await open('open');
+    expect(menu, findsNothing);
+    expect(text(), '取得资格后续写\n');
+    expect(posts.createInputs, hasLength(1));
+    await _submit(tester);
+    expect(posts.createInputs, hasLength(2));
+    expect(posts.createInputs.last.subthreadId, 'open');
+    expect(posts.createInputs.last.content, '取得资格后续写');
+  });
+
   testWidgets('同一角色资料更新后一次点击发表，无身份确认弹窗', (tester) async {
     final posts = PostRepliesPageTestFakePostRepository();
     await _open(tester, posts, _Identities());

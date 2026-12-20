@@ -24,10 +24,26 @@ Future<PostItem?> showPostComposerSheet({
       builder: (context, ref, _) {
         final scope = ref.read(sessionScopeProvider);
         final drafts = ref.read(postComposerDraftsProvider);
-        final key = postComposerDraftKey(target);
+        final sharedKey = postComposerDraftKey(target);
+        final shared = isSharedPostComposerTarget(target);
+        // 无法识别账号时禁止落盘，待确认请求仍在当前会话按回复对象单独保留。
+        final memoryKey = scope.accountId == null && shared
+            ? postComposerLegacyDraftKey(target)
+            : null;
+        final key = memoryKey != null && drafts.containsKey(memoryKey)
+            ? memoryKey
+            : sharedKey;
         void saveDraft(PostComposerDraft? draft) {
           if (ref.read(sessionScopeProvider) != scope) return;
-          setPostComposerDraft(drafts, key, draft);
+          if (shared && draft?.publishDraft?.pending != null) {
+            // 已落盘的待确认请求由本机记录恢复，不能留在所有入口共用的缓存里。
+            if (key == sharedKey) drafts.remove(sharedKey);
+            if (memoryKey != null) {
+              setPostComposerDraft(drafts, memoryKey, draft);
+            }
+          } else {
+            setPostComposerDraft(drafts, key, draft);
+          }
           onDraftChanged?.call(draft);
         }
 
@@ -37,16 +53,12 @@ Future<PostItem?> showPostComposerSheet({
           onDraftChanged: saveDraft,
           builder: (context, composer) => PostComposerRouteHost(
             localDraftTarget: composer.localDraftTarget,
-            initialInsertion:
-                target.kind == PostComposerKind.createFloor ||
-                    target.kind == PostComposerKind.createReply
-                ? target.initialContent
-                : null,
+            initialInsertion: shared ? target.initialContent : null,
             supportsRpIdentity: supportsRpIdentity,
             publishDraft: composer.publishDraft,
             target: composer.target,
             baseline: composer.baseline,
-            onDraftChanged: composer.isolatedLegacyDraft ? null : saveDraft,
+            onDraftChanged: composer.isolatedDraft ? null : saveDraft,
           ),
         );
       },

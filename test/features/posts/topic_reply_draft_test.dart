@@ -4,9 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wenyousite_mobile/app/app_theme.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
+import 'package:wenyousite_mobile/core/network/network_providers.dart';
+import 'package:wenyousite_mobile/core/network/session_controller.dart';
 import 'package:wenyousite_mobile/features/posts/application/post_composer_drafts.dart';
 import 'package:wenyousite_mobile/features/posts/domain/post_models.dart';
-import 'package:wenyousite_mobile/features/posts/presentation/post_composer_opening.dart';
 import 'package:wenyousite_mobile/features/posts/presentation/post_replies_page.dart';
 
 import '../../support/deterministic_test_fonts.dart';
@@ -118,10 +119,71 @@ void main() {
     expect(repository.createInputs.single.content, '**跨页粗体**\n下一段');
   });
 
-  for (final ambiguous in [false, true]) {
-    testWidgets(ambiguous ? '未知结果阻止换目标并在原入口复用载荷' : '明确失败保留正文并允许换目标发表', (
-      tester,
-    ) async {
+  for (final status in [403, null]) {
+    testWidgets('非玩家被拒后取得资格可直接续写并发表（HTTP $status）', (tester) async {
+      var player = false;
+      final repository = PostRepliesPageTestFakePostRepository(
+        onCreate: (input) async {
+          if (!player) {
+            throw ApiFailure(
+              userMessage: '这个子贴只允许帖内玩家发言。',
+              reason: FailureReason.permissionDenied,
+              businessCode: 40303,
+              httpStatus: status,
+            );
+          }
+          return postRepliesPageTestReply(
+            'created',
+            input.content,
+            postRepliesPageTestAuthor,
+          );
+        },
+      );
+      final container = await postRepliesPageTestPostContainer(
+        repository,
+        userId: 'author-1',
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(postRepliesPageTestPostRepliesApp(container));
+      await postRepliesPageTestPumpUi(tester);
+      final root = find.byKey(const Key('post-reply-compose'));
+      await tester.tap(root);
+      await postRepliesPageTestPumpUi(tester);
+      await postRepliesPageTestReplaceComposerText(tester, '刚写好的戏');
+      await tester.tap(find.byKey(const Key('editor-submit')));
+      await postRepliesPageTestPumpUi(tester);
+      expect(find.byKey(const Key('post-composer-failure')), findsOneWidget);
+      expect(find.byTooltip('重试发表'), findsNothing);
+      await postRepliesPageTestDismissPostComposerFromOutside(tester);
+      player = true;
+      container.invalidate(postComposerDraftsProvider);
+      final entry = status == null
+          ? find.byKey(const Key('post-card-reply-other'))
+          : root;
+      await tester.ensureVisible(entry);
+      await tester.tap(entry);
+      await postRepliesPageTestPumpUi(tester);
+      expect(_editor(tester).document.toPlainText(), '刚写好的戏\n');
+      expect(repository.createInputs, hasLength(1));
+      await postRepliesPageTestReplaceComposerText(tester, '刚写好的戏，继续写');
+      await tester.tap(find.byKey(const Key('editor-submit')));
+      await postRepliesPageTestPumpUi(tester);
+      expect(repository.createInputs, hasLength(2));
+      expect(repository.createInputs.last.content, '刚写好的戏，继续写');
+      expect(
+        repository.createInputs.last.replyToPostId,
+        status == null ? 'reply-other' : 'root',
+      );
+    });
+  }
+
+  for (final (name, ambiguous, restart, memoryOnly) in [
+    ('明确失败保留正文并允许换目标发表', false, true, false),
+    ('上次结果未知时可直接回复别人，原请求仍能独立重试', true, false, false),
+    ('清空内存后可回复别人，再回原处确认原发表', true, true, false),
+    ('无账号标识时同一会话也能分开回复和重试', true, false, true),
+  ]) {
+    testWidgets(name, (tester) async {
       var fail = true;
       final repository = PostRepliesPageTestFakePostRepository(
         onCreate: (input) async {
@@ -141,6 +203,12 @@ void main() {
       final container = await postRepliesPageTestPostContainer(
         repository,
         userId: 'author-1',
+        extraOverrides: [
+          if (memoryOnly)
+            sessionScopeProvider.overrideWithValue(
+              const SessionScope(accountId: null, generation: 1),
+            ),
+        ],
       );
       addTearDown(container.dispose);
       await tester.pumpWidget(postRepliesPageTestPostRepliesApp(container));
@@ -152,19 +220,29 @@ void main() {
       await postRepliesPageTestPumpUi(tester);
       final original = repository.createInputs.single;
       await postRepliesPageTestDismissPostComposerFromOutside(tester);
-      container.invalidate(postComposerDraftsProvider);
+      if (restart) container.invalidate(postComposerDraftsProvider);
       final otherReply = find.byKey(const Key('post-card-reply-other'));
       await tester.ensureVisible(otherReply);
       await tester.tap(otherReply);
       await postRepliesPageTestPumpUi(tester);
       if (ambiguous) {
-        expect(find.text(postDraftTargetBlockedMessage), findsOneWidget);
-        expect(find.byKey(const Key('post-composer-body')), findsNothing);
+        expect(find.byKey(const Key('post-composer-body')), findsOneWidget);
+        expect(_editor(tester).document.toPlainText(), '\n');
+        expect(find.byTooltip('重试发表'), findsNothing);
         expect(repository.createInputs, hasLength(1));
-        await tester.tap(find.text('关闭'));
+        await postRepliesPageTestReplaceComposerText(tester, '只发给另一个人');
+        fail = false;
+        await tester.tap(find.byKey(const Key('editor-submit')));
         await postRepliesPageTestPumpUi(tester);
+        expect(repository.createInputs, hasLength(2));
+        final fresh = repository.createInputs.last;
+        expect(fresh.replyToPostId, 'reply-other');
+        expect(fresh.content, '只发给另一个人');
+        expect(fresh.clientRequestId, isNot(original.clientRequestId));
+        if (restart) container.invalidate(postComposerDraftsProvider);
         await tester.tap(find.byKey(const Key('post-reply-compose')));
         await postRepliesPageTestPumpUi(tester);
+        expect(repository.createInputs, hasLength(2));
         expect(find.byTooltip('重试发表'), findsOneWidget);
       }
       expect(_editor(tester).document.toPlainText(), '失败后保留的内容\n');
@@ -172,13 +250,21 @@ void main() {
       await tester.tap(find.byKey(const Key('editor-submit')));
       await postRepliesPageTestPumpUi(tester);
       final retried = repository.createInputs.last;
-      expect(repository.createInputs, hasLength(2));
+      expect(repository.createInputs, hasLength(ambiguous ? 3 : 2));
       expect(retried.replyToPostId, ambiguous ? 'root' : 'reply-other');
       expect(retried.content, original.content);
       expect(
         retried.clientRequestId,
         ambiguous ? original.clientRequestId : isNot(original.clientRequestId),
       );
+      if (ambiguous) {
+        if (restart) container.invalidate(postComposerDraftsProvider);
+        await tester.tap(find.byKey(const Key('post-reply-compose')));
+        await postRepliesPageTestPumpUi(tester);
+        expect(_editor(tester).document.toPlainText(), '\n');
+        expect(find.byTooltip('重试发表'), findsNothing);
+        await postRepliesPageTestDismissPostComposerFromOutside(tester);
+      }
     });
   }
 }

@@ -368,6 +368,11 @@ class PostComposerController extends StateNotifier<PostComposerState> {
   }
 
   bool _isAmbiguous(ApiFailure failure) {
+    // 发言权限明确被拒，缺少 HTTP 状态时也允许取得资格后继续编辑。
+    if (failure.httpStatus == null &&
+        (failure.businessCode == 40302 || failure.businessCode == 40303)) {
+      return false;
+    }
     // 本地校验在发请求前失败，没有需要冻结正文等待确认的远端写入。
     if (failure.httpStatus == null &&
         failure.reason == FailureReason.validation &&
