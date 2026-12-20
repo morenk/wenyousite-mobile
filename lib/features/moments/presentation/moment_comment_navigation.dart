@@ -13,6 +13,7 @@ class MomentCommentNavigationProjection {
     required this.replyPages,
     required this.targetRootIndex,
     required this.targetId,
+    this.injectedRoot = false,
   });
 
   final List<MomentRootComment> comments;
@@ -20,14 +21,23 @@ class MomentCommentNavigationProjection {
   final int targetRootIndex;
   final String? targetId;
 
-  String get contentSignature {
-    final targetRoot = targetRootIndex < 0 ? null : comments[targetRootIndex];
-    final replies = targetRoot == null
-        ? const <MomentComment>[]
-        : (replyPages[targetRoot.id]?.items ?? targetRoot.replies);
-    return '${targetId ?? ''}:$targetRootIndex:${comments.length}:'
-        '${targetRoot?.id ?? ''}:${replies.map((item) => item.id).join(',')}';
+  final bool injectedRoot;
+}
+
+extension MomentReplyDisplay on MomentRootComment {
+  List<MomentComment> visibleReplies(MomentReplyPageState? page) {
+    // 首次展开尚未成功时，保留内嵌预览，避免请求期间整组消失。
+    if (page == null ||
+        (page.items.isEmpty && (page.isLoading || page.failure != null))) {
+      return replies;
+    }
+    return page.items;
   }
+
+  // 计数可能比分页结果旧。已读完时不留下无法继续加载的按钮。
+  bool hasMoreReplies(MomentReplyPageState? page) => page == null
+      ? replyCount > replies.length
+      : page.hasMore || page.isLoading || page.failure != null;
 }
 
 MomentCommentNavigationProjection projectMomentCommentNavigation({
@@ -71,8 +81,10 @@ MomentCommentNavigationProjection projectMomentCommentNavigation({
   final mergedReplyPages = {...replyPages};
   final existingPage = mergedReplyPages[injectedRoot.id];
   if (!context.targetsRoot && existingPage != null) {
-    final pageItems = _mergeComments(existingPage.items, [context.target])
-      ..sort(_oldestFirst);
+    final pageItems = _mergeComments(
+      injectedRoot.visibleReplies(existingPage),
+      [context.target],
+    )..sort(_oldestFirst);
     mergedReplyPages[injectedRoot.id] = existingPage.copyWith(
       items: List.unmodifiable(pageItems),
     );
@@ -85,6 +97,7 @@ MomentCommentNavigationProjection projectMomentCommentNavigation({
       (item) => item.id == injectedRoot.id,
     ),
     targetId: context.target.id,
+    injectedRoot: existingRoot == null,
   );
 }
 

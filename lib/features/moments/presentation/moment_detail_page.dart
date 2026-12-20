@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
+import 'package:flutter/rendering.dart' show ScrollCacheExtent, ScrollDirection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
@@ -11,13 +11,13 @@ import 'package:wenyousite_mobile/core/application/bookmark_folder_catalog.dart'
 import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
+import 'package:wenyousite_mobile/core/widgets/discussion_target_cover.dart';
 import 'package:wenyousite_mobile/core/widgets/reading_quick_scroll.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_bookmark_folder_picker.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_composer_sheet.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_confirmation_dialog.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_discussion_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_discussion_reply_card.dart';
-import 'package:wenyousite_mobile/core/widgets/wenyou_discussion_scroll_policy.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_internal_reference_text.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_overflow_content.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_pagination.dart';
@@ -58,11 +58,13 @@ class _MomentDetailPageState extends ConsumerState<MomentDetailPage> {
   final _scrollController = ScrollController();
   final _targetKey = GlobalKey();
   final _itemListKey = GlobalKey();
-  final _targetReveal = DiscussionTargetRevealCoordinator();
+  var _targetAttempt = 0;
+  var _targetRevealed = false;
+  var _userNavigated = false;
   final _composeObstructionKey = GlobalKey();
   late final _quickScroll = ReadingQuickScrollController(
     scrollController: _scrollController,
-    onUserNavigation: _targetReveal.releaseForUserNavigation,
+    onUserNavigation: _onUserNavigation,
   );
   var _commentComposerOpen = false;
   MomentCommentDraft? _commentDraft;
@@ -84,7 +86,7 @@ class _MomentDetailPageState extends ConsumerState<MomentDetailPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.momentId != widget.momentId ||
         oldWidget.targetCommentId != widget.targetCommentId) {
-      _targetReveal.reset();
+      _resetTarget();
     }
   }
 
@@ -114,6 +116,15 @@ class _MomentDetailPageState extends ConsumerState<MomentDetailPage> {
     );
     final session = ref.watch(sessionControllerProvider);
     final sessionScope = ref.watch(sessionScopeProvider);
+    ref.listen(sessionScopeProvider, (_, _) => _resetTarget());
+    final targetFailed =
+        targetValue != null && targetValue.hasError && !targetValue.isLoading;
+    final useTargetCover =
+        targetScope != null &&
+        state.phase != MomentLoadPhase.failed &&
+        !targetFailed &&
+        (!_userNavigated || _targetRevealed);
+    final locating = useTargetCover && !_targetRevealed;
     final viewerId = ref.read(sessionControllerProvider.notifier).currentUserId;
     _quickScroll.synchronize(
       hasAfter: state.hasMoreComments,
@@ -146,11 +157,163 @@ class _MomentDetailPageState extends ConsumerState<MomentDetailPage> {
         );
       }
     });
-    _revealTargetWhenReady(
-      state,
-      projection,
-      '${sessionScope.accountId ?? 'guest'}:${sessionScope.generation}',
-    );
+    final body = switch (state.phase) {
+      MomentLoadPhase.loading when locating => const SizedBox.shrink(),
+      MomentLoadPhase.loading => const Align(
+        alignment: Alignment.topCenter,
+        child: WenyouContentFrame(
+          top: 16,
+          child: WenyouDetailSkeleton(label: '正在加载动态详情'),
+        ),
+      ),
+      MomentLoadPhase.failed => MomentDetailFailure(
+        failure: state.failure,
+        onRetry: () => ref.read(provider.notifier).load(),
+      ),
+      MomentLoadPhase.ready => ReadingProgressViewport(
+        controller: _quickScroll,
+        hasMore:
+            state.hasMoreComments ||
+            projection.comments.any(
+              (comment) =>
+                  comment.hasMoreReplies(projection.replyPages[comment.id]),
+            ),
+        loading: state.isLoadingMoreComments,
+        bottomObstructionKey: _composeObstructionKey,
+        child: MomentCommentPagination(
+          momentId: widget.momentId,
+          scrollController: _scrollController,
+          onScroll: _handleReadingScroll,
+          enabled:
+              !locating &&
+              (!projection.injectedRoot || _userNavigated) &&
+              !_commentComposerOpen &&
+              (ModalRoute.of(context)?.isCurrent ?? true) &&
+              MediaQuery.viewInsetsOf(context).bottom == 0,
+          child: WenyouRefreshIndicator(
+            onRefresh: () => _refresh(provider),
+            child: CustomScrollView(
+              key: const PageStorageKey('moment-detail-scroll'),
+              controller: _scrollController,
+              scrollCacheExtent: const ScrollCacheExtent.pixels(
+                _contentCacheExtent,
+              ),
+              physics: ReadingQuickScrollPhysics(
+                controller: _quickScroll,
+                parent: const AlwaysScrollableScrollPhysics(),
+              ),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: WenyouContentFrame(
+                    top: context.wenyouTokens.space16,
+                    child: ReadingPositionAnchor(
+                      controller: _quickScroll,
+                      label: '动态正文',
+                      child: _MomentDetailPanel(detail: state.detail!),
+                    ),
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: WenyouContentFrame(
+                    top: context.wenyouTokens.space12,
+                    child: _CommentOrderControls(
+                      state: state,
+                      onOrderChanged: (order) =>
+                          ref.read(provider.notifier).selectCommentOrder(order),
+                    ),
+                  ),
+                ),
+                if (targetFailed)
+                  SliverToBoxAdapter(
+                    child: WenyouContentFrame(
+                      top: context.wenyouTokens.space12,
+                      child: MomentCommentTargetStatus(
+                        value: targetValue,
+                        onRetry: _retryTarget,
+                      ),
+                    ),
+                  ),
+                if (projection.comments.isEmpty)
+                  SliverToBoxAdapter(
+                    child: WenyouContentFrame(
+                      top: context.wenyouTokens.space12,
+                      child: const WenyouEmptyState(
+                        icon: WenyouIconIds.metricComments,
+                        title: '还没有评论',
+                      ),
+                    ),
+                  )
+                else
+                  SliverList.builder(
+                    key: _itemListKey,
+                    itemCount: projection.comments.length,
+                    itemBuilder: (context, index) {
+                      final comment = projection.comments[index];
+                      return WenyouContentFrame(
+                        top: index == 0 ? context.wenyouTokens.space12 : 0,
+                        child: Column(
+                          children: [
+                            if (index > 0)
+                              Divider(height: context.wenyouTokens.space24),
+                            _MomentRootCommentPanel(
+                              quickScroll: _quickScroll,
+                              root: comment,
+                              galleryNewestFirst:
+                                  state.commentOrder ==
+                                  MomentCommentOrder.newest,
+                              replyPage: projection.replyPages[comment.id],
+                              busyCommentIds: state.busyCommentIds,
+                              viewerId: viewerId,
+                              returnTo: _location,
+                              targetCommentId: projection.targetId,
+                              targetKey: _targetKey,
+                              onReply: !state.detail!.card.canInteract
+                                  ? null
+                                  : (target) => _authenticated(
+                                      () => _openCommentComposer(target),
+                                    ),
+                              onDelete: (target) =>
+                                  _deleteComment(context, provider, target),
+                              onReport: (target) =>
+                                  _reportComment(context, target),
+                              onLoadReplies: () => ref
+                                  .read(provider.notifier)
+                                  .loadReplies(comment.id),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                if (state.isLoadingMoreComments ||
+                    state.commentPageFailure != null)
+                  SliverToBoxAdapter(
+                    child: WenyouContentFrame(
+                      top: context.wenyouTokens.space12,
+                      child: Center(
+                        child: WenyouLoadMoreControl(
+                          hasMore: state.hasMoreComments,
+                          isLoading: state.isLoadingMoreComments,
+                          failure: state.commentPageFailure,
+                          onLoadMore: () => ref
+                              .read(provider.notifier)
+                              .loadMoreComments(retry: true),
+                          loadingLabel: '正在加载评论',
+                          showEndLabel: false,
+                          retryKey: const Key('moment-comments-retry'),
+                        ),
+                      ),
+                    ),
+                  ),
+                SliverToBoxAdapter(
+                  child: SizedBox(height: context.wenyouTokens.space16),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    };
     final canPop = Navigator.maybeOf(context)?.canPop() ?? false;
     final scaffold = Scaffold(
       appBar: WenyouReadingAppBar(
@@ -159,178 +322,41 @@ class _MomentDetailPageState extends ConsumerState<MomentDetailPage> {
           onPressed: _leaveDetail,
         ),
         title: const Text('动态'),
-        actions: _momentAppBarActions(state, provider),
+        actions: locating ? const [] : _momentAppBarActions(state, provider),
       ),
-      body: switch (state.phase) {
-        MomentLoadPhase.loading => const Align(
-          alignment: Alignment.topCenter,
-          child: WenyouContentFrame(
-            top: 16,
-            child: WenyouDetailSkeleton(label: '正在加载动态详情'),
-          ),
-        ),
-        MomentLoadPhase.failed => MomentDetailFailure(
-          failure: state.failure,
-          onRetry: () => ref.read(provider.notifier).load(),
-        ),
-        MomentLoadPhase.ready => ReadingProgressViewport(
-          controller: _quickScroll,
-          hasMore:
-              state.hasMoreComments ||
-              projection.comments.any(
-                (comment) =>
-                    comment.replyCount >
-                    (projection.replyPages[comment.id]?.items.length ??
-                        comment.replies.length),
-              ),
-          loading: state.isLoadingMoreComments,
-          bottomObstructionKey: _composeObstructionKey,
-          child: MomentCommentPagination(
-            momentId: widget.momentId,
-            scrollController: _scrollController,
-            enabled:
-                !_commentComposerOpen &&
-                (ModalRoute.of(context)?.isCurrent ?? true) &&
-                MediaQuery.viewInsetsOf(context).bottom == 0,
-            onScroll: _targetReveal.handleUserScroll,
-            child: NotificationListener<ScrollMetricsNotification>(
-              onNotification: (notification) =>
-                  _targetReveal.handleLayoutChange(
-                    isMounted: () => mounted,
-                    requestRebuild: () => setState(() {}),
-                  ),
-              child: WenyouRefreshIndicator(
-                onRefresh: () => _refresh(provider),
-                child: CustomScrollView(
-                  key: const PageStorageKey('moment-detail-scroll'),
-                  controller: _scrollController,
-                  scrollCacheExtent: const ScrollCacheExtent.pixels(
-                    _contentCacheExtent,
-                  ),
-                  physics: ReadingQuickScrollPhysics(
-                    controller: _quickScroll,
-                    parent: const AlwaysScrollableScrollPhysics(),
-                  ),
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: WenyouContentFrame(
-                        top: context.wenyouTokens.space16,
-                        child: ReadingPositionAnchor(
-                          controller: _quickScroll,
-                          label: '动态正文',
-                          child: _MomentDetailPanel(detail: state.detail!),
-                        ),
-                      ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: WenyouContentFrame(
-                        top: context.wenyouTokens.space12,
-                        child: _CommentOrderControls(
-                          state: state,
-                          onOrderChanged: (order) => ref
-                              .read(provider.notifier)
-                              .selectCommentOrder(order),
-                        ),
-                      ),
-                    ),
-                    if (targetValue != null && targetValue.asData == null)
-                      SliverToBoxAdapter(
-                        child: WenyouContentFrame(
-                          top: context.wenyouTokens.space12,
-                          child: MomentCommentTargetStatus(
-                            value: targetValue,
-                            onRetry: () => ref.invalidate(
-                              momentCommentContextProvider(targetScope!),
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (projection.comments.isEmpty)
-                      SliverToBoxAdapter(
-                        child: WenyouContentFrame(
-                          top: context.wenyouTokens.space12,
-                          child: const WenyouEmptyState(
-                            icon: WenyouIconIds.metricComments,
-                            title: '还没有评论',
-                          ),
-                        ),
-                      )
-                    else
-                      SliverList.builder(
-                        key: _itemListKey,
-                        itemCount: projection.comments.length,
-                        itemBuilder: (context, index) {
-                          final comment = projection.comments[index];
-                          return WenyouContentFrame(
-                            top: index == 0 ? context.wenyouTokens.space12 : 0,
-                            child: Column(
-                              children: [
-                                if (index > 0)
-                                  Divider(height: context.wenyouTokens.space24),
-                                _MomentRootCommentPanel(
-                                  quickScroll: _quickScroll,
-                                  root: comment,
-                                  galleryNewestFirst:
-                                      state.commentOrder ==
-                                      MomentCommentOrder.newest,
-                                  replyPage: projection.replyPages[comment.id],
-                                  busyCommentIds: state.busyCommentIds,
-                                  viewerId: viewerId,
-                                  returnTo: _location,
-                                  targetCommentId: projection.targetId,
-                                  targetKey: _targetKey,
-                                  onReply: !state.detail!.card.canInteract
-                                      ? null
-                                      : (target) => _authenticated(
-                                          () => _openCommentComposer(target),
-                                        ),
-                                  onDelete: (target) =>
-                                      _deleteComment(context, provider, target),
-                                  onReport: (target) =>
-                                      _reportComment(context, target),
-                                  onLoadReplies: () => ref
-                                      .read(provider.notifier)
-                                      .loadReplies(comment.id),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    if (state.isLoadingMoreComments ||
-                        state.commentPageFailure != null)
-                      SliverToBoxAdapter(
-                        child: WenyouContentFrame(
-                          top: context.wenyouTokens.space12,
-                          child: Center(
-                            child: WenyouLoadMoreControl(
-                              hasMore: state.hasMoreComments,
-                              isLoading: state.isLoadingMoreComments,
-                              failure: state.commentPageFailure,
-                              onLoadMore: () => ref
-                                  .read(provider.notifier)
-                                  .loadMoreComments(retry: true),
-                              loadingLabel: '正在加载评论',
-                              showEndLabel: false,
-                              retryKey: const Key('moment-comments-retry'),
-                            ),
-                          ),
-                        ),
-                      ),
-                    SliverToBoxAdapter(
-                      child: SizedBox(height: context.wenyouTokens.space16),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      },
+      body: useTargetCover
+          ? DiscussionTargetCover(
+              scope: (targetScope, sessionScope, _targetAttempt),
+              targetId: targetScope.commentId,
+              loadingLabel: '正在定位评论…',
+              revealedLabel: '已定位到目标评论',
+              targetKey: _targetKey,
+              itemListKey: _itemListKey,
+              scrollController: _scrollController,
+              targetIndex: projection.targetRootIndex,
+              itemCount: projection.comments.length,
+              canLocate:
+                  state.phase == MomentLoadPhase.ready &&
+                  !state.isRefreshing &&
+                  projection.targetId != null,
+              isLoadingPage: state.isLoadingMoreComments,
+              // 评论上下文直接提供目标，定位不扫描普通评论分页。
+              hasMore: false,
+              onLoadMore: _retryTarget,
+              onRetry: _retryTarget,
+              onBack: _leaveDetail,
+              onRevealed: () => setState(() => _targetRevealed = true),
+              child: body,
+            )
+          : body,
       bottomNavigationBar:
           state.phase == MomentLoadPhase.ready && !_commentComposerOpen
-          ? KeyedSubtree(
+          ? Visibility(
               key: _composeObstructionKey,
+              visible: !locating,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
               child: MomentDetailInteractionBar(
                 card: state.detail!.card,
                 authenticated: session.isAuthenticated,
@@ -376,30 +402,31 @@ class _MomentDetailPageState extends ConsumerState<MomentDetailPage> {
     );
   }
 
-  void _revealTargetWhenReady(
-    MomentDetailState state,
-    MomentCommentNavigationProjection projection,
-    String sessionSignature,
-  ) {
-    // 请求仍在途中也建立定位作用域，手动阅读的解除决定才不会被迟到结果重置。
-    final targetId = projection.targetId ?? _targetScope?.commentId;
-    if (targetId == null) return;
-    _targetReveal.schedule(
-      targetId: targetId,
-      scopeSignature: '${widget.momentId}:$targetId:$sessionSignature',
-      contentSignature:
-          '${state.commentOrder.name}:${projection.contentSignature}',
-      targetIndex: projection.targetRootIndex,
-      itemCount: projection.comments.length,
-      ready:
-          state.phase == MomentLoadPhase.ready &&
-          projection.targetRootIndex >= 0,
-      targetKey: _targetKey,
-      itemListKey: _itemListKey,
-      scrollController: _scrollController,
-      isMounted: () => mounted,
-      requestRebuild: () => setState(() {}),
-    );
+  void _handleReadingScroll(ScrollNotification notification) {
+    // 远端主评论可能被插到列表末尾。定位或回看上文时续页会把目标
+    // 挤出视口，等用户主动向列表末尾阅读或快翻后再恢复预取。
+    if (notification is UserScrollNotification &&
+        notification.depth == 0 &&
+        notification.metrics.axis == Axis.vertical &&
+        notification.direction == ScrollDirection.reverse) {
+      _onUserNavigation();
+    }
+  }
+
+  void _onUserNavigation() {
+    if (_userNavigated || _targetScope == null) return;
+    setState(() => _userNavigated = true);
+  }
+
+  void _resetTarget() {
+    _targetAttempt++;
+    _targetRevealed = false;
+    _userNavigated = false;
+  }
+
+  void _retryTarget() {
+    setState(_resetTarget);
+    _invalidateTargetContext();
   }
 
   Future<void> _refresh(
@@ -407,7 +434,7 @@ class _MomentDetailPageState extends ConsumerState<MomentDetailPage> {
     provider,
   ) async {
     _quickScroll.close();
-    _targetReveal.reset();
+    _resetTarget();
     _invalidateTargetContext();
     await ref.read(provider.notifier).load();
   }
@@ -727,7 +754,8 @@ class _MomentRootCommentPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
-    final replies = replyPage?.items ?? root.replies;
+    final replies = root.visibleReplies(replyPage);
+    final remaining = root.replyCount - replies.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -775,15 +803,13 @@ class _MomentRootCommentPanel extends StatelessWidget {
             ),
           ),
         ],
-        if (root.replyCount > replies.length ||
-            (replyPage?.hasMore ?? false) ||
-            (replyPage?.isLoading ?? false)) ...[
+        if (replyPage?.failure == null && root.hasMoreReplies(replyPage)) ...[
           SizedBox(height: tokens.space8),
           Align(
             alignment: Alignment.centerLeft,
             child: WenyouOverflowAction(
               key: Key('moment-replies-${root.id}'),
-              label: '展开楼中楼（${root.replyCount} 条）',
+              label: remaining > 0 ? '展开楼中楼（$remaining 条）' : '展开更多回复',
               icon: WenyouIconIds.navigationNext,
               backgroundColor: tokens.panel,
               appearance: WenyouOverflowActionAppearance.quiet,
