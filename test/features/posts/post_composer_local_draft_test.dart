@@ -165,36 +165,131 @@ void main() {
     );
   });
 
-  test('共享待确认请求错目标打不开且原载荷不变，不同账号不读取它', () async {
+  test('共享待确认请求单独保存，新草稿可跨子贴接续，重试不清除新稿', () async {
     final store = MemoryPendingMediaFileStore();
     addTearDown(store.dispose);
     final target = _target();
     final key = 'post:${postComposerDraftKey(target)}';
+    final payload = {
+      'markdown': '冻结正文',
+      'metadata': _pending(target).toJson(),
+      'mediaDisplays': {'a': 'display'},
+      'mediaAudios': {'b': 'audio'},
+    };
+    await store.write(accountId: 'account', target: key, payload: payload);
+    Future<({String target, bool isolated})> open(PostComposerTarget entry) =>
+        preparePostComposerLocalDraft(
+          store: store,
+          accountId: 'account',
+          target: entry,
+        );
+    expect(await open(_target(parent: 'b')), (target: key, isolated: false));
+    expect(
+      (await store.read(accountId: 'account', target: key))?['markdown'],
+      isNull,
+    );
+    final fresh = {'markdown': '新回复'};
+    await store.write(accountId: 'account', target: key, payload: fresh);
+    expect((await open(_target(subthread: 'other', parent: 'c'))).target, key);
+    final previous = await open(target);
+    expect(previous.isolated, isTrue);
+    expect(previous.target, isNot(key));
+    final saved = await store.read(
+      accountId: 'account',
+      target: previous.target,
+    );
+    for (final entry in payload.entries) {
+      expect(saved![entry.key], entry.value);
+    }
+    expect(
+      await preparePostComposerLocalDraft(
+        store: store,
+        accountId: 'other',
+        target: target,
+      ),
+      (target: key, isolated: false),
+    );
+    await store.delete(accountId: 'account', target: previous.target);
+    expect((await open(target)).target, key);
+    expect(await store.read(accountId: 'account', target: key), fresh);
+  });
+
+  test('快速换目标时先完成隔离，清空已拒绝的旧稿后继续共享且能再次隔离', () async {
+    final store = MemoryPendingMediaFileStore();
+    addTearDown(store.dispose);
+    final target = _target();
+    final other = _target(parent: 'b');
+    final key = 'post:${postComposerDraftKey(target)}';
     final payload = {'markdown': '冻结正文', 'metadata': _pending(target).toJson()};
     await store.write(accountId: 'account', target: key, payload: payload);
-    await expectLater(
-      preparePostComposerLocalDraft(
-        store: store,
-        accountId: 'account',
-        target: _target(parent: 'b'),
-      ),
-      throwsA(isA<PostDraftTargetBlocked>()),
+    Future<({String target, bool isolated})> open(PostComposerTarget entry) =>
+        preparePostComposerLocalDraft(
+          store: store,
+          accountId: 'account',
+          target: entry,
+        );
+    final results = await Future.wait([open(other), open(target)]);
+    expect(results.first.isolated, isFalse);
+    expect(results.last.isolated, isTrue);
+    final previousKey = results.last.target;
+    await store.write(
+      accountId: 'account',
+      target: key,
+      payload: {'markdown': '新稿'},
     );
+    await store.write(
+      accountId: 'account',
+      target: previousKey,
+      payload: {'markdown': '拒绝后仍在编辑'},
+    );
+    expect((await open(target)).target, previousKey);
+    await store.write(
+      accountId: 'account',
+      target: previousKey,
+      payload: {'markdown': ''},
+    );
+    expect((await open(target)).target, key);
+    await store.write(accountId: 'account', target: key, payload: payload);
+    expect((await open(other)).isolated, isFalse);
+    expect((await open(target)).target, previousKey);
+  });
+
+  test('隔离待确认发表时写入失败不丢稿，补标后重试成功不会复活旧请求', () async {
+    final store = _FailLegacyMarkStore();
+    addTearDown(store.dispose);
+    final target = _target(kind: PostComposerKind.createFloor);
+    final key = 'post:${postComposerDraftKey(target)}';
+    final payload = {'markdown': '冻结正文', 'metadata': _pending(target).toJson()};
+    await store.write(accountId: 'account', target: key, payload: payload);
+    Future<({String target, bool isolated})> open(PostComposerTarget entry) =>
+        preparePostComposerLocalDraft(
+          store: store,
+          accountId: 'account',
+          target: entry,
+        );
+    store.failWrites = true;
+    await expectLater(open(_target()), throwsA(isA<FileSystemException>()));
     expect(await store.read(accountId: 'account', target: key), payload);
+    store.failWrites = false;
+    store.failLegacyMark = true;
+    await expectLater(open(_target()), throwsA(isA<FileSystemException>()));
+    expect(await store.read(accountId: 'account', target: key), payload);
+    store.failLegacyMark = false;
+    final original = await open(target);
+    expect(original.isolated, isTrue);
     expect(
-      (await preparePostComposerLocalDraft(
-        store: store,
+      (await store.read(
         accountId: 'account',
-        target: target,
-      )).target,
-      key,
+        target: original.target,
+      ))!['metadata'],
+      payload['metadata'],
     );
-    await preparePostComposerLocalDraft(
-      store: store,
-      accountId: 'other',
-      target: _target(parent: 'b'),
+    await store.delete(accountId: 'account', target: original.target);
+    expect((await open(target)).isolated, isFalse);
+    expect(
+      (await store.read(accountId: 'account', target: key))?['metadata'],
+      isNull,
     );
-    expect(await store.read(accountId: 'other', target: key), isNull);
   });
 
   test('旧版未确认请求仍从原入口单独恢复，不覆盖已写的共享草稿', () async {

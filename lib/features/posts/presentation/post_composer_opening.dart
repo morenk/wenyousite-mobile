@@ -18,8 +18,6 @@ import 'package:wenyousite_mobile/features/posts/domain/post_models.dart';
 typedef PostComposerOpeningBuilder =
     Widget Function(BuildContext context, PreparedPostComposer composer);
 
-const postDraftTargetBlockedMessage = '这篇主题有未完成的发表，请回到原发表位置重试。';
-
 class PostComposerOpening extends ConsumerStatefulWidget {
   const PostComposerOpening({
     required this.target,
@@ -43,16 +41,23 @@ class _PostComposerOpeningState extends ConsumerState<PostComposerOpening> {
   PreparedPostComposer? _prepared;
   PostComposerBaseline? _divergedBaseline;
   ApiFailure? _failure;
-  var _targetBlocked = false;
   late final Object _openedSessionScope;
   ModalRoute<Object?>? _outerRoute;
   NavigatorState? _outerNavigator;
   var _loading = true;
   var _epoch = 0;
   String? _localDraftTarget;
-  bool _isolatedLegacyDraft = false;
-  PostComposerDraft? get _initialDraft =>
-      _isolatedLegacyDraft ? null : widget.initialDraft;
+  bool _isolatedDraft = false;
+  PostComposerDraft? get _initialDraft {
+    // 独立草稿从本机恢复，当前入口不得继承其他对象的待确认请求。
+    final pending = widget.initialDraft?.publishDraft?.pending;
+    if (_isolatedDraft ||
+        (pending != null &&
+            !pendingPostMatchesTarget(pending, widget.target))) {
+      return null;
+    }
+    return widget.initialDraft;
+  }
 
   @override
   void initState() {
@@ -84,7 +89,7 @@ class _PostComposerOpeningState extends ConsumerState<PostComposerOpening> {
     return _OpeningSurface(
       loading: _loading,
       failure: _failure,
-      targetBlocked: _targetBlocked,
+      isReply: isSharedPostComposerTarget(widget.target),
       hasDivergedDraft: _divergedBaseline != null,
       onClose: () => Navigator.of(context).pop(),
       onRetry: _load,
@@ -98,7 +103,6 @@ class _PostComposerOpeningState extends ConsumerState<PostComposerOpening> {
     setState(() {
       _loading = true;
       _failure = null;
-      _targetBlocked = false;
       _divergedBaseline = null;
     });
     try {
@@ -113,12 +117,7 @@ class _PostComposerOpeningState extends ConsumerState<PostComposerOpening> {
           return;
         }
         _localDraftTarget = local.target;
-        _isolatedLegacyDraft = local.isolated;
-      }
-      final pending = _initialDraft?.publishDraft?.pending;
-      if (pending != null &&
-          !pendingPostMatchesTarget(pending, widget.target)) {
-        throw const PostDraftTargetBlocked();
+        _isolatedDraft = local.isolated;
       }
       final latest = _requiresLatest ? await _fetchLatest() : null;
       if (!mounted ||
@@ -127,17 +126,16 @@ class _PostComposerOpeningState extends ConsumerState<PostComposerOpening> {
         return;
       }
       _prepare(latest);
-    } on PostDraftTargetBlocked {
-      if (!mounted || epoch != _epoch) return;
-      setState(() {
-        _loading = false;
-        _targetBlocked = true;
-      });
     } on Object catch (error) {
       if (!mounted || epoch != _epoch) return;
       setState(() {
         _loading = false;
-        _failure = mapApplicationFailure(error, '正文加载失败，请重试。');
+        _failure = mapApplicationFailure(
+          error,
+          isSharedPostComposerTarget(widget.target)
+              ? '本机草稿读取失败，请重试。'
+              : '正文加载失败，请重试。',
+        );
       });
     }
   }
@@ -235,7 +233,7 @@ class _PostComposerOpeningState extends ConsumerState<PostComposerOpening> {
       _divergedBaseline = null;
       _prepared = PreparedPostComposer(
         localDraftTarget: _localDraftTarget,
-        isolatedLegacyDraft: _isolatedLegacyDraft,
+        isolatedDraft: _isolatedDraft,
         publishDraft: publishDraft,
         target: postComposerTargetWithBaseline(
           target: widget.target,
@@ -266,7 +264,7 @@ class _OpeningSurface extends StatelessWidget {
   const _OpeningSurface({
     required this.loading,
     required this.failure,
-    required this.targetBlocked,
+    required this.isReply,
     required this.hasDivergedDraft,
     required this.onClose,
     required this.onRetry,
@@ -276,7 +274,7 @@ class _OpeningSurface extends StatelessWidget {
 
   final bool loading;
   final ApiFailure? failure;
-  final bool targetBlocked;
+  final bool isReply;
   final bool hasDivergedDraft;
   final VoidCallback onClose;
   final VoidCallback onRetry;
@@ -309,20 +307,20 @@ class _OpeningSurface extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  hasDivergedDraft ? '正文已有更新' : '准备编辑正文',
+                  hasDivergedDraft
+                      ? '正文已有更新'
+                      : isReply
+                      ? '准备回复'
+                      : '准备编辑正文',
                   style: Theme.of(context).textTheme.wenyouRowTitle,
                 ),
                 SizedBox(height: tokens.space12),
                 if (loading) ...[
                   const Center(child: WenyouCircularProgressIndicator()),
-                  SizedBox(height: tokens.space12),
-                  const Text('正在读取最新正文…', textAlign: TextAlign.center),
-                ] else if (targetBlocked) ...[
-                  const WenyouStatusBanner(
-                    key: Key('post-composer-target-blocked'),
-                    message: postDraftTargetBlockedMessage,
-                    tone: WenyouStatusTone.error,
-                  ),
+                  if (!isReply) ...[
+                    SizedBox(height: tokens.space12),
+                    const Text('正在读取最新正文…', textAlign: TextAlign.center),
+                  ],
                 ] else if (hasDivergedDraft) ...[
                   const WenyouStatusBanner(
                     key: Key('post-composer-draft-diverged'),

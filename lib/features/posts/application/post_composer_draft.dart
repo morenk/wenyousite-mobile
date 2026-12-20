@@ -68,14 +68,14 @@ class PreparedPostComposer {
     required this.baseline,
     this.publishDraft,
     this.localDraftTarget,
-    this.isolatedLegacyDraft = false,
+    this.isolatedDraft = false,
   });
 
   final PostComposerTarget target;
   final PostComposerBaseline baseline;
   final PostPublishDraft? publishDraft;
   final String? localDraftTarget;
-  final bool isolatedLegacyDraft;
+  final bool isolatedDraft;
 }
 
 void setPostComposerDraft(
