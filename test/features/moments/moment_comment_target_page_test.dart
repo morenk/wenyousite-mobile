@@ -160,6 +160,76 @@ void main() {
     expect(repository.contextCalls, 0);
   });
 
+  testWidgets('消息定位等待上下文和远端回复布局，不先显示正文或中途经过的评论', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 600);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final pending = Completer<MomentCommentContext>();
+    final repository = _TargetRepository(
+      contextFuture: pending.future,
+      rootCount: 60,
+    );
+    await tester.pumpWidget(_app(repository, targetCommentId: 'reply-target'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.text('动态正文').hitTestable(), findsNothing);
+    final reply = _comment(
+      id: 'reply-target',
+      parentId: 'remote',
+      content: '消息指定的回复',
+      createdAt: DateTime.utc(2026, 8, 1, 12),
+    );
+    pending.complete(
+      MomentCommentContext(
+        root: _root(
+          id: 'remote',
+          content: '消息所属的评论',
+          createdAt: DateTime.utc(2026, 8, 1),
+          replyCount: 1,
+          replies: [reply],
+        ),
+        target: reply,
+      ),
+    );
+    final cover = find.byKey(const Key('discussion-target-cover'));
+    final transition = find.byKey(const Key('discussion-target-transition'));
+    final target = find.text('消息指定的回复');
+    double? firstTop;
+    var previousOpacity = 1.0;
+    for (var frame = 0; frame < 50; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final opacity = cover.evaluate().isEmpty
+          ? 0.0
+          : tester.widget<FadeTransition>(transition).opacity.value;
+      expect(opacity, lessThanOrEqualTo(previousOpacity));
+      previousOpacity = opacity;
+      if (opacity == 1) {
+        expect(find.text('普通评论 0').hitTestable(), findsNothing);
+        continue;
+      }
+      final top = tester.getTopLeft(target).dy;
+      firstTop ??= top;
+      expect(top, closeTo(firstTop, 1));
+    }
+    expect(firstTop, isNotNull);
+    expect(cover, findsNothing);
+    expect(target.hitTestable(), findsOneWidget);
+    expect(repository.commentCalls, 1);
+    expect(repository.replyCalls, 0);
+    final beforeDrag = tester.getTopLeft(target).dy;
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 80));
+    await tester.pumpAndSettle();
+    expect(repository.commentCalls, 1);
+    final movement = tester.getTopLeft(target).dy - beforeDrag;
+    expect(movement, inInclusiveRange(1, 81));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -80));
+    await tester.pumpAndSettle();
+    expect(repository.commentCalls, 2);
+    expect(find.text('下一页评论 0'), findsOneWidget);
+    expect(cover, findsNothing);
+  });
+
   testWidgets('远端楼中楼目标直接注入、展开、滚动并只框选目标回复', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 600);
@@ -186,11 +256,10 @@ void main() {
     );
 
     await tester.pumpWidget(_app(repository, targetCommentId: 'reply-target'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(repository.contextCalls, 1);
+    expect(repository.commentCalls, 1);
     expect(repository.replyCalls, 0);
     expect(find.text('目标主评论'), findsOneWidget);
     expect(find.text('目标回复').hitTestable(), findsOneWidget);
@@ -215,10 +284,10 @@ void main() {
       find.byKey(const ValueKey('target-frame-root-target')),
       findsNothing,
     );
-    expect(find.text('展开楼中楼（7 条）'), findsOneWidget);
+    expect(find.text('展开楼中楼（6 条）'), findsOneWidget);
     final expandAction = tester.widget<TextButton>(
       find.ancestor(
-        of: find.text('展开楼中楼（7 条）'),
+        of: find.text('展开楼中楼（6 条）'),
         matching: find.byType(TextButton),
       ),
     );
@@ -330,6 +399,7 @@ class _TargetRepository extends Fake implements MomentRepository {
   final Object? contextError;
   final int rootCount;
   var contextCalls = 0;
+  var commentCalls = 0;
   var replyCalls = 0;
   bool removed = false;
 
@@ -349,6 +419,20 @@ class _TargetRepository extends Fake implements MomentRepository {
     String? cursor,
     int limit = 20,
   }) async {
+    commentCalls++;
+    if (cursor != null) {
+      return CursorPage(
+        items: [
+          for (var index = 0; index < 6; index++)
+            _root(
+              id: 'next-$index',
+              content: '下一页评论 $index',
+              createdAt: DateTime.utc(2026, 8, 10, 12, 10 - index),
+            ),
+        ],
+        hasMore: false,
+      );
+    }
     return CursorPage(
       items: [
         for (var index = 0; index < rootCount; index++)

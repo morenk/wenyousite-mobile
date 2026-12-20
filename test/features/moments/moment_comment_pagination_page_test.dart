@@ -12,6 +12,7 @@ import 'package:wenyousite_mobile/features/moments/domain/moment_models.dart';
 import 'package:wenyousite_mobile/features/moments/presentation/moment_detail_page.dart';
 
 import 'moment_comment_pagination_test_support.dart';
+import 'moment_pages_test_support.dart';
 
 void main() {
   testWidgets('一级评论无加载更多按钮，短内容自动补足且到底停止', (tester) async {
@@ -107,6 +108,99 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.replyCalls, 1);
     expect(find.text('楼中楼回复'), findsOneWidget);
+  });
+
+  testWidgets('楼中楼按实际显示的不同回复扣减剩余数，末页不再展开', (tester) async {
+    _phone(tester);
+    final repository = CommentPaginationRepository();
+    repository.onComments = (_) => CursorPage(
+      items: [paginationComment('root', replyCount: 100)],
+      hasMore: false,
+    );
+    repository.onReplies = (cursor) => switch (cursor) {
+      null => _replies(0, 10, next: 'next'),
+      'next' => _replies(9, 10, next: 'last'),
+      // 计数已过期时，仍以分页返回的结束标志为准。
+      'last' => _replies(19, 1),
+      _ => throw StateError('未知游标'),
+    };
+    await tester.pumpWidget(_app(repository));
+    await tester.pumpAndSettle();
+    final expand = find.byKey(const Key('moment-replies-root'));
+    for (final remaining in [100, 90, 81]) {
+      expect(find.text('展开楼中楼（$remaining 条）'), findsOneWidget);
+      await tester.ensureVisible(expand);
+      await tester.pumpAndSettle();
+      await tester.tap(expand);
+      await tester.pumpAndSettle();
+    }
+    expect(repository.replyCalls, 3);
+    expect(find.text('回复 9'), findsOneWidget);
+    expect(find.text('回复 19'), findsOneWidget);
+    expect(expand, findsNothing);
+  });
+
+  testWidgets('内嵌预览在展开等待和失败时保留，重试后按去重结果续读', (tester) async {
+    _phone(tester);
+    final repository = CommentPaginationRepository();
+    final first = Completer<CursorPage<MomentComment>>();
+    final root = paginationComment(
+      'root',
+      replyCount: 5,
+    ).copyWith(replies: _replies(0, 3).items);
+    repository.onComments = (_) => CursorPage(items: [root], hasMore: false);
+    repository.onReplies = (_) => first.future;
+    await tester.pumpWidget(_app(repository));
+    await tester.pumpAndSettle();
+    final expand = find.byKey(const Key('moment-replies-root'));
+    expect(find.text('展开楼中楼（2 条）'), findsOneWidget);
+    await tester.ensureVisible(expand);
+    await tester.pumpAndSettle();
+    await tester.tap(expand);
+    await tester.pump();
+    expect(find.text('回复 2'), findsOneWidget);
+    first.completeError(const ApiFailure(userMessage: '加载失败'));
+    await tester.pumpAndSettle();
+    expect(find.text('回复 2'), findsOneWidget);
+    expect(expand, findsNothing);
+    repository.onReplies = (_) => _replies(0, 5, next: 'more');
+    await tester.ensureVisible(find.text('重试'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(find.text('回复 2'), findsOneWidget);
+    expect(find.text('回复 4'), findsOneWidget);
+    expect(find.text('展开更多回复'), findsOneWidget);
+    expect(repository.replyCalls, 2);
+  });
+
+  testWidgets('从消息进入后预览、定位回复与后续分页重叠时各计一次', (tester) async {
+    _phone(tester);
+    final repository = CommentPaginationRepository();
+    final root = paginationComment(
+      'root',
+      replyCount: 12,
+    ).copyWith(replies: _replies(0, 3).items);
+    final reply = _replies(9, 1).items.single;
+    repository.target = MomentCommentContext(
+      root: root.copyWith(replies: [reply]),
+      target: reply,
+    );
+    repository.onComments = (_) => CursorPage(items: [root], hasMore: false);
+    final pending = Completer<CursorPage<MomentComment>>();
+    repository.onReplies = (_) => pending.future;
+    await tester.pumpWidget(_app(repository, targetCommentId: reply.id));
+    await tester.pumpAndSettle();
+    expect(find.text('展开楼中楼（8 条）'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('moment-replies-root')));
+    await tester.pump();
+    expect(find.text('回复 2'), findsOneWidget);
+    expect(find.text('回复 9'), findsOneWidget);
+    pending.complete(_replies(0, 10, next: 'next'));
+    await tester.pumpAndSettle();
+    expect(find.text('回复 9'), findsOneWidget);
+    expect(find.text('展开楼中楼（2 条）'), findsOneWidget);
+    expect(repository.replyCalls, 1);
   });
 
   testWidgets('缺失游标由展示层提示加载失败，明确重试首页后恢复自动续页', (tester) async {
@@ -220,6 +314,25 @@ void main() {
     expect(repository.requests, hasLength(6));
   });
 }
+
+CursorPage<MomentComment> _replies(int start, int count, {String? next}) =>
+    CursorPage(
+      items: [
+        for (var index = start; index < start + count; index++)
+          MomentComment(
+            id: 'reply-$index',
+            parentCommentId: 'root',
+            momentId: 'moment-1',
+            author: momentPagesTestAuthor(),
+            content: '回复 $index',
+            deleted: false,
+            canDelete: false,
+            createdAt: DateTime.utc(2026, 8, 10, 0, index),
+          ),
+      ],
+      cursor: next,
+      hasMore: next != null,
+    );
 
 void _phone(WidgetTester tester) {
   tester.view.devicePixelRatio = 1;

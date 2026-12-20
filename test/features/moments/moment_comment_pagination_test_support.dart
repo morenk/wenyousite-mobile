@@ -13,6 +13,7 @@ class CommentPaginationRepository extends Fake implements MomentRepository {
   late FutureOr<CursorPage<MomentRootComment>> Function(CommentRequest request)
   onComments;
   final requests = <CommentRequest>[];
+  FutureOr<CursorPage<MomentComment>> Function(String? cursor)? onReplies;
   var detailCalls = 0;
   var replyCalls = 0;
   var failDetail = false;
@@ -48,6 +49,7 @@ class CommentPaginationRepository extends Fake implements MomentRepository {
     int limit = 20,
   }) async {
     replyCalls++;
+    if (onReplies != null) return onReplies!(cursor);
     return CursorPage(
       items: [
         MomentComment(
