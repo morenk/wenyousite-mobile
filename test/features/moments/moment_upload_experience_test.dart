@@ -23,6 +23,137 @@ import 'moment_pages_content_media_fixtures.dart';
 import 'moment_pages_session_wallet_fixtures.dart';
 
 void main() {
+  testWidgets('动态评论仅在接近 500 码点时提示，超限仍保留原输入', (tester) async {
+    final sent = <MomentCommentInput>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          momentComposerOwnerResolverProvider.overrideWithValue(
+            () async => 'owner',
+          ),
+          pendingMediaFileStoreProvider.overrideWithValue(
+            MomentTestPendingMediaStore(),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: MomentCommentComposer(
+              replyTo: null,
+              isSending: false,
+              onCancelReply: () {},
+              onClose: () {},
+              onSend: (input) async {
+                sent.add(input);
+                return true;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    const input = Key('moment-comment-input');
+    Future<void> type(int count) async {
+      momentPagesTestReplaceAtomicEditor(tester, input, '😀' * count);
+      await tester.pump();
+    }
+
+    await type(449);
+    expect(find.textContaining('还可输入'), findsNothing);
+    await type(450);
+    expect(find.text('还可输入 50 字'), findsOneWidget);
+    await type(501);
+    expect(
+      find.byKey(const Key('moment-comment-content-failure')),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<QuillEditor>(find.byKey(input))
+          .controller
+          .document
+          .toPlainText(),
+      '${'😀' * 501}\n',
+    );
+    expect(sent, isEmpty);
+    await type(500);
+    expect(find.text('还可输入 0 字'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('moment-comment-send')));
+    await tester.pumpAndSettle();
+    expect(sent.single.content, '😀' * 500);
+  });
+
+  testWidgets('多图发布中失败后仅重试失败原图，保留位置、标题和正文，不恢复发表意图', (tester) async {
+    final gateway = MomentPagesTestControlledBatchUploadGateway();
+    final repository = MomentPagesTestPageRepository();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          momentRepositoryProvider.overrideWithValue(repository),
+          momentComposerOwnerResolverProvider.overrideWithValue(
+            () async => 'owner',
+          ),
+          momentDraftStoreProvider.overrideWithValue(MemoryMomentDraftStore()),
+          pendingMediaFileStoreProvider.overrideWithValue(
+            MomentTestPendingMediaStore(),
+          ),
+          editorImagePickerPortProvider.overrideWithValue(
+            MomentPagesTestFakeMultiImagePicker(),
+          ),
+          mediaUploadGatewayPortProvider.overrideWithValue(gateway),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const MomentComposePage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final title = find.byKey(const Key('moment-compose-title'));
+    await tester.enterText(title, '😀' * 36);
+    momentPagesTestReplaceAtomicEditor(
+      tester,
+      const Key('moment-compose-content'),
+      '😀' * 999,
+    );
+    await tester.pump();
+    expect(find.text('还可输入 4 字'), findsOneWidget);
+    expect(find.text('还可输入 1 字'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('moment-compose-add-image')));
+    await tester.pump();
+    await tester.pump();
+    expect(gateway.operations, hasLength(3));
+    await tester.tap(find.byKey(const Key('moment-compose-submit')));
+    await tester.pump();
+    gateway.complete(0);
+    gateway.operations[1].completeError(
+      const ApiFailure(userMessage: '图片上传失败'),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('图片已就绪 1/3'), findsOneWidget);
+    expect(find.text('取消发布'), findsNothing);
+    await tester.tap(find.text('重试失败项'));
+    await tester.pump();
+    expect(gateway.inputs, hasLength(4));
+    expect(gateway.inputs.last, same(gateway.inputs[1]));
+    gateway.complete(2);
+    gateway.complete(3);
+    await tester.pumpAndSettle();
+    expect(repository.createdInputs, isEmpty);
+    expect(find.text('重试失败项'), findsNothing);
+    expect(tester.widget<TextFormField>(title).controller!.text, '😀' * 36);
+    expect(find.text('还可输入 1 字'), findsOneWidget);
+    expect(
+      tester.getCenter(find.byKey(const ValueKey('moment-image-4'))).dx,
+      lessThan(
+        tester.getCenter(find.byKey(const ValueKey('moment-image-3'))).dx,
+      ),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('评论进入后台取消发布意图，未取得身份的图片回前台等待重试', (tester) async {
     final gateway = MomentPagesTestControlledBatchUploadGateway();
     final sent = <MomentCommentInput>[];
@@ -302,9 +433,9 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('moment-compose-submit')));
     await tester.pump();
-    expect(find.text('还有 2 张图片未就绪'), findsNothing);
+    expect(find.text('图片已就绪 0/2'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
-    expect(find.text('还有 2 张图片未就绪'), findsOneWidget);
+    expect(find.text('取消发布'), findsOneWidget);
     expect(
       tester
           .widget<TextField>(
@@ -319,6 +450,7 @@ void main() {
     gateway.complete(1);
     await tester.pump();
     await tester.pump();
+    expect(find.text('图片已就绪 1/2'), findsOneWidget);
     expect(repository.createdInputs, isEmpty);
     gateway.complete(0);
     await tester.pumpAndSettle();
