@@ -63,6 +63,7 @@ class DirectMessageDraft {
     this.content,
     this.mediaId,
     this.stickerAssetId,
+    this.replyToMessageId,
   });
 
   factory DirectMessageDraft.normalized({
@@ -70,6 +71,7 @@ class DirectMessageDraft {
     String? content,
     String? mediaId,
     String? stickerAssetId,
+    String? replyToMessageId,
   }) {
     final normalizedContent = normalizeDirectMessageContent(content ?? '');
     final normalizedMedia = mediaId?.trim();
@@ -81,11 +83,15 @@ class DirectMessageDraft {
     );
     if (validation != null) throw DomainValidationException(validation);
     final requestId = clientRequestId.trim();
+    if (replyToMessageId != null && replyToMessageId.trim().isEmpty) {
+      throw const DomainValidationException('引用的消息已失效，请重新选择。');
+    }
     if (!_uuidV4.hasMatch(requestId)) {
       throw const DomainValidationException('消息请求标识无效，请重新发送。');
     }
     return DirectMessageDraft(
       clientRequestId: requestId,
+      replyToMessageId: replyToMessageId,
       content: normalizedContent.isEmpty ? null : normalizedContent,
       mediaId: normalizedMedia == null || normalizedMedia.isEmpty
           ? null
@@ -100,6 +106,7 @@ class DirectMessageDraft {
   final String? content;
   final String? mediaId;
   final String? stickerAssetId;
+  final String? replyToMessageId;
 
   bool samePayload({String? content, String? mediaId, String? stickerAssetId}) {
     final normalizedContent = normalizeDirectMessageContent(content ?? '');
@@ -224,6 +231,7 @@ class DirectConversation {
     this.lastMessage,
     this.archivedAt,
     this.lastMessageAt,
+    this.firstUnreadMessageId,
   });
 
   final String id;
@@ -232,6 +240,7 @@ class DirectConversation {
   final DirectMessageUser otherUser;
   final DirectMessagePreview? lastMessage;
   final int unreadCount;
+  final String? firstUnreadMessageId;
   final DateTime? archivedAt;
   final DateTime? lastMessageAt;
   final DateTime createdAt;
@@ -269,6 +278,7 @@ class DirectConversation {
           ? this.lastMessage
           : lastMessage as DirectMessagePreview?,
       unreadCount: unreadCount ?? this.unreadCount,
+      firstUnreadMessageId: firstUnreadMessageId,
       archivedAt: identical(archivedAt, _unset)
           ? this.archivedAt
           : archivedAt as DateTime?,
@@ -284,6 +294,22 @@ class DirectConversation {
   }
 }
 
+class DirectMessageQuote {
+  const DirectMessageQuote({
+    required this.id,
+    required this.senderId,
+    this.isRecalled = false,
+    String? contentPreview,
+  }) : contentPreview = isRecalled ? null : contentPreview;
+  final String id;
+  final String senderId;
+  final String? contentPreview;
+  final bool isRecalled;
+
+  DirectMessageQuote get recalled =>
+      DirectMessageQuote(id: id, senderId: senderId, isRecalled: true);
+}
+
 class DirectMessage {
   const DirectMessage({
     required this.id,
@@ -297,6 +323,8 @@ class DirectMessage {
     this.deliveryState = DirectMessageDeliveryState.sent,
     this.clientRequestId,
     this.localDraft,
+    this.replyTo,
+    this.recalledByReference = false,
   });
 
   factory DirectMessage.optimistic({
@@ -304,6 +332,7 @@ class DirectMessage {
     required String recipientId,
     required DirectMessageDraft draft,
     required DateTime createdAt,
+    DirectMessageQuote? replyTo,
   }) {
     return DirectMessage(
       id: 'optimistic:${draft.clientRequestId}',
@@ -315,6 +344,7 @@ class DirectMessage {
       deliveryState: DirectMessageDeliveryState.sending,
       clientRequestId: draft.clientRequestId,
       localDraft: draft,
+      replyTo: replyTo,
     );
   }
 
@@ -324,6 +354,7 @@ class DirectMessage {
     required String clientRequestId,
     required DateTime createdAt,
     String? content,
+    DirectMessageQuote? replyTo,
   }) {
     return DirectMessage(
       id: 'optimistic:$clientRequestId',
@@ -331,6 +362,7 @@ class DirectMessage {
       senderId: 'local:self',
       recipientId: recipientId,
       content: content,
+      replyTo: replyTo,
       createdAt: createdAt,
       deliveryState: DirectMessageDeliveryState.sending,
       clientRequestId: clientRequestId,
@@ -348,8 +380,10 @@ class DirectMessage {
   final DirectMessageDeliveryState deliveryState;
   final String? clientRequestId;
   final DirectMessageDraft? localDraft;
+  final DirectMessageQuote? replyTo;
+  final bool recalledByReference;
 
-  bool get isRecalled => recalledAt != null;
+  bool get isRecalled => recalledAt != null || recalledByReference;
   bool get canRetryDelivery =>
       deliveryState == DirectMessageDeliveryState.failed ||
       deliveryState == DirectMessageDeliveryState.processingPending;
@@ -358,6 +392,7 @@ class DirectMessage {
   bool isMine(String otherUserId) => senderId != otherUserId;
 
   DirectMessage copyWith({
+    Object? replyTo = _unset,
     DirectMessageDeliveryState? deliveryState,
     Object? clientRequestId = _unset,
     Object? localDraft = _unset,
@@ -369,7 +404,11 @@ class DirectMessage {
       recipientId: recipientId,
       content: content,
       media: media,
+      replyTo: identical(replyTo, _unset)
+          ? this.replyTo
+          : replyTo as DirectMessageQuote?,
       recalledAt: recalledAt,
+      recalledByReference: recalledByReference,
       createdAt: createdAt,
       deliveryState: deliveryState ?? this.deliveryState,
       clientRequestId: identical(clientRequestId, _unset)
@@ -381,17 +420,16 @@ class DirectMessage {
     );
   }
 
-  DirectMessage asRecalled(DateTime timestamp) {
+  DirectMessage asRecalled(DateTime? timestamp) {
     return DirectMessage(
       id: id,
       conversationId: conversationId,
       senderId: senderId,
       recipientId: recipientId,
       recalledAt: timestamp,
+      recalledByReference: timestamp == null,
       createdAt: createdAt,
       deliveryState: deliveryState,
-      clientRequestId: clientRequestId,
-      localDraft: localDraft,
     );
   }
 }

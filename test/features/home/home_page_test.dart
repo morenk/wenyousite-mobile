@@ -9,8 +9,10 @@ import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_theme.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
+import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
 import 'package:wenyousite_mobile/core/models/cursor_page.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
+import 'package:wenyousite_mobile/core/network/session_controller.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/home/data/home_repository.dart';
 import 'package:wenyousite_mobile/features/home/domain/home_models.dart';
@@ -24,6 +26,76 @@ import '../../support/foundation_icon_finder.dart';
 
 void main() {
   setUpAll(loadDeterministicTestFonts);
+  for (final dark in [false, true]) {
+    final suffix = dark ? 'dark_320_2x' : 'light_360';
+    testWidgets('消息候选画面 首页本人标记只在当前账号可见 $suffix', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(dark ? 320 : 360, 780);
+      addTearDown(tester.view.reset);
+      final repository = _FakeHomeRepository(
+        items: [
+          ThreadFeedCardModel(
+            id: 'personal',
+            title: '山城夜话',
+            categorySlug: 'RPG',
+            status: ThreadFeedStatus.recruiting,
+            ownerName: '清风',
+            ownerLevel: 3,
+            memberCount: 4,
+            postCount: 26,
+            preview: '从北门出发，穿过灯火通明的夜市。',
+            isParticipating: true,
+            isSubscribed: true,
+            isPinned: true,
+            createdAt: DateTime(2024, 1, 3, 12),
+          ),
+        ],
+      );
+      for (final signedIn in [true, false]) {
+        await tester.pumpWidget(
+          ProviderScope(
+            key: ValueKey(signedIn),
+            overrides: [
+              homeRepositoryProvider.overrideWithValue(repository),
+              viewerScopeProvider.overrideWithValue((
+                session: SessionScope(
+                  accountId: signedIn ? 'viewer' : null,
+                  generation: signedIn ? 1 : 2,
+                ),
+                visibilityRevision: 0,
+              )),
+            ],
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: dark ? AppTheme.dark : AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(dark ? 2 : 1),
+                  disableAnimations: dark,
+                ),
+                child: child!,
+              ),
+              home: const RepaintBoundary(
+                key: Key('personal-surface'),
+                child: HomePage(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('已参与'), signedIn ? findsOneWidget : findsNothing);
+        expect(find.text('已订阅'), signedIn ? findsOneWidget : findsNothing);
+        if (signedIn) {
+          await _settleHomeBrandMark(tester);
+          await expectLater(
+            find.byKey(const Key('personal-surface')),
+            matchesGoldenFile('goldens/home_personal_$suffix.png'),
+          );
+        }
+        expect(tester.takeException(), isNull);
+      }
+    });
+  }
   testWidgets('宽搜索与品牌同排，分类下方直接排序及筛选状态', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 740);

@@ -24,6 +24,7 @@ abstract interface class DirectMessageRepository {
     required String conversationId,
     String? cursor,
     String? after,
+    String? fromMessageId,
     int limit = 30,
   });
 
@@ -90,6 +91,7 @@ class _UnboundDirectMessageRepository implements DirectMessageRepository {
     required String conversationId,
     String? cursor,
     String? after,
+    String? fromMessageId,
     int limit = 30,
   }) => Future.error(_error());
 

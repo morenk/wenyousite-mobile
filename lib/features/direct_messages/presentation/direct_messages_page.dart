@@ -73,6 +73,27 @@ class DirectMessagesSection extends ConsumerStatefulWidget {
 }
 
 class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  bool _isVisibleAtTop() {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    return mounted &&
+        widget.active &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
+        TickerMode.getValuesNotifier(context).value.enabled &&
+        ModalRoute.isCurrentOf(context) != false &&
+        _scroll.hasClients &&
+        _scroll.position.hasContentDimensions &&
+        !_scroll.position.isScrollingNotifier.value &&
+        _scroll.position.pixels == _scroll.position.minScrollExtent;
+  }
+
   @override
   void didUpdateWidget(covariant DirectMessagesSection oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -83,7 +104,9 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
       unawaited(
         ref
             .read(provider.notifier)
-            .refresh(pairedUnread: ref.read(directUnreadControllerProvider)),
+            .refreshOnReturn(
+              pairedUnread: ref.read(directUnreadControllerProvider),
+            ),
       );
     });
   }
@@ -103,7 +126,11 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
           next.failure != null) {
         return;
       }
-      unawaited(ref.read(provider.notifier).refreshAfterUnread(previous));
+      unawaited(
+        ref
+            .read(provider.notifier)
+            .refreshAfterUnread(previous, isVisibleAtTop: _isVisibleAtTop),
+      );
     });
     final notifier = ref.read(provider.notifier);
     return switch (state.phase) {
@@ -117,6 +144,7 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
       ),
       DirectConversationListPhase.ready => _DirectConversationList(
         state: state,
+        scroll: _scroll,
         onRefresh: () => _refreshListAndBadge(notifier),
         onOpen: (conversation, origin) =>
             _openConversation(context, notifier, conversation, origin),
@@ -139,16 +167,20 @@ class _DirectMessagesSectionState extends ConsumerState<DirectMessagesSection> {
     if (!context.mounted) return;
     final provider = directConversationListControllerProvider(widget.view);
     if (identical(ref.read(provider.notifier), notifier)) {
-      await _refreshListAndBadge(notifier);
+      await _refreshListAndBadge(notifier, returning: true);
     }
   }
 
   Future<void> _refreshListAndBadge(
-    DirectConversationListController notifier,
-  ) async {
+    DirectConversationListController notifier, {
+    bool returning = false,
+  }) async {
     final badge = ref.read(directUnreadControllerProvider.notifier).refresh();
+    final paired = ref.read(directUnreadControllerProvider);
     await Future.wait([
-      notifier.refresh(pairedUnread: ref.read(directUnreadControllerProvider)),
+      returning
+          ? notifier.refreshOnReturn(pairedUnread: paired)
+          : notifier.refresh(pairedUnread: paired),
       badge,
     ]);
   }
@@ -181,7 +213,9 @@ class DirectMessageViewMenu extends ConsumerWidget {
       appearance: WenyouDropdownFilterAppearance.quiet,
       enabled: enabled,
       selectedLabel: unread.pendingRequests > 0
-          ? '${selected.label} · 请求 ${unread.pendingRequests}'
+          ? selected == DirectConversationView.requests
+                ? '请求 ${unread.pendingRequests}'
+                : '${selected.label} · 请求 ${unread.pendingRequests}'
           : selected.label,
       options: [
         for (final view in DirectConversationView.values)
@@ -204,25 +238,37 @@ class DirectMessageViewMenu extends ConsumerWidget {
 class _DirectConversationList extends StatelessWidget {
   const _DirectConversationList({
     required this.state,
+    required this.scroll,
     required this.onRefresh,
     required this.onOpen,
     required this.onLoadMore,
   });
 
   final DirectConversationListState state;
+  final ScrollController scroll;
   final Future<void> Function() onRefresh;
   final void Function(DirectConversation, WenyouCardOrigin?) onOpen;
   final VoidCallback onLoadMore;
 
   @override
   Widget build(BuildContext context) {
+    final retryRefresh = state.refreshFailure == null
+        ? null
+        : WenyouRetryFailure(
+            inline: true,
+            failure: state.refreshFailure,
+            retryKey: const Key('direct-messages-refresh-retry'),
+            onRetry: state.isLoadingMore ? null : onRefresh,
+          );
     if (state.items.isEmpty) {
       return WenyouRefreshIndicator(
         onRefresh: onRefresh,
         child: ListView(
+          controller: scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: _pagePadding(context),
           children: [
+            ?retryRefresh,
             WenyouEmptyState(
               icon: state.view == DirectConversationView.archived
                   ? WenyouIconIds.statusArchived
@@ -242,6 +288,7 @@ class _DirectConversationList extends StatelessWidget {
     return WenyouRefreshIndicator(
       onRefresh: onRefresh,
       child: ListView.separated(
+        controller: scroll,
         addAutomaticKeepAlives: false,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: _pagePadding(context),
@@ -267,7 +314,7 @@ class _DirectConversationList extends StatelessWidget {
           if (index < state.items.length) {
             final item = state.items[index];
             final radius = Radius.circular(context.wenyouTokens.radiusCard);
-            return WenyouConstrainedWidth(
+            final card = WenyouConstrainedWidth(
               key: ValueKey(item.id),
               child: _DirectConversationCard(
                 conversation: item,
@@ -280,12 +327,16 @@ class _DirectConversationList extends StatelessWidget {
                 onTap: (origin) => onOpen(item, origin),
               ),
             );
+            if (index == 0 && retryRefresh != null) {
+              return Column(children: [retryRefresh, card]);
+            }
+            return card;
           }
           return WenyouPaginationFooter(
             hasMore: state.hasMore,
             isLoading: state.isLoadingMore,
-            failure: state.transientFailure,
-            onLoadMore: onLoadMore,
+            failure: state.loadMoreFailure,
+            onLoadMore: state.isRefreshing ? null : onLoadMore,
             loadMoreKey: const Key('direct-messages-load-more'),
             retryKey: const Key('direct-messages-load-more-retry'),
             endLabel: '已经看到全部会话',

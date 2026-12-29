@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_avatar_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_card_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_level_badge.dart';
@@ -199,26 +201,28 @@ class _ThreadHeader extends StatelessWidget {
   }
 }
 
-class _ThreadContextLine extends StatelessWidget {
+class _ThreadContextLine extends ConsumerWidget {
   const _ThreadContextLine({required this.thread, required this.category});
 
   final ThreadFeedCardModel thread;
   final ThreadCategoryPresentation? category;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.wenyouTokens;
+    final personal = _viewerLabels(thread, ref);
     final labels = <String>[
       ?category?.label,
       thread.status.label,
       if (!thread.isPublished) '草稿',
       if (thread.isPrivate) '私密',
       if (thread.isPinned) '置顶',
+      ...personal,
     ];
     return Text(
       labels.join('·'),
       key: Key('home-thread-context-${thread.id}'),
-      maxLines: 1,
+      maxLines: personal.isNotEmpty ? 2 : 1,
       overflow: TextOverflow.ellipsis,
       style: Theme.of(context).textTheme.wenyouCaption.copyWith(
         color: thread.status == ThreadFeedStatus.recruiting
@@ -230,15 +234,24 @@ class _ThreadContextLine extends StatelessWidget {
   }
 }
 
-class _HomeStatusLine extends StatelessWidget {
+List<String> _viewerLabels(ThreadFeedCardModel thread, WidgetRef ref) {
+  if ((!thread.isParticipating && !thread.isSubscribed) ||
+      ref.watch(viewerScopeProvider).session.accountId == null) {
+    return const [];
+  }
+  return [if (thread.isParticipating) '已参与', if (thread.isSubscribed) '已订阅'];
+}
+
+class _HomeStatusLine extends ConsumerWidget {
   const _HomeStatusLine({required this.thread, required this.category});
 
   final ThreadFeedCardModel thread;
   final ThreadCategoryPresentation? category;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.wenyouTokens;
+    final personal = _viewerLabels(thread, ref);
     final caption = Theme.of(context).textTheme.wenyouCaption;
     final emphasis = caption.copyWith(
       color: tokens.brandForeground,
@@ -248,6 +261,25 @@ class _HomeStatusLine extends StatelessWidget {
         MediaQuery.textScalerOf(context).scale(caption.fontSize!) >
         caption.fontSize! * 1.5;
     final separator = TextSpan(text: largeText ? '·' : '  ·  ');
+    if (personal.isNotEmpty) {
+      return Wrap(
+        key: Key('home-thread-context-${thread.id}'),
+        spacing: tokens.space8,
+        runSpacing: tokens.space4,
+        children: [
+          if (category?.label case final label?)
+            Text(label, style: caption.copyWith(color: tokens.mutedText)),
+          Text(
+            thread.status.label,
+            style: thread.status == ThreadFeedStatus.recruiting
+                ? emphasis
+                : caption.copyWith(color: tokens.mutedText),
+          ),
+          for (final label in personal) Text(label, style: emphasis),
+          if (thread.isPinned) Text('置顶', style: emphasis),
+        ],
+      );
+    }
     return Row(
       children: [
         Expanded(

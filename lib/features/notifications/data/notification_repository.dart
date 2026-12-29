@@ -25,7 +25,11 @@ class ApiNotificationRepository implements NotificationRepository {
   }) async {
     try {
       final envelope = await readWithOptionalMetadata(
-        _api.notificationsFindAll(cursor: cursor, type: filter.wireValue),
+        _api.notificationsFindAll(
+          cursor: cursor,
+          type: filter.wireValue,
+          unreadOnly: filter.unreadOnly ? true : null,
+        ),
         _withoutMalformedFields,
       );
       if (envelope == null) {

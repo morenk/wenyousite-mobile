@@ -10,6 +10,21 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_snack_bar.dart';
 
 enum PostCardAction { copyText, copyLink, togglePin, edit, delete, report }
 
+enum _ExtraAction { bookmark }
+
+/// 组合根为楼层及回复装配收藏入口，内容菜单无需持有社交模块状态。
+typedef PostBookmarkActionBuilder =
+    VoidCallback? Function(
+      BuildContext context,
+      WidgetRef ref,
+      String postId, {
+      required bool isReply,
+    });
+
+final postBookmarkActionBuilderProvider = Provider<PostBookmarkActionBuilder?>(
+  (ref) => null,
+);
+
 void _ignorePopoverAction() {}
 
 class PostCardActionMenu extends StatelessWidget {
@@ -22,6 +37,7 @@ class PostCardActionMenu extends StatelessWidget {
     required this.canReport,
     required this.pending,
     this.canCopyLink = true,
+    this.onBookmark,
     this.canPin = false,
     this.isPinned = false,
     this.copyLinkLabel = '复制链接',
@@ -38,6 +54,7 @@ class PostCardActionMenu extends StatelessWidget {
   final bool canReport;
   final bool pending;
   final bool canCopyLink;
+  final VoidCallback? onBookmark;
   final bool canPin;
   final bool isPinned;
   final String copyLinkLabel;
@@ -49,7 +66,7 @@ class PostCardActionMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final actions = <WenyouPopoverAction<PostCardAction>>[
+    final actions = <WenyouPopoverAction<Enum>>[
       if (canCopyText)
         WenyouPopoverAction(
           value: PostCardAction.copyText,
@@ -65,6 +82,14 @@ class PostCardActionMenu extends StatelessWidget {
           label: '复制链接',
           semanticsLabel: copyLinkLabel,
           key: _actionKey('link'),
+        ),
+      if (onBookmark != null)
+        WenyouPopoverAction(
+          value: _ExtraAction.bookmark,
+          icon: WenyouIconIds.actionBookmark,
+          label: '收藏',
+          enabled: !pending,
+          key: _actionKey('bookmark'),
         ),
       if (canEdit)
         WenyouPopoverAction(
@@ -111,10 +136,16 @@ class PostCardActionMenu extends StatelessWidget {
         ),
       );
     }
-    return WenyouModalActionMenu<PostCardAction>(
+    return WenyouModalActionMenu<Enum>(
       actions: actions,
       semanticLabel: semanticLabel,
-      onSelected: onSelected,
+      onSelected: (action) {
+        if (action is PostCardAction) {
+          onSelected(action);
+        } else if (action == _ExtraAction.bookmark) {
+          onBookmark?.call();
+        }
+      },
       anchorBuilder: anchorBuilder,
     );
   }

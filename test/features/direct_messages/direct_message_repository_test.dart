@@ -42,6 +42,89 @@ void main() {
     );
   });
 
+  test('首条未读使用独立正向请求，已撤回引用忽略残留文字，首条请求禁止引用', () async {
+    final api = _MockDirectMessagesApi();
+    final repository = ApiDirectMessageRepository(api);
+    final message = _messageDto().rebuild(
+      (builder) => builder.replyTo.update(
+        (quote) => quote
+          ..id = 'prior'
+          ..senderId = 'user-2'
+          ..contentPreview = '不可展示'
+          ..isRecalled = true,
+      ),
+    );
+    when(
+      () => api.directConversationsMessages(
+        id: 'conversation-1',
+        fromMessageId: 'message-1',
+        limit: 30,
+      ),
+    ).thenAnswer((_) async => _messagesResponse(message: message));
+    final page = await repository.fetchMessages(
+      conversationId: 'conversation-1',
+      fromMessageId: 'message-1',
+    );
+    expect(page.items.single.replyTo?.isRecalled, isTrue);
+    expect(page.items.single.replyTo?.contentPreview, isNull);
+    for (final forward in [true, false]) {
+      await expectLater(
+        repository.fetchMessages(
+          conversationId: 'conversation-1',
+          fromMessageId: 'message-1',
+          after: forward ? 'recent' : null,
+          cursor: forward ? null : 'history',
+        ),
+        throwsA(
+          isA<ApiFailure>().having(
+            (error) => error.reason,
+            'reason',
+            FailureReason.validation,
+          ),
+        ),
+      );
+    }
+    final draft = DirectMessageDraft.normalized(
+      clientRequestId: _requestId,
+      replyToMessageId: 'prior',
+      content: '回复',
+    );
+    await expectLater(
+      repository.createConversation(recipientId: 'user-2', draft: draft),
+      throwsA(
+        isA<ApiFailure>().having(
+          (error) => error.recoveryAction,
+          'recoveryAction',
+          FailureRecoveryAction.none,
+        ),
+      ),
+    );
+    when(
+      () => api.directConversationsSend(
+        id: 'conversation-1',
+        extra: ApiRequestPolicy.idempotentCreate.extra,
+        createDirectMessageDto: any(named: 'createDirectMessageDto'),
+      ),
+    ).thenAnswer((_) async => _sendResponse());
+    await repository.sendMessage(
+      conversationId: 'conversation-1',
+      draft: draft,
+    );
+    final sent =
+        verify(
+              () => api.directConversationsSend(
+                id: 'conversation-1',
+                extra: ApiRequestPolicy.idempotentCreate.extra,
+                createDirectMessageDto: captureAny(
+                  named: 'createDirectMessageDto',
+                ),
+              ),
+            ).captured.single
+            as CreateDirectMessageDto;
+    expect(sent.replyToMessageId, 'prior');
+    expect(sent.content, '回复');
+  });
+
   test('三类列表、未读、联系状态、详情和消息分页精确读取', () async {
     final api = _MockDirectMessagesApi();
     when(

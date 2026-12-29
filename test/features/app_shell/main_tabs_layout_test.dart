@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:wenyousite_mobile/app/wenyou_app.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/models/cursor_page.dart';
@@ -87,6 +88,95 @@ Widget _testApp({_Notifications? notifications, _Inbox? inbox}) =>
 
 void main() {
   setUpAll(loadDeterministicTestFonts);
+  for (final (notices, messages, requests, expected) in [
+    (0, 0, 0, null),
+    (2, 0, 0, null),
+    (2, 1, 1, null),
+    (0, 1, 0, DirectConversationView.inbox),
+    (0, 1, 2, DirectConversationView.inbox),
+    (0, 0, 2, DirectConversationView.requests),
+  ]) {
+    testWidgets('底栏首次进入消息按通知 $notices、私聊 $messages、请求 $requests 落位', (
+      tester,
+    ) async {
+      final inbox = _Inbox()
+        ..counts = DirectUnreadCounts(
+          unreadMessages: messages,
+          pendingRequests: requests,
+        );
+      final noticesRepo = _Notifications(unreadCount: notices);
+      await tester.pumpWidget(
+        _testApp(notifications: noticesRepo, inbox: inbox),
+      );
+      await tester.pumpAndSettle();
+      await _selectTab(tester, '消息');
+      expect(inbox.lastView, expected);
+      expect(noticesRepo.reads, expected == null ? 1 : 0);
+      if (expected == DirectConversationView.requests) {
+        expect(find.text('请求 2'), findsOneWidget);
+        expect(find.text('请求 · 请求 2'), findsNothing);
+      }
+    });
+  }
+
+  testWidgets('私聊通知深链和明确选择优先于相反的未读计数', (tester) async {
+    final inbox = _Inbox()
+      ..counts = const DirectUnreadCounts(
+        unreadMessages: 0,
+        pendingRequests: 0,
+      );
+    await tester.pumpWidget(_testApp(inbox: inbox));
+    await tester.pumpAndSettle();
+    final router = GoRouter.of(tester.element(find.byType(NavigationBar)));
+    router.go('/notifications?section=directMessages');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('direct-message-view-menu')), findsOneWidget);
+    await _selectTab(tester, '首页');
+    await _selectTab(tester, '消息');
+    expect(find.byKey(const Key('direct-message-view-menu')), findsOneWidget);
+    expect(router.state.uri.queryParameters['section'], 'directMessages');
+  });
+
+  testWidgets('通知未读查询尚未完成时按默认进入，迟到的零不会改栏', (tester) async {
+    final notices = _Notifications(unreadCount: 0);
+    final gate = notices.holdUnread = Completer<void>();
+    await tester.pumpWidget(_testApp(notifications: notices));
+    await tester.pumpAndSettle();
+    await _selectTab(tester, '消息');
+    expect(find.byKey(const Key('notification-filter-menu')), findsOneWidget);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('notification-filter-menu')), findsOneWidget);
+    await _selectTab(tester, '首页');
+    await _selectTab(tester, '消息');
+    expect(find.byKey(const Key('notification-filter-menu')), findsOneWidget);
+  });
+
+  testWidgets('明确选择后重按底栏、轮询和跨分支返回都保留请求列表', (tester) async {
+    final inbox = _Inbox();
+    await tester.pumpWidget(_testApp(inbox: inbox));
+    await tester.pumpAndSettle();
+    await _selectTab(tester, '消息');
+    await tester.tap(find.textContaining('私聊').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('direct-message-view-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('direct-message-view-requests')));
+    await tester.pumpAndSettle();
+    inbox.counts = const DirectUnreadCounts(
+      unreadMessages: 0,
+      pendingRequests: 0,
+    );
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pumpAndSettle();
+    expect(find.text('请求'), findsOneWidget);
+    await _selectTab(tester, '消息');
+    expect(find.text('请求'), findsOneWidget);
+    await _selectTab(tester, '首页');
+    await _selectTab(tester, '消息');
+    expect(find.text('请求'), findsOneWidget);
+  });
+
   testWidgets('先访问动态和消息再切夜间，前台和缓存列表都不残留浅色底', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 800);
@@ -326,6 +416,13 @@ void main() {
   }
 }
 
+Future<void> _selectTab(WidgetTester tester, String name) async {
+  await tester.tap(
+    find.descendant(of: find.byType(NavigationBar), matching: find.text(name)),
+  );
+  await tester.pumpAndSettle();
+}
+
 class _Home extends AppShellTestEmptyHomeRepository {
   @override
   Future<List<ThreadCategory>> fetchCategories({bool refresh = false}) async =>
@@ -417,9 +514,16 @@ class _Moments extends MomentPagesTestPageRepository {
 }
 
 class _Notifications extends AppShellTestEmptyNotificationRepository {
-  _Notifications() : super(unreadCount: 2);
+  _Notifications({super.unreadCount = 2});
   Completer<void>? hold;
+  Completer<void>? holdUnread;
   int reads = 0;
+
+  @override
+  Future<int> fetchUnreadCount() async {
+    await holdUnread?.future;
+    return unreadCount;
+  }
 
   @override
   Future<CursorPage<NotificationListItem>> fetchPage({
@@ -460,6 +564,11 @@ class _Notifications extends AppShellTestEmptyNotificationRepository {
 
 class _Inbox extends DirectConversationPageTestFakeRepository {
   int reads = 0;
+  DirectConversationView? lastView;
+  DirectUnreadCounts counts = const DirectUnreadCounts(
+    unreadMessages: 1,
+    pendingRequests: 0,
+  );
   @override
   Future<CursorPage<DirectConversation>> fetchConversations({
     required DirectConversationView view,
@@ -467,12 +576,12 @@ class _Inbox extends DirectConversationPageTestFakeRepository {
     int limit = 20,
   }) async {
     reads++;
+    lastView = view;
     return CursorPage(items: [conversation], hasMore: false);
   }
 
   @override
-  Future<DirectUnreadCounts> fetchUnreadCounts() async =>
-      const DirectUnreadCounts(unreadMessages: 1, pendingRequests: 0);
+  Future<DirectUnreadCounts> fetchUnreadCounts() async => counts;
 }
 
 class _Wallet extends AppShellTestNoopWalletRepository {

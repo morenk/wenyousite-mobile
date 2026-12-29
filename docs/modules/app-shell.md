@@ -26,6 +26,8 @@
 
 ## 3. 页面、入口和导航关系
 
+消息入口候选，待负责人验收。同一登录会话从其他一级页首次点底栏“消息”，按点按时已确认的两组角标进入。仅私聊有计数时进入私聊，有普通未读进入“会话”，只有待处理请求时进入“请求”。仅通知、两边都有、均为零、私聊关闭或计数未就绪时进入通知。深链按指定栏目打开，也计为已访问。手动切换、重复点按、返回和轮询不再自动选栏；重新登录后重新判断。底栏合计和两个栏目各自的未读数仍独立更新。
+
 旧的 `/tools` 和下级地址统一回到“我的” `/me`，不保留子路径和查询参数。没有对应的命名页面、内嵌页面或登录前置步骤。回归覆盖旧目录、四种详情、未知标识和旧嵌入地址。
 
 首批轻表面（2026-10-07 负责人确认合并）：统一收藏目录页只调整为柔和浅色页底，原类型页签、收藏夹菜单及内容切换保持；负责人随后明确把消息页纳入本批，消息中心改为同一柔和页底与连续白色列表，主导航和消息流程不变。详见[首批轻表面候选](../architecture/mobile-soft-surfaces-acceptance.md)。
@@ -45,6 +47,8 @@
 Foundation v7.1.0 时间呈现候选／待验收：普通内容不足 72 小时保留相对时间，满 72 小时和未来时间显示同年短日期或跨年完整日期；读屏提供完整日期，不含时分。安全、审计、账务、预约及到期时刻保留精确时间。原始时间戳不变。普通内容时间共用一个前台分钟刷新源，恢复前台立即更新，没有消费者或进入后台时停止；不为每行创建计时器。
 
 ## 4. 用户操作流程
+
+根据启动契约为阅读和消息入口提供能力开关。仅识别 5.47 起的已知 5.x 版本，缺失、异常、5.46 或未知主版本沿用旧入口。登录后，“我的收藏”在主题和动态旁增加独立的楼层页，只在前两类显示新建、重命名和删除收藏夹操作。
 
 维护公告候选／待负责人验收。启动与回到前台复用现有 `GET /meta`，首页下拉时独立复核公告，不额外执行登录或自动签到。仅在首页投放一处，支持展开、收起和关闭。到期自动移除，刷新失败时只保留仍在展示期的公告。公告内容本身不改变注册、阅读或发布权限。
 
@@ -154,6 +158,10 @@ Android 的 Debug、Profile 和 Release 均仅支持 `arm64-v8a`，使用 ARM64 
 遵循[导航](../architecture/navigation.md)、[网络与会话](../architecture/networking.md)、[依赖边界与架构门禁](../architecture/dependencies.md)和[Foundation v7.6.1 Flutter profile](https://github.com/morenk/wenyousite-foundation/blob/v7.6.1/docs/platforms/mobile.md)。app 组合层只连接 capability、全局外观与跨 feature 缓存失效等接口，不持有业务页面状态。亮色与黑夜只使用中央 `WenyouThemeTokens`、Foundation 语义色/等级/图标及全局 `ColorScheme`；图片内容与布局结构保持一致。原生图标与启动图只同步 Foundation 平台资产，Flutter 页面只消费 `WenyouBrandContract` 和 `WenyouBrandMark`；更新页复用中央 Token、语义图标、共享面板、状态横幅和 Foundation 最小触控目标的主按钮，以“当前构建 → 可用构建”作为版本识别元素。Android 竖屏优先；iOS 不下载 IPA，只交给 TestFlight。
 
 ## 11. 测试场景与验收条件
+
+- [ ] [阅读与消息候选](../architecture/personal-messages-candidate.md)待负责人验收。检查未登录与切号时楼层入口消失，私聊和通知的主动选择、深链、轮询不相互覆盖。
+
+- [ ] [消息入口与阅读候选](../architecture/personal-messages-candidate.md)。首次进入、仅请求、混合未读、直达链接、重复点按和迟到计数均保留预期栏目。参见 `test/features/app_shell/main_tabs_layout_test.dart`。
 
 - [ ] 候选待真机复验。带顶部和底部安全区依次打开首页、动态、消息、我的，确认发布入口始终可用，返回首页仍是原分类。见 `test/features/app_shell/main_tabs_layout_test.dart`。
 

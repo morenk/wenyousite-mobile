@@ -23,12 +23,12 @@ class NotificationUnreadController
 
   final NotificationRepository _repository;
   final _requestEpoch = RequestEpoch();
-  var _pendingRemovals = 0;
+  var _pendingChanges = 0;
   var _clearRevision = 0;
 
   /// 仅实际完成且仍属当前批次的读取返回 true，跳过不能作为恢复证据。
   Future<bool> refresh({bool force = false}) async {
-    if (!mounted || _pendingRemovals > 0 || (state.isLoading && !force)) {
+    if (!mounted || _pendingChanges > 0 || (state.isLoading && !force)) {
       return false;
     }
     final epoch = _requestEpoch.begin();
@@ -62,23 +62,31 @@ class NotificationUnreadController
     _setCount(0);
   }
 
-  /// 删除结算前暂停计数回读；断网失败也能恢复本次扣减。
-  void Function(bool) beginRemoval({required bool isUnread}) {
+  void Function(bool) beginRemoval({required bool isUnread}) =>
+      _beginChange(isUnread && mounted && state.count > 0 ? 1 : 0);
+
+  void Function(bool) beginRead({bool all = false}) {
     if (!mounted) return (_) {};
-    ++_pendingRemovals;
+    if (all) ++_clearRevision;
+    return _beginChange(all ? state.count : state.count.clamp(0, 1));
+  }
+
+  /// 写入结算前暂停计数回读。失败先恢复本次扣减，避免断网后丢失重试入口。
+  void Function(bool) _beginChange(int amount) {
+    if (!mounted) return (_) {};
+    ++_pendingChanges;
     final clearRevision = _clearRevision;
-    final amount = isUnread && state.count > 0 ? 1 : 0;
     _setCount(state.count - amount);
     var settled = false;
     return (succeeded) {
       if (!mounted || settled) return;
       settled = true;
-      --_pendingRemovals;
+      --_pendingChanges;
       // 后续全部已读已清空角标时，不能重新增加旧通知。
       if (!succeeded && clearRevision == _clearRevision) {
         _setCount(state.count + amount);
       }
-      if (_pendingRemovals == 0) unawaited(refresh(force: true));
+      if (_pendingChanges == 0) unawaited(refresh(force: true));
     };
   }
 
@@ -302,7 +310,11 @@ class NotificationListController extends StateNotifier<NotificationListState> {
     final epoch = _requestEpoch.current;
     final before = state;
     final optimistic = [...before.items];
-    optimistic[index] = optimistic[index].copyWith(isRead: true);
+    if (before.filter.unreadOnly) {
+      optimistic.removeAt(index);
+    } else {
+      optimistic[index] = optimistic[index].copyWith(isRead: true);
+    }
     state = NotificationListState(
       phase: NotificationListPhase.ready,
       filter: before.filter,
@@ -313,17 +325,20 @@ class NotificationListController extends StateNotifier<NotificationListState> {
       pendingId: id,
       pendingAction: NotificationPendingAction.markRead,
     );
-    _unread.decrement();
+    final settleUnread = _unread.beginRead();
     try {
       await _repository.setReadStatus(id, isRead: true);
+      settleUnread(true);
       if (!mounted) return false;
-      unawaited(_unread.refresh(force: true));
       if (!_requestEpoch.isCurrent(epoch)) return false;
       state = _readyFrom(state);
+      if (before.filter.unreadOnly && state.items.isEmpty && state.hasMore) {
+        unawaited(loadMore());
+      }
       return true;
     } on Object catch (error) {
+      settleUnread(false);
       if (!mounted) return false;
-      unawaited(_unread.refresh(force: true));
       if (!_requestEpoch.isCurrent(epoch)) return false;
       state = _readyFrom(
         before,
@@ -416,25 +431,28 @@ class NotificationListController extends StateNotifier<NotificationListState> {
     state = NotificationListState(
       phase: NotificationListPhase.ready,
       filter: before.filter,
-      items: before.items
-          .map((item) => item.copyWith(isRead: true))
-          .toList(growable: false),
-      cursor: before.cursor,
-      hasMore: before.hasMore,
-      loadMoreFailure: before.loadMoreFailure,
+      items: before.filter.unreadOnly
+          ? const []
+          : before.items
+                .map((item) => item.copyWith(isRead: true))
+                .toList(growable: false),
+      cursor: before.filter.unreadOnly ? null : before.cursor,
+      hasMore: !before.filter.unreadOnly && before.hasMore,
+      loadMoreFailure: before.filter.unreadOnly ? null : before.loadMoreFailure,
       pendingAction: NotificationPendingAction.markAllRead,
     );
-    _unread.clear();
+    final settleUnread = _unread.beginRead(all: true);
     try {
       await _repository.markAllRead();
+      settleUnread(true);
       if (!mounted) return false;
-      unawaited(_unread.refresh(force: true));
       if (!_requestEpoch.isCurrent(epoch)) return false;
       state = _readyFrom(state);
+      if (before.filter.unreadOnly) _hasLoadedMore = false;
       return true;
     } on Object catch (error) {
+      settleUnread(false);
       if (!mounted) return false;
-      unawaited(_unread.refresh(force: true));
       if (!_requestEpoch.isCurrent(epoch)) return false;
       state = _readyFrom(
         before,

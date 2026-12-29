@@ -10,6 +10,47 @@ import 'package:wenyousite_mobile/features/notifications/data/notification_repos
 import 'package:wenyousite_mobile/features/notifications/domain/notification_models.dart';
 
 void main() {
+  test('仅看未读与分类叠加，已读消失并用原游标接续，失败恢复原顺序', () async {
+    final filter = NotificationFilters.byId('interaction').withUnreadOnly(true);
+    var reject = true;
+    final repository = _FakeRepository(
+      unreadCount: 3,
+      setReadOperation: (_) async {
+        if (reject) throw const ApiFailure(userMessage: '暂时离线');
+      },
+      fetchPageOperation: (filter, cursor) async => CursorPage(
+        items: [_item(cursor == null ? 'first' : 'second')],
+        hasMore: cursor == null,
+        cursor: cursor == null ? 'opaque==' : null,
+      ),
+    );
+    final unread = NotificationUnreadController(repository);
+    final controller = NotificationListController(repository, unread);
+    addTearDown(controller.dispose);
+    addTearDown(unread.dispose);
+    await _settle();
+    await controller.selectFilter(filter);
+    final rejected = controller.markRead('first');
+    expect(controller.state.items, isEmpty);
+    expect(await rejected, isFalse);
+    expect(controller.state.items.single.id, 'first');
+    expect(controller.state.cursor, 'opaque==');
+    reject = false;
+    expect(await controller.markRead('first'), isTrue);
+    await _settle();
+    expect(repository.requests.last, (filter, 'opaque=='));
+    expect(controller.state.items.single.id, 'second');
+    expect(await controller.markAllRead(), isTrue);
+    expect(controller.state.items, isEmpty);
+    expect(controller.state.hasMore, isFalse);
+    expect(controller.state.cursor, isNull);
+    await controller.selectFilter(filter.withUnreadOnly(false));
+    expect(repository.requests.last, (
+      NotificationFilters.byId('interaction'),
+      null,
+    ));
+  });
+
   test('切回消息时等待在途首屏，失败可重试，翻页后不打断阅读', () async {
     final initial = Completer<CursorPage<NotificationListItem>>();
     var reads = 0;
@@ -575,7 +616,7 @@ void main() {
     expect(repository.removedIds, ['notification-2']);
   });
 
-  test('全部已读失败恢复列表并保留请求 ID', () async {
+  test('全部已读和角标回读都失败时恢复列表与角标并保留请求 ID', () async {
     final repository = _FakeRepository(
       pages: {
         (NotificationFilters.all, null): CursorPage(
@@ -596,6 +637,7 @@ void main() {
     addTearDown(controller.dispose);
     await _settle();
 
+    repository.unreadFailure = const ApiFailure(userMessage: '网络不可用');
     expect(await controller.markAllRead(), isFalse);
     await _settle();
 

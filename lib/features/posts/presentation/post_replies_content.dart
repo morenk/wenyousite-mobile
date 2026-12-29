@@ -390,6 +390,11 @@ class _PostCard extends ConsumerWidget {
     );
     return PostCardActionMenu(
       canCopyText: !post.isDeleted,
+      onBookmark: post.isDeleted
+          ? null
+          : ref
+                .watch(postBookmarkActionBuilderProvider)
+                ?.call(context, ref, post.id, isReply: !root),
       canEdit: canEdit,
       canDelete: canDelete,
       canPin: canPin && root && !post.isDeleted,

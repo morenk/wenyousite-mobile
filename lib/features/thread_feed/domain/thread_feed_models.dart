@@ -85,6 +85,8 @@ class ThreadFeedCardModel {
     required this.memberCount,
     required this.postCount,
     this.isPinned = false,
+    this.isParticipating = false,
+    this.isSubscribed = false,
     this.isPrivate = false,
     this.isPublished = true,
     this.ownerId = '',
@@ -105,6 +107,8 @@ class ThreadFeedCardModel {
   final String? categorySlug;
   final ThreadFeedStatus status;
   final bool isPinned;
+  final bool isParticipating;
+  final bool isSubscribed;
   final bool isPrivate;
   final bool isPublished;
   final String ownerId;

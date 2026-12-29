@@ -116,6 +116,13 @@ class ApiDirectMessageRepository implements DirectMessageRepository {
     required DirectMessageDraft draft,
   }) async {
     final targetId = _requiredText(recipientId, '接收用户 ID');
+    if (draft.replyToMessageId != null) {
+      throw const ApiFailure(
+        reason: FailureReason.validation,
+        recoveryAction: FailureRecoveryAction.none,
+        diagnosticCode: 'DM_INITIAL_REPLY_UNSUPPORTED',
+      );
+    }
     _validateDraft(draft);
     try {
       final dto = (await _api.directConversationsCreate(
@@ -179,17 +186,23 @@ class ApiDirectMessageRepository implements DirectMessageRepository {
     required String conversationId,
     String? cursor,
     String? after,
+    String? fromMessageId,
     int limit = 30,
   }) async {
     final id = _requiredText(conversationId, '会话 ID');
-    if (cursor != null && after != null) {
-      throw const ApiFailure(userMessage: '不能同时加载历史消息和增量消息。');
+    if ([cursor, after, fromMessageId].nonNulls.length > 1) {
+      throw const ApiFailure(
+        reason: FailureReason.validation,
+        recoveryAction: FailureRecoveryAction.refresh,
+        diagnosticCode: 'DM_WINDOW_ARGUMENTS_CONFLICT',
+      );
     }
     try {
       final envelope = (await _api.directConversationsMessages(
         id: id,
         cursor: cursor,
         after: after,
+        fromMessageId: fromMessageId,
         limit: limit.clamp(1, 50),
       )).data;
       if (envelope == null) {
@@ -243,6 +256,7 @@ class ApiDirectMessageRepository implements DirectMessageRepository {
         extra: ApiRequestPolicy.idempotentCreate.extra,
         createDirectMessageDto: CreateDirectMessageDto((builder) {
           builder.clientRequestId = draft.clientRequestId;
+          builder.replyToMessageId = draft.replyToMessageId;
           if (draft.content != null) builder.content = draft.content;
           if (draft.mediaId != null) builder.mediaId = draft.mediaId;
           if (draft.stickerAssetId != null) {
@@ -433,6 +447,10 @@ class ApiDirectMessageRepository implements DirectMessageRepository {
       otherUser: user,
       lastMessage: preview,
       unreadCount: unread,
+      firstUnreadMessageId:
+          unread > 0 && status == DirectConversationStatus.accepted
+          ? _optionalText(dto.firstUnreadMessageId)
+          : null,
       archivedAt: dto.archivedAt,
       lastMessageAt: dto.lastMessageAt,
       createdAt: dto.createdAt,
@@ -469,9 +487,9 @@ class ApiDirectMessageRepository implements DirectMessageRepository {
     return DirectMessagePreview(
       id: _requiredText(dto.id, '预览消息 ID'),
       senderId: _requiredText(dto.senderId, '预览发送者 ID'),
-      content: content,
-      hasImage: dto.hasImage,
-      hasSticker: dto.hasSticker,
+      content: dto.isRecalled ? null : content,
+      hasImage: !dto.isRecalled && dto.hasImage,
+      hasSticker: !dto.isRecalled && dto.hasSticker,
       isRecalled: dto.isRecalled,
       createdAt: dto.createdAt,
     );
@@ -505,9 +523,22 @@ class ApiDirectMessageRepository implements DirectMessageRepository {
     if (media?.isSticker == true && content != null) {
       _contractViolation('DM_STICKER_CONTENT_MISMATCH');
     }
+    final quote = dto.replyTo;
     return DirectMessage(
       id: id,
       conversationId: conversationId,
+      replyTo:
+          dto.recalledAt != null ||
+              quote == null ||
+              quote.id == id ||
+              (quote.senderId != senderId && quote.senderId != recipientId)
+          ? null
+          : DirectMessageQuote(
+              id: _requiredText(quote.id, '引用消息 ID'),
+              senderId: quote.senderId,
+              contentPreview: _optionalText(quote.contentPreview),
+              isRecalled: quote.isRecalled,
+            ),
       senderId: senderId,
       recipientId: recipientId,
       content: content,
@@ -613,6 +644,7 @@ class ApiDirectMessageRepository implements DirectMessageRepository {
       content: draft.content,
       mediaId: draft.mediaId,
       stickerAssetId: draft.stickerAssetId,
+      replyToMessageId: draft.replyToMessageId,
     );
   }
 

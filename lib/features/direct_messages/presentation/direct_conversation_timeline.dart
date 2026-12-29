@@ -19,6 +19,10 @@ class DirectMessageTimeline extends StatefulWidget {
     required this.onRetryMessage,
     required this.onAbandonFailedMessage,
     this.onReportMessage,
+    this.onVisible,
+    this.onVisibleQuote,
+    this.onReply,
+    this.onLoadNewer,
     super.key,
   });
 
@@ -30,6 +34,10 @@ class DirectMessageTimeline extends StatefulWidget {
   final ValueChanged<String> onRetryMessage;
   final ValueChanged<String> onAbandonFailedMessage;
   final DirectMessageReportCallback? onReportMessage;
+  final ValueChanged<String>? onVisible;
+  final ValueChanged<String?>? onVisibleQuote;
+  final ValueChanged<String>? onReply;
+  final VoidCallback? onLoadNewer;
 
   @override
   State<DirectMessageTimeline> createState() => _DirectMessageTimelineState();
@@ -40,6 +48,51 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
 
   var _isNearBottom = true;
   var _unseenIncomingCount = 0;
+  static const _anchorKey = ValueKey('direct-message-unread-window');
+  final _incoming = <String, GlobalKey>{};
+  bool _awayFromAnchor = false;
+  bool _readScheduled = false;
+
+  // Sliver 也构建屏幕外的缓存项，不能把 build 当作已读。
+  void _scheduleVisibleRead() {
+    if (_readScheduled || widget.onVisible == null) return;
+    _readScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _readScheduled = false;
+      if (!mounted ||
+          !controller.hasClients ||
+          controller.position.isScrollingNotifier.value ||
+          ModalRoute.isCurrentOf(context) == false ||
+          !TickerMode.getValuesNotifier(context).value.enabled ||
+          (WidgetsBinding.instance.lifecycleState != null &&
+              WidgetsBinding.instance.lifecycleState !=
+                  AppLifecycleState.resumed)) {
+        return;
+      }
+      final viewport = context.findRenderObject();
+      if (viewport is! RenderBox || !viewport.hasSize) return;
+      _incoming.removeWhere((_, key) => key.currentContext == null);
+      String? visibleQuote;
+      String? latest;
+      for (final message in state.messages.reversed) {
+        final box = _incoming[message.id]?.currentContext?.findRenderObject();
+        if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+        final y = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+        if (y >= viewport.size.height || y + box.size.height <= 0) continue;
+        if (message.replyTo?.isRecalled == false) visibleQuote = message.id;
+        if (latest == null &&
+            message.senderId == state.conversation?.otherUser.id &&
+            (y >= 0 && y + box.size.height <= viewport.size.height ||
+                box.size.height > viewport.size.height &&
+                    y <= 0 &&
+                    y + box.size.height >= viewport.size.height)) {
+          latest = message.id;
+        }
+      }
+      widget.onVisibleQuote?.call(visibleQuote);
+      if (latest != null) widget.onVisible?.call(latest);
+    });
+  }
 
   DirectConversationState get state => widget.state;
   ScrollController get controller => widget.controller;
@@ -68,12 +121,18 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
 
   void _handleScroll() {
     if (!controller.hasClients) return;
+    _scheduleVisibleRead();
+    final away =
+        state.unreadAnchor != null &&
+        controller.offset.abs() > _followThreshold;
     final nearBottom = _isAtLatestEdge();
-    if (nearBottom == _isNearBottom &&
+    if (away == _awayFromAnchor &&
+        nearBottom == _isNearBottom &&
         (!nearBottom || _unseenIncomingCount == 0)) {
       return;
     }
     setState(() {
+      _awayFromAnchor = away;
       _isNearBottom = nearBottom;
       if (nearBottom) _unseenIncomingCount = 0;
     });
@@ -85,7 +144,11 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
   ) {
     final before = previous.messages;
     final after = current.messages;
-    if (after.isEmpty || _sameMessageOrder(before, after)) return;
+    if (after.isEmpty ||
+        previous.newerAfter != null ||
+        _sameMessageOrder(before, after)) {
+      return;
+    }
     if (before.isEmpty) {
       _scheduleJumpToBottom();
       return;
@@ -150,7 +213,7 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
   void _scheduleJumpToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !controller.hasClients) return;
-      controller.jumpTo(controller.position.minScrollExtent);
+      _jumpToBottom();
       if (_unseenIncomingCount != 0 || !_isNearBottom) {
         setState(() {
           _unseenIncomingCount = 0;
@@ -162,11 +225,18 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
 
   void _jumpToBottom() {
     if (!controller.hasClients) return;
-    controller.jumpTo(controller.position.minScrollExtent);
+    controller.jumpTo(
+      state.unreadAnchor != null
+          ? controller.position.maxScrollExtent
+          : controller.position.minScrollExtent,
+    );
   }
 
   bool _isAtLatestEdge() {
     final position = controller.position;
+    if (state.unreadAnchor != null) {
+      return position.extentAfter <= _followThreshold;
+    }
     return position.pixels - position.minScrollExtent <= _followThreshold;
   }
 
@@ -188,108 +258,201 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
         ],
       );
     }
+    Widget reverseItem(BuildContext context, int index) {
+      if (index == state.messages.length && headerCount == 1) {
+        return Padding(
+          padding: EdgeInsets.only(bottom: tokens.space12),
+          child: WenyouLoadMoreControl(
+            hasMore: state.hasMore,
+            isLoading: state.isLoadingOlder,
+            failure: state.hasMore ? state.transientFailure : null,
+            onLoadMore: widget.onLoadOlder,
+            showEndLabel: false,
+            loadMoreLabel: '查看更早消息',
+            retryLabel: '重试加载',
+            loadMoreKey: const Key('direct-conversation-load-older'),
+            retryKey: const Key('direct-conversation-load-older-retry'),
+          ),
+        );
+      }
+      final messageIndex = state.messages.length - index - 1;
+      final message = state.messages[messageIndex];
+      final previous = messageIndex == 0
+          ? null
+          : state.messages[messageIndex - 1];
+      final next = messageIndex == state.messages.length - 1
+          ? null
+          : state.messages[messageIndex + 1];
+      final mine = message.isMine(conversation.otherUser.id);
+      final canRecall =
+          mine &&
+          message.deliveryState == DirectMessageDeliveryState.sent &&
+          !message.isRecalled &&
+          widget.now.difference(message.createdAt.toLocal()) <=
+              const Duration(minutes: 10);
+      final showTime =
+          previous == null ||
+          message.createdAt.difference(previous.createdAt) >=
+              const Duration(minutes: 5);
+      final groupEnds =
+          next == null ||
+          next.senderId != message.senderId ||
+          next.createdAt.difference(message.createdAt) >=
+              const Duration(minutes: 5);
+      final bottomSpacing = next == null
+          ? tokens.space12
+          : groupEnds
+          ? tokens.space16
+          : tokens.space8;
+      return Padding(
+        key: ValueKey('direct-message-item-${message.id}'),
+        padding: EdgeInsets.only(bottom: bottomSpacing),
+        child: Column(
+          children: [
+            if (message.id == state.unreadAnchor)
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: tokens.space8),
+                child: Text(
+                  '以下为未读消息',
+                  style: Theme.of(context).textTheme.wenyouCaption.copyWith(
+                    color: tokens.brandForeground,
+                  ),
+                ),
+              ),
+            if (showTime) ...[
+              WenyouTimeText(
+                value: message.createdAt,
+                reference: widget.now,
+                semanticsPrefix: '消息时间：',
+                style: Theme.of(context).textTheme.wenyouUtilityCaption,
+              ),
+              SizedBox(height: tokens.space8),
+            ],
+            KeyedSubtree(
+              key:
+                  !message.isOptimistic &&
+                      (!mine || message.replyTo != null) &&
+                      widget.onVisible != null
+                  ? _incoming.putIfAbsent(message.id, () => GlobalKey())
+                  : null,
+              child: DirectMessageBubble(
+                key: ValueKey('direct-message-${message.id}'),
+                message: message,
+                mine: mine,
+                hideIncomingRequestImage:
+                    conversation.isIncomingRequest && !mine,
+                canRecall: canRecall,
+                isRecalling:
+                    state.action == DirectConversationAction.recalling &&
+                    state.actionTargetId == message.id,
+                isGroupEnd: groupEnds,
+                failure: state.sendFailures[message.id],
+                pendingMedia: state.pendingMedia[message.id],
+                onRetry: message.canRetryDelivery
+                    ? () => widget.onRetryMessage(message.id)
+                    : null,
+                onAbandon: message.canRetryDelivery
+                    ? () => widget.onAbandonFailedMessage(message.id)
+                    : null,
+                onRecall: () => widget.onRecall(message),
+                onReply:
+                    widget.onReply == null ||
+                        message.isOptimistic ||
+                        message.isRecalled
+                    ? null
+                    : () => widget.onReply?.call(message.id),
+                onReport: widget.onReportMessage,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final count = state.messages.length;
+    final anchorIndex = state.unreadAnchor == null
+        ? -1
+        : state.messages.indexWhere(
+            (message) => message.id == state.unreadAnchor,
+          );
+    final padding = EdgeInsets.symmetric(horizontal: tokens.space12);
+    _scheduleVisibleRead();
     return Stack(
       children: [
-        ListView.builder(
-          key: const PageStorageKey('direct-message-timeline'),
-          controller: controller,
-          addAutomaticKeepAlives: false,
-          reverse: true,
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(
-            tokens.space12,
-            tokens.space12,
-            tokens.space12,
-            tokens.space24,
-          ),
-          itemCount: headerCount + state.messages.length,
-          itemBuilder: (context, index) {
-            if (index == state.messages.length && headerCount == 1) {
-              return Padding(
-                padding: EdgeInsets.only(bottom: tokens.space12),
-                child: WenyouLoadMoreControl(
-                  hasMore: state.hasMore,
-                  isLoading: state.isLoadingOlder,
-                  failure: state.hasMore ? state.transientFailure : null,
-                  onLoadMore: widget.onLoadOlder,
-                  showEndLabel: false,
-                  loadMoreLabel: '查看更早消息',
-                  retryLabel: '重试加载',
-                  loadMoreKey: const Key('direct-conversation-load-older'),
-                  retryKey: const Key('direct-conversation-load-older-retry'),
-                ),
-              );
-            }
-            final messageIndex = state.messages.length - index - 1;
-            final message = state.messages[messageIndex];
-            final previous = messageIndex == 0
-                ? null
-                : state.messages[messageIndex - 1];
-            final next = messageIndex == state.messages.length - 1
-                ? null
-                : state.messages[messageIndex + 1];
-            final mine = message.isMine(conversation.otherUser.id);
-            final canRecall =
-                mine &&
-                message.deliveryState == DirectMessageDeliveryState.sent &&
-                !message.isRecalled &&
-                widget.now.difference(message.createdAt.toLocal()) <=
-                    const Duration(minutes: 10);
-            final showTime =
-                previous == null ||
-                message.createdAt.difference(previous.createdAt) >=
-                    const Duration(minutes: 5);
-            final groupEnds =
-                next == null ||
-                next.senderId != message.senderId ||
-                next.createdAt.difference(message.createdAt) >=
-                    const Duration(minutes: 5);
-            final bottomSpacing = next == null
-                ? tokens.space12
-                : groupEnds
-                ? tokens.space16
-                : tokens.space8;
-            return Padding(
-              key: ValueKey('direct-message-item-${message.id}'),
-              padding: EdgeInsets.only(bottom: bottomSpacing),
-              child: Column(
-                children: [
-                  if (showTime) ...[
-                    WenyouTimeText(
-                      value: message.createdAt,
-                      reference: widget.now,
-                      semanticsPrefix: '消息时间：',
-                      style: Theme.of(context).textTheme.wenyouUtilityCaption,
-                    ),
-                    SizedBox(height: tokens.space8),
-                  ],
-                  DirectMessageBubble(
-                    key: ValueKey('direct-message-${message.id}'),
-                    message: message,
-                    mine: mine,
-                    hideIncomingRequestImage:
-                        conversation.isIncomingRequest && !mine,
-                    canRecall: canRecall,
-                    isRecalling:
-                        state.action == DirectConversationAction.recalling &&
-                        state.actionTargetId == message.id,
-                    isGroupEnd: groupEnds,
-                    failure: state.sendFailures[message.id],
-                    pendingMedia: state.pendingMedia[message.id],
-                    onRetry: message.canRetryDelivery
-                        ? () => widget.onRetryMessage(message.id)
-                        : null,
-                    onAbandon: message.canRetryDelivery
-                        ? () => widget.onAbandonFailedMessage(message.id)
-                        : null,
-                    onRecall: () => widget.onRecall(message),
-                    onReport: widget.onReportMessage,
-                  ),
-                ],
-              ),
-            );
+        NotificationListener<ScrollEndNotification>(
+          onNotification: (_) {
+            _scheduleVisibleRead();
+            return false;
           },
+          child: anchorIndex < 0
+              ? ListView.builder(
+                  key: const PageStorageKey('direct-message-timeline'),
+                  controller: controller,
+                  addAutomaticKeepAlives: false,
+                  reverse: true,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(
+                    tokens.space12,
+                    tokens.space12,
+                    tokens.space12,
+                    tokens.space24,
+                  ),
+                  itemCount: headerCount + count,
+                  itemBuilder: reverseItem,
+                )
+              : CustomScrollView(
+                  key: const PageStorageKey('direct-message-timeline'),
+                  controller: controller,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  center: _anchorKey,
+                  slivers: [
+                    SliverPadding(
+                      padding: padding,
+                      sliver: SliverList.builder(
+                        addAutomaticKeepAlives: false,
+                        itemCount: anchorIndex + headerCount,
+                        itemBuilder: (context, index) =>
+                            reverseItem(context, count - anchorIndex + index),
+                      ),
+                    ),
+                    SliverPadding(
+                      key: _anchorKey,
+                      padding: padding,
+                      sliver: SliverList.builder(
+                        addAutomaticKeepAlives: false,
+                        itemCount: count - anchorIndex,
+                        itemBuilder: (context, index) => reverseItem(
+                          context,
+                          count - anchorIndex - 1 - index,
+                        ),
+                      ),
+                    ),
+                    if (state.newerAfter != null)
+                      SliverToBoxAdapter(
+                        child: WenyouLoadMoreControl(
+                          hasMore: true,
+                          isLoading: state.loadingNewer,
+                          onLoadMore: widget.onLoadNewer,
+                          loadMoreLabel: '查看更新消息',
+                          loadMoreKey: const Key(
+                            'direct-conversation-load-newer',
+                          ),
+                        ),
+                      ),
+                    SliverToBoxAdapter(child: SizedBox(height: tokens.space24)),
+                  ],
+                ),
         ),
+        if (_awayFromAnchor && anchorIndex >= 0)
+          Positioned(
+            top: tokens.space4,
+            right: tokens.space12,
+            child: FilledButton.tonal(
+              key: const Key('direct-conversation-back-unread'),
+              onPressed: () => controller.jumpTo(0),
+              child: const Text('回到首条未读'),
+            ),
+          ),
         if (_unseenIncomingCount > 0)
           Positioned(
             right: tokens.space12,
