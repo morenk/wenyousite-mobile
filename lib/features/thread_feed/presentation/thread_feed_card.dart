@@ -5,6 +5,7 @@ import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_avatar_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_card_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_level_badge.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_search_match.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_tag_link.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_time_text.dart';
 import 'package:wenyousite_mobile/features/thread_feed/presentation/thread_feed_cover.dart';
@@ -18,6 +19,7 @@ class ThreadFeedCard extends StatelessWidget {
     required this.category,
     required this.onTap,
     this.onTagTap,
+    this.searchQuery,
     this.trailing,
     this.dense = false,
     super.key,
@@ -27,6 +29,7 @@ class ThreadFeedCard extends StatelessWidget {
   final ThreadCategoryPresentation? category;
   final VoidCallback onTap;
   final ValueChanged<ThreadFeedTag>? onTagTap;
+  final String? searchQuery;
   final Widget? trailing;
   final bool dense;
 
@@ -89,11 +92,11 @@ class ThreadFeedCard extends StatelessWidget {
                 ],
                 if (thread.preview != null) ...[
                   SizedBox(height: dense ? tokens.space12 : tokens.space8),
-                  Text(
+                  wenyouSearchText(
                     thread.preview!,
+                    query: searchQuery,
                     key: Key('home-thread-preview-${thread.id}'),
                     maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.wenyouCompactBody,
                   ),
                 ],
@@ -117,10 +120,10 @@ class ThreadFeedCard extends StatelessWidget {
 
   Widget _title(BuildContext context) {
     final style = Theme.of(context).textTheme.wenyouListTitle;
-    final title = Text(
+    final title = wenyouSearchText(
       thread.title,
+      query: searchQuery,
       maxLines: 2,
-      overflow: TextOverflow.ellipsis,
       style: style,
     );
     final scaler = MediaQuery.textScalerOf(context);
@@ -175,9 +178,14 @@ class _ThreadHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
+    final captionSize = Theme.of(
+      context,
+    ).textTheme.wenyouCaptionEmphasis.fontSize!;
+    final largeText =
+        MediaQuery.textScalerOf(context).scale(captionSize) > captionSize * 1.5;
     return Row(
       key: Key('home-thread-metadata-${thread.id}'),
-      crossAxisAlignment: dense
+      crossAxisAlignment: dense && !largeText
           ? CrossAxisAlignment.center
           : CrossAxisAlignment.start,
       children: [
@@ -296,69 +304,72 @@ class _ThreadMetadata extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          key: Key('home-thread-identity-${thread.id}'),
+    final style = Theme.of(context).textTheme.wenyouCaptionEmphasis;
+    final em = MediaQuery.textScalerOf(context).scale(style.fontSize!);
+    final name = Text(
+      thread.ownerName,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+    final time = WenyouTimeText(
+      key: Key('home-thread-time-${thread.id}'),
+      value: thread.activityAt,
+      semanticsPrefix: '最近活跃时间：',
+      maxLines: 1,
+      style: Theme.of(
+        context,
+      ).textTheme.wenyouUtilityCaption.copyWith(color: tokens.mutedText),
+    );
+    final status = dense && thread.isPublished && !thread.isPrivate
+        ? _HomeStatusLine(thread: thread, category: category)
+        : _ThreadContextLine(thread: thread, category: category);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 字号放大时先给昵称一整行，等级紧随昵称，时间移到状态行的右端。
+        final narrow = constraints.maxWidth < em * 14;
+        final stackTime =
+            narrow &&
+            (thread.isPinned ||
+                thread.isPrivate ||
+                !thread.isPublished ||
+                constraints.maxWidth < em * 8);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final style = Theme.of(
-                    context,
-                  ).textTheme.wenyouCaptionEmphasis;
-                  final name = Text(
-                    thread.ownerName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: style,
-                  );
-                  // 时间按实际长度占位。超大字号下剩余宽度不足以并排放下昵称和等级时改为上下排列。
-                  final em = MediaQuery.textScalerOf(
-                    context,
-                  ).scale(style.fontSize!);
-                  if (constraints.maxWidth < em * 4.5) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        name,
-                        WenyouLevelBadge(
-                          level: thread.ownerLevel,
-                          compact: true,
-                        ),
-                      ],
-                    );
-                  }
-                  return Row(
+            Row(
+              key: Key('home-thread-identity-${thread.id}'),
+              children: [
+                Expanded(
+                  child: Row(
                     children: [
                       Flexible(child: name),
                       SizedBox(width: tokens.space4),
-                      WenyouLevelBadge(level: thread.ownerLevel),
+                      WenyouLevelBadge(
+                        level: thread.ownerLevel,
+                        compact: narrow,
+                      ),
                     ],
-                  );
-                },
-              ),
+                  ),
+                ),
+                if (!narrow) ...[SizedBox(width: tokens.space12), time],
+              ],
             ),
-            SizedBox(width: tokens.space12),
-            WenyouTimeText(
-              key: Key('home-thread-time-${thread.id}'),
-              value: thread.activityAt,
-              semanticsPrefix: '最近活跃时间：',
-              maxLines: 1,
-              style: Theme.of(context).textTheme.wenyouUtilityCaption.copyWith(
-                color: tokens.mutedText,
-              ),
-            ),
+            SizedBox(height: tokens.space4),
+            if (narrow && !stackTime)
+              Row(
+                children: [
+                  Expanded(child: status),
+                  SizedBox(width: tokens.space4),
+                  time,
+                ],
+              )
+            else
+              status,
+            if (stackTime) time,
           ],
-        ),
-        SizedBox(height: tokens.space4),
-        // 草稿与私密状态继续使用紧凑排列，避免额外装饰挤掉可见范围。
-        if (dense && thread.isPublished && !thread.isPrivate)
-          _HomeStatusLine(thread: thread, category: category)
-        else
-          _ThreadContextLine(thread: thread, category: category),
-      ],
+        );
+      },
     );
   }
 }

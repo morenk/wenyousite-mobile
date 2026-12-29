@@ -12,6 +12,7 @@ class WenyouFilterOption<T> {
     required this.value,
     required this.label,
     this.keyValue,
+    this.semanticsLabel,
     this.supportingLabel,
     this.trailingLabel,
   });
@@ -19,6 +20,7 @@ class WenyouFilterOption<T> {
   final T value;
   final String label;
   final Object? keyValue;
+  final String? semanticsLabel;
   final String? supportingLabel;
   final String? trailingLabel;
 }

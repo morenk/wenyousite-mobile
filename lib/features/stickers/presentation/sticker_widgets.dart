@@ -8,6 +8,7 @@ import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/media/media_audio.dart';
 import 'package:wenyousite_mobile/core/media/media_display.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
+import 'package:wenyousite_mobile/core/widgets/reading_search_match.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_cached_image.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_markdown.dart';
@@ -343,7 +344,7 @@ class StickerPostMarkdown extends ConsumerWidget {
     final authenticated = ref.watch(
       sessionControllerProvider.select((session) => session.isAuthenticated),
     );
-    return WenyouMarkdown(
+    final markdown = WenyouMarkdown(
       enableTextFonts: enableTextFonts,
       data: data,
       onOpenImage: galleryTarget == null
@@ -390,6 +391,11 @@ class StickerPostMarkdown extends ConsumerWidget {
                     imageUrl: uri.toString(),
                   ),
                 ),
+    );
+    return ReadingSearchTarget.decorate(
+      context,
+      postId: postId,
+      child: markdown,
     );
   }
 }

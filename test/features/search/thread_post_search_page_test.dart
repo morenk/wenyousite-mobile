@@ -41,7 +41,7 @@ void main() {
     await tester.tap(more);
     await tester.pumpAndSettle();
     expect(last, findsOneWidget);
-    final retry = find.text('重试加载更多');
+    final retry = find.text('重试');
     await tester.ensureVisible(retry);
     await tester.pumpAndSettle();
     await tester.tap(retry);
@@ -85,7 +85,7 @@ void main() {
           name: 'thread-detail',
           builder: (_, state) => Text(
             '主题=${state.pathParameters['threadId']};'
-            '帖子=${state.uri.queryParameters['post']}',
+            '帖子=${state.uri.queryParameters['post']};子贴=${state.uri.queryParameters['subthread']}',
           ),
         ),
         GoRoute(
@@ -106,6 +106,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('主题内搜索至少需要 2 个字符'), findsOneWidget);
     expect(repository.threadPostCalls, 0);
+    await tester.tap(find.text('补充关键词'));
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(
+      find.byKey(const Key('thread-search-query-input')),
+    );
+    expect(field.focusNode!.hasFocus, isTrue);
+    expect(field.controller!.text, '星');
 
     await tester.enterText(
       find.byKey(const Key('thread-search-query-input')),
@@ -121,8 +128,17 @@ void main() {
 
     await tester.tap(find.byKey(const Key('thread-search-result-post-1')));
     await tester.pumpAndSettle();
-    expect(find.text('主题=thread-1;帖子=post-1'), findsOneWidget);
+    expect(find.text('主题=thread-1;帖子=post-1;子贴=null'), findsOneWidget);
 
+    router.pop();
+    await tester.pumpAndSettle();
+    final body = find.byKey(const Key('thread-search-result-post-2'));
+    await tester.ensureVisible(body);
+    await tester.pumpAndSettle();
+    expect(find.text('温柔测试员 · 正文'), findsOneWidget);
+    await tester.tap(body);
+    await tester.pumpAndSettle();
+    expect(find.text('主题=thread-1;帖子=null;子贴=subthread-1'), findsOneWidget);
     router.pop();
     await tester.pumpAndSettle();
     final reply = find.byKey(const Key('thread-search-result-post-10'));
@@ -280,7 +296,11 @@ class _FakeSearchRepository implements SearchRepository {
   }
 
   @override
-  Future<List<SearchThreadResult>> searchThreads(String query) {
+  Future<CursorPage<SearchThreadResult>> searchThreads(
+    String query, {
+    String? cursor,
+    int limit = 20,
+  }) {
     throw UnimplementedError();
   }
 
@@ -293,7 +313,8 @@ class _FakeSearchRepository implements SearchRepository {
 SearchPostResult _post(int id) {
   return SearchPostResult(
     id: 'post-$id',
-    floorNumber: id == 10 ? null : 7,
+    isBody: id == 2,
+    floorNumber: id == 10 || id == 2 ? null : 7,
     parentPostId: id == 10 ? 'floor-1' : null,
     content: '主题内命中正文',
     preview: '主题内命中正文',

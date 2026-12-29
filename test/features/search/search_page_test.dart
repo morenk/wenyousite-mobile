@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_mobile/app/app_theme.dart';
+import 'package:wenyousite_mobile/app/routes/content_routes.dart';
 import 'package:wenyousite_mobile/core/models/cursor_page.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/features/moments/domain/moment_models.dart';
@@ -18,6 +19,65 @@ import '../../support/fake_thread_category_catalog.dart';
 
 void main() {
   setUpAll(loadDeterministicTestFonts);
+
+  for (final moments in [false, true]) {
+    testWidgets('实际搜索路由按入口选择默认分类（动态入口 $moments），可按单字改搜用户', (tester) async {
+      final repository = _FakeSearchRepository();
+      final router = GoRouter(
+        initialLocation: moments ? '/search?tab=moments' : '/search',
+        routes: buildContentRoutes(),
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            searchRepositoryProvider.overrideWithValue(repository),
+            threadCategoryCatalogRepositoryProvider.overrideWithValue(
+              FakeThreadCategoryCatalogRepository(),
+            ),
+          ],
+          child: MaterialApp.router(
+            theme: AppTheme.light,
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final input = find.byKey(const Key('search-query-input'));
+      await tester.enterText(input, '星海');
+      await tester.tap(find.byKey(const Key('search-submit')));
+      await tester.pumpAndSettle();
+      expect(repository.momentCalls, moments ? 1 : 0);
+      expect(repository.threadCalls, moments ? 0 : 1);
+      if (!moments) return;
+      await tester.enterText(input, '星');
+      await tester.tap(find.byKey(const Key('search-submit')));
+      await tester.pumpAndSettle();
+      expect(repository.momentCalls, 1);
+      await tester.tap(find.text('搜用户'));
+      await tester.pumpAndSettle();
+      expect(repository.userCalls, 1);
+      expect(tester.widget<TextField>(input).controller!.text, '星');
+    });
+  }
+
+  testWidgets('320dp 浅色楼层摘要展示正文来源与命中', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 690);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_searchApp(_FakeSearchRepository(paginated: true)));
+    await tester.tap(find.byKey(const Key('search-tab-posts')));
+    await tester.pumpAndSettle();
+    final input = find.byKey(const Key('search-query-input'));
+    expect(tester.widget<TextField>(input).decoration?.hintText, '搜正文与楼层');
+    await tester.enterText(input, '星海');
+    await tester.tap(find.byKey(const Key('search-submit')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(SearchPage),
+      matchesGoldenFile('goldens/search_posts_320_light.png'),
+    );
+  });
 
   testWidgets('从首页推入搜索，返回键与双倍字号查询栏同时可用', (tester) async {
     tester.view.devicePixelRatio = 1;
@@ -150,6 +210,7 @@ void main() {
   });
 
   for (final (tab, key) in [
+    ('threads', 'home-thread-card-thread'),
     ('moments', 'moment-open-moment'),
     ('posts', 'search-post-post'),
   ]) {
@@ -169,7 +230,10 @@ void main() {
         const Offset(0, -400),
       );
       await tester.pumpAndSettle();
-      expect(repository.momentCalls + repository.postCalls, 1);
+      expect(
+        repository.threadCalls + repository.momentCalls + repository.postCalls,
+        1,
+      );
       await tester.tap(more);
       await tester.pumpAndSettle();
       final next = find.byKey(Key('$key-21'));
@@ -181,7 +245,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(next.hitTestable(), findsOneWidget);
       expect(more, findsNothing);
-      expect(repository.momentCalls + repository.postCalls, 2);
+      expect(
+        repository.threadCalls + repository.momentCalls + repository.postCalls,
+        2,
+      );
     });
   }
 
@@ -235,8 +302,18 @@ void main() {
     await tester.tap(find.byKey(const Key('search-submit')));
     await tester.pumpAndSettle();
 
-    expect(find.text('动态和楼层内容搜索至少需要 2 个字符'), findsOneWidget);
+    expect(find.text('楼层搜索至少需要 2 个字符'), findsOneWidget);
     expect(repository.postCalls, 0);
+    await tester.tap(find.text('搜主题'));
+    await tester.pumpAndSettle();
+    expect(repository.threadCalls, 1);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('search-query-input')))
+          .controller!
+          .text,
+      '星',
+    );
   });
 
   testWidgets('首屏搜索失败展示请求 ID 并可重试恢复', (tester) async {
@@ -291,7 +368,7 @@ void main() {
           name: 'thread-detail',
           builder: (_, state) => Text(
             '主题=${state.pathParameters['threadId']};'
-            '帖子=${state.uri.queryParameters['post']}',
+            '帖子=${state.uri.queryParameters['post']};子贴=${state.uri.queryParameters['subthread']}',
           ),
         ),
         GoRoute(
@@ -323,9 +400,9 @@ void main() {
     await tester.enterText(find.byKey(const Key('search-query-input')), '星海');
     await tester.tap(find.byKey(const Key('search-submit')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('星海旅团'));
+    await tester.tap(find.byKey(const Key('home-thread-card-thread-1')));
     await tester.pumpAndSettle();
-    expect(find.text('主题=thread-1;帖子=null'), findsOneWidget);
+    expect(find.text('主题=thread-1;帖子=null;子贴=null'), findsOneWidget);
 
     router.pop();
     await tester.pumpAndSettle();
@@ -349,8 +426,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('search-post-post-1')));
     await tester.pumpAndSettle();
-    expect(find.text('主题=thread-1;帖子=post-1'), findsOneWidget);
+    expect(find.text('主题=thread-1;帖子=post-1;子贴=null'), findsOneWidget);
 
+    router.pop();
+    await tester.pumpAndSettle();
+    final body = find.byKey(const Key('search-post-post-2'));
+    await tester.ensureVisible(body);
+    await tester.pumpAndSettle();
+    expect(find.text('温柔测试员 · 正文'), findsOneWidget);
+    await tester.tap(body);
+    await tester.pumpAndSettle();
+    expect(find.text('主题=thread-1;帖子=null;子贴=subthread-1'), findsOneWidget);
     router.pop();
     await tester.pumpAndSettle();
     final reply = find.byKey(const Key('search-post-post-10'));
@@ -496,7 +582,11 @@ class _FakeSearchRepository implements SearchRepository {
   }
 
   @override
-  Future<List<SearchThreadResult>> searchThreads(String query) async {
+  Future<CursorPage<SearchThreadResult>> searchThreads(
+    String query, {
+    String? cursor,
+    int limit = 20,
+  }) async {
     threadCalls += 1;
     if (failFirstThreadRequest && threadCalls == 1) {
       throw const ApiFailure(
@@ -504,7 +594,11 @@ class _FakeSearchRepository implements SearchRepository {
         requestId: 'search-request-id',
       );
     }
-    return [for (var i = 1; i <= threadCount; i++) _threadResult(id: i)];
+    if (paginated) return _page(cursor, (i) => _threadResult(id: i));
+    return CursorPage(
+      items: [for (var i = 1; i <= threadCount; i++) _threadResult(id: i)],
+      hasMore: false,
+    );
   }
 
   @override
@@ -556,10 +650,13 @@ SearchThreadResult _threadResult({int id = 1}) {
 SearchPostResult _postResult([int id = 1]) {
   return SearchPostResult(
     id: 'post-$id',
-    floorNumber: id == 10 ? null : 7,
+    isBody: id == 2,
+    floorNumber: id == 10 || id == 2 ? null : 7,
     parentPostId: id == 10 ? 'floor-1' : null,
     content: '这是一段星海正文',
-    preview: '这是一段星海正文',
+    preview: id == 2
+        ? '${'故事从这里开始。' * 35}那一年我们一起出发，走过很多地方，终于来到星海。一路上有很多故事，还有许多新的朋友。${'夜幕降临。' * 10}'
+        : '这是一段星海正文',
     authorId: 'user-1',
     authorName: '温柔测试员',
     threadId: 'thread-1',

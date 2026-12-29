@@ -13,6 +13,7 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_card_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_image_viewer_page.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_interaction_toggle.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_search_match.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_time_text.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/media/reading_gallery.dart';
@@ -24,6 +25,7 @@ import 'package:wenyousite_mobile/features/stickers/domain/sticker_models.dart';
 class MomentCardTile extends StatelessWidget {
   const MomentCardTile({
     required this.moment,
+    this.searchQuery,
     required this.onTap,
     this.onAuthorTap,
     this.onLike,
@@ -32,6 +34,7 @@ class MomentCardTile extends StatelessWidget {
     super.key,
   });
 
+  final String? searchQuery;
   final MomentCard moment;
   final VoidCallback onTap;
   final VoidCallback? onAuthorTap;
@@ -68,6 +71,7 @@ class MomentCardTile extends StatelessWidget {
                         : MomentTextCover(
                             theme: moment.textCoverTheme,
                             title: moment.title,
+                            searchQuery: searchQuery,
                           ),
                   ),
                 ),
@@ -84,19 +88,19 @@ class MomentCardTile extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (moment.coverType == MomentCoverType.image)
-                          Text(
+                          wenyouSearchText(
                             moment.title,
+                            query: searchQuery,
                             maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.wenyouListTitle,
                           ),
                         if (moment.contentExcerpt.isNotEmpty) ...[
                           if (moment.coverType == MomentCoverType.image)
                             SizedBox(height: tokens.space8),
-                          Text(
+                          wenyouSearchText(
                             moment.contentExcerpt,
+                            query: searchQuery,
                             maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
                             style: Theme.of(
                               context,
                             ).textTheme.wenyouCompactBody,
@@ -165,7 +169,13 @@ class MomentCardTile extends StatelessWidget {
 }
 
 class MomentTextCover extends StatelessWidget {
-  const MomentTextCover({required this.theme, required this.title, super.key});
+  const MomentTextCover({
+    required this.theme,
+    required this.title,
+    this.searchQuery,
+    super.key,
+  });
+  final String? searchQuery;
 
   final MomentTextCoverTheme theme;
   final String title;
@@ -210,10 +220,10 @@ class MomentTextCover extends StatelessWidget {
               vertical: vertical,
             ),
             child: Center(
-              child: Text(
+              child: wenyouSearchText(
                 title,
+                query: searchQuery,
                 maxLines: lines,
-                overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: style,
               ),

@@ -5,6 +5,7 @@ import 'package:wenyousite_mobile/core/application/cursor_page_request.dart';
 import 'package:wenyousite_mobile/core/application/failure_mapping.dart';
 import 'package:wenyousite_mobile/core/application/request_epoch.dart';
 import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
+import 'package:wenyousite_mobile/core/models/cursor_page.dart';
 import 'package:wenyousite_mobile/core/models/paging.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/features/search/application/search_repository_ports.dart';
@@ -14,7 +15,10 @@ import 'package:wenyousite_mobile/features/search/domain/search_models.dart';
 export 'package:wenyousite_mobile/features/search/application/search_states.dart';
 
 class SearchController extends StateNotifier<SearchState> {
-  SearchController(this._repository) : super(const SearchState());
+  SearchController(
+    this._repository, {
+    SearchResultTab initialTab = SearchResultTab.threads,
+  }) : super(SearchState(activeTab: initialTab));
 
   final SearchRepository _repository;
   int _queryEpoch = 0;
@@ -44,115 +48,69 @@ class SearchController extends StateNotifier<SearchState> {
 
   Future<void> refreshActive() => retryActive();
 
-  Future<void> loadMorePosts() async {
-    final section = state.posts;
-    if (!state.isContentQueryValid ||
-        section.phase != SearchSectionPhase.ready ||
-        section.isLoadingMore ||
-        !section.hasMore) {
-      return;
-    }
-    final queryEpoch = _queryEpoch;
-    final requestEpoch = _sectionEpochs[SearchResultTab.posts]!.current;
-    final query = state.query;
-    state = state.copyWith(
-      posts: SearchSectionState(
-        phase: section.phase,
-        items: section.items,
-        cursor: section.cursor,
-        hasMore: section.hasMore,
-        isLoadingMore: true,
-      ),
-    );
-    await loadCursorPage(
-      fetch: () => _repository.searchPosts(query, cursor: section.cursor),
-      isCurrent: () =>
-          _isCurrent(queryEpoch, query, SearchResultTab.posts, requestEpoch),
-      onPage: (page) {
-        state = state.copyWith(
-          posts: SearchSectionState(
-            phase: SearchSectionPhase.ready,
-            items: mergeUniqueBy(
-              section.items,
-              page.items,
-              keyOf: (item) => item.id,
-            ),
-            cursor: page.cursor,
-            hasMore: page.hasMore,
-          ),
-        );
-      },
-      onInvalidCursor: () async {
-        await _loadPosts(query, queryEpoch);
-      },
-      mapFailure: (error) => _asFailure(error, '加载更多搜索结果失败，请重试。'),
-      onFailure: (failure) {
-        state = state.copyWith(
-          posts: SearchSectionState(
-            phase: section.phase,
-            items: section.items,
-            cursor: section.cursor,
-            hasMore: section.hasMore,
-            failure: failure,
-          ),
-        );
-      },
-    );
-  }
+  Future<void> loadMorePosts() => _loadMore(
+    tab: SearchResultTab.posts,
+    section: state.posts,
+    fetch: (query, cursor) => _repository.searchPosts(query, cursor: cursor),
+    idOf: (item) => item.id,
+    update: (section) => state = state.copyWith(posts: section),
+  );
 
-  Future<void> loadMoreMoments() async {
-    final section = state.moments;
-    if (!state.isContentQueryValid ||
-        section.phase != SearchSectionPhase.ready ||
+  Future<void> loadMoreMoments() => _loadMore(
+    tab: SearchResultTab.moments,
+    section: state.moments,
+    fetch: (query, cursor) => _repository.searchMoments(query, cursor: cursor),
+    idOf: (item) => item.id,
+    update: (section) => state = state.copyWith(moments: section),
+  );
+
+  Future<void> loadMoreThreads() => _loadMore(
+    tab: SearchResultTab.threads,
+    section: state.threads,
+    fetch: (query, cursor) => _repository.searchThreads(query, cursor: cursor),
+    idOf: (item) => item.id,
+    update: (section) => state = state.copyWith(threads: section),
+  );
+
+  Future<void> _loadMore<T>({
+    required SearchResultTab tab,
+    required SearchSectionState<T> section,
+    required Future<CursorPage<T>> Function(String, String?) fetch,
+    required String Function(T) idOf,
+    required void Function(SearchSectionState<T>) update,
+  }) async {
+    if (section.phase != SearchSectionPhase.ready ||
         section.isLoadingMore ||
         !section.hasMore) {
       return;
     }
     final queryEpoch = _queryEpoch;
-    final requestEpoch = _sectionEpochs[SearchResultTab.moments]!.current;
+    final requestEpoch = _sectionEpochs[tab]!.current;
     final query = state.query;
-    state = state.copyWith(
-      moments: SearchSectionState(
-        phase: section.phase,
-        items: section.items,
-        cursor: section.cursor,
-        hasMore: section.hasMore,
-        isLoadingMore: true,
-      ),
-    );
+    SearchSectionState<T> currentPage({ApiFailure? failure}) =>
+        SearchSectionState(
+          phase: section.phase,
+          items: section.items,
+          cursor: section.cursor,
+          hasMore: section.hasMore,
+          isLoadingMore: failure == null,
+          failure: failure,
+        );
+    update(currentPage());
     await loadCursorPage(
-      fetch: () => _repository.searchMoments(query, cursor: section.cursor),
-      isCurrent: () =>
-          _isCurrent(queryEpoch, query, SearchResultTab.moments, requestEpoch),
-      onPage: (page) {
-        state = state.copyWith(
-          moments: SearchSectionState(
-            phase: SearchSectionPhase.ready,
-            items: mergeUniqueBy(
-              section.items,
-              page.items,
-              keyOf: (item) => item.id,
-            ),
-            cursor: page.cursor,
-            hasMore: page.hasMore,
-          ),
-        );
-      },
-      onInvalidCursor: () async {
-        await _loadMoments(query, queryEpoch);
-      },
-      mapFailure: (error) => _asFailure(error, '加载更多动态搜索结果失败，请重试。'),
-      onFailure: (failure) {
-        state = state.copyWith(
-          moments: SearchSectionState(
-            phase: section.phase,
-            items: section.items,
-            cursor: section.cursor,
-            hasMore: section.hasMore,
-            failure: failure,
-          ),
-        );
-      },
+      fetch: () => fetch(query, section.cursor),
+      isCurrent: () => _isCurrent(queryEpoch, query, tab, requestEpoch),
+      onPage: (page) => update(
+        SearchSectionState(
+          phase: SearchSectionPhase.ready,
+          items: mergeUniqueBy(section.items, page.items, keyOf: idOf),
+          cursor: page.cursor,
+          hasMore: page.hasMore,
+        ),
+      ),
+      onInvalidCursor: () => _loadTab(tab, query, queryEpoch),
+      mapFailure: (error) => _asFailure(error, '加载更多搜索结果失败，请重试。'),
+      onFailure: (failure) => update(currentPage(failure: failure)),
     );
   }
 
@@ -238,14 +196,16 @@ class SearchController extends StateNotifier<SearchState> {
       threads: const SearchSectionState(phase: SearchSectionPhase.loading),
     );
     try {
-      final items = await _repository.searchThreads(query);
+      final page = await _repository.searchThreads(query);
       if (!_isCurrent(epoch, query, SearchResultTab.threads, requestEpoch)) {
         return;
       }
       state = state.copyWith(
         threads: SearchSectionState(
           phase: SearchSectionPhase.ready,
-          items: items,
+          items: page.items,
+          cursor: page.cursor,
+          hasMore: page.hasMore,
         ),
       );
     } on Object catch (error) {
@@ -349,12 +309,27 @@ class SearchController extends StateNotifier<SearchState> {
   }
 }
 
+/// 每条搜索路由拥有自己的初始分类，返回详情下方的搜索页时保留原查询。
+final searchEntryTabProvider = Provider<SearchResultTab>(
+  (ref) => SearchResultTab.threads,
+);
+
 final searchControllerProvider =
-    StateNotifierProvider<SearchController, SearchState>((ref) {
-      ref.watch(viewerScopeProvider);
-      final controller = SearchController(ref.watch(searchRepositoryProvider));
-      return controller;
-    }, dependencies: [viewerScopeProvider, searchRepositoryProvider]);
+    StateNotifierProvider<SearchController, SearchState>(
+      (ref) {
+        ref.watch(viewerScopeProvider);
+        final controller = SearchController(
+          ref.watch(searchRepositoryProvider),
+          initialTab: ref.watch(searchEntryTabProvider),
+        );
+        return controller;
+      },
+      dependencies: [
+        viewerScopeProvider,
+        searchRepositoryProvider,
+        searchEntryTabProvider,
+      ],
+    );
 
 class ThreadPostSearchController extends StateNotifier<ThreadPostSearchState> {
   ThreadPostSearchController(this._repository, this._threadId)

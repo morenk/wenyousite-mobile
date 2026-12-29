@@ -44,6 +44,12 @@ NoTransitionPage<T> wenyouInstantPage<T>({
   return NoTransitionPage<T>(key: key, child: child);
 }
 
+/// 仅本次点击携带的阅读上下文，不写入地址、历史参数或分享链接。
+abstract interface class WenyouCardNavigation {
+  WenyouCardOrigin? get origin;
+  Widget wrap(Widget child);
+}
+
 /// 同一个详情入口可以来自列表、分享链接或通知。只有显式携带卡片来源
 /// 的点击才展开。页面身份、业务参数、返回结果都沿用 go_router。
 GoRoute wenyouCardRoute({
@@ -54,8 +60,10 @@ GoRoute wenyouCardRoute({
   path: path,
   name: name,
   pageBuilder: (context, state) {
-    final child = Builder(builder: (context) => builder(context, state));
-    final origin = state.extra;
+    final page = Builder(builder: (context) => builder(context, state));
+    final intent = state.extra;
+    final child = intent is WenyouCardNavigation ? intent.wrap(page) : page;
+    final origin = intent is WenyouCardNavigation ? intent.origin : intent;
     if (origin == WenyouRouteTransitionIntent.instantFallback) {
       return wenyouInstantPage<void>(key: state.pageKey, child: child);
     }

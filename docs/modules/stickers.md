@@ -70,6 +70,8 @@
 
 ## 10. 跨模块约束
 
+`StickerPostMarkdown` 只在匹配的搜索详情中接入[阅读命中提示](search.md)。文字高亮不改写正文、图片点击、收藏表情来源或权限。
+
 正文包装组件的字体作用域候选：StickerPostMarkdown 默认关闭自定义字体，不创建字体加载作用域；完整主题／子贴／楼层／展开回复的调用点显式传入 enableTextFonts。表情行为及源 Markdown 不变。 具体边界与待验收证据见[作用域候选](../architecture/thread-fonts-mobile-scope-candidate.md)。
 
 共享 StickerPostMarkdown 正文门面透传可信 mediaAudios 给普通 Markdown 播放器；收藏、插入、拖动和表情权限本身不变。
