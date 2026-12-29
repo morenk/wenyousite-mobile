@@ -65,7 +65,7 @@ test/features/auth/login_controller_test.dart
 
 ## Windows 完整门禁与安装包
 
-2026-12-30 在本任务独立 Worktree 运行 `npm run check:apk -- -TestConcurrency 5` 通过。契约来源、重新生成一致性、公开只读兼容性、1,665 个 Dart 文件格式、应用及生成包分析、架构、22 个模块文档和 API 覆盖均通过。Flutter 测试 7,970 项通过，显式发送 Sentry 诊断的 1 项跳过。Windows 发布工具测试 52 项通过。构建存在既有 Kotlin 插件迁移和 Android SDK XML 版本警告。
+应用源码提交为 `03acec0ce34a121f43e57a0cbe88ab194356c731`。2026-12-30 在本任务独立 Worktree 运行 `npm run check:apk -- -TestConcurrency 5` 通过。契约来源、重新生成一致性、公开只读兼容性、1,665 个 Dart 文件格式、应用及生成包分析、架构、22 个模块文档和 API 覆盖均通过。Flutter 测试 7,970 项通过，显式发送 Sentry 诊断的 1 项跳过。Windows 发布工具测试 52 项通过。构建存在既有 Kotlin 插件迁移和 Android SDK XML 版本警告。
 
 - 候选文件为 `build/app/outputs/flutter-apk/app-debug.apk`，大小 114,369,621 字节。安装包留在 Windows Worktree，不随仓库上传。
 - `aapt dump badging` 核对“温油站 Debug”包名 `site.wenyou.app.debug`，版本 `0.13.0-debug`，构建号 `104`，最低 API 26，仅 `arm64-v8a`。`apksigner verify --verbose` 验证 v2 签名通过。
