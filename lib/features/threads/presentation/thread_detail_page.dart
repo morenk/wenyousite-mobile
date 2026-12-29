@@ -22,6 +22,7 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/posts/application/post_controllers.dart';
 import 'package:wenyousite_mobile/features/posts/application/post_discussion_author_directory_ports.dart';
 import 'package:wenyousite_mobile/features/posts/application/post_render_diagnostics.dart';
+import 'package:wenyousite_mobile/features/posts/discussion.dart';
 import 'package:wenyousite_mobile/features/posts/domain/post_models.dart';
 import 'package:wenyousite_mobile/features/posts/presentation/post_composer_sheet.dart';
 import 'package:wenyousite_mobile/features/reports/domain/report_models.dart';
@@ -29,6 +30,7 @@ import 'package:wenyousite_mobile/features/reports/presentation/report_widgets.d
 import 'package:wenyousite_mobile/features/social/application/thread_subscription_controller.dart';
 import 'package:wenyousite_mobile/features/threads/application/thread_detail_controller.dart';
 import 'package:wenyousite_mobile/features/threads/application/thread_published_floor_navigation.dart';
+import 'package:wenyousite_mobile/features/threads/application/thread_reading_history_ports.dart';
 import 'package:wenyousite_mobile/features/threads/application/thread_saved_post.dart';
 import 'package:wenyousite_mobile/features/threads/domain/thread_detail_models.dart';
 import 'package:wenyousite_mobile/features/threads/presentation/thread_detail_app_bar_actions.dart';
@@ -40,6 +42,7 @@ import 'package:wenyousite_mobile/features/threads/presentation/thread_detail_se
 import 'package:wenyousite_mobile/features/threads/presentation/thread_detail_target_utils.dart';
 import 'package:wenyousite_mobile/features/threads/presentation/thread_membership_controls.dart';
 import 'package:wenyousite_mobile/features/threads/presentation/thread_published_floor_reading.dart';
+import 'package:wenyousite_mobile/features/threads/presentation/thread_reading_visit.dart';
 import 'package:wenyousite_mobile/features/wallet/domain/wallet_models.dart';
 import 'package:wenyousite_mobile/features/wallet/presentation/wallet_widgets.dart';
 
@@ -78,10 +81,23 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
         scrollController: _subthreadScroll.controller,
         pinnedHeaderKey: _subthreadScroll.headerKey,
         onUserNavigation: () {
-          _cancelPendingNavigation();
+          _manualReading();
           _publishedNavigation.release();
         },
       );
+  late final _visit = ThreadReadingVisit(
+    ref.read(threadReadingHistoryProvider),
+    _quickScroll,
+    () {
+      if (mounted) setState(() {});
+    },
+  );
+
+  void _manualReading() {
+    _visit.dismiss();
+    _cancelPendingNavigation();
+  }
+
   String? _lastOpenedReplyTargetId;
   final _selection = DiscussionSelectionController();
   late final _prefetch = DiscussionWindowPrefetch(
@@ -148,6 +164,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
 
   void _readingChanged() {
     if (mounted) {
+      _visit.changed();
       ref.read(_detailProvider.notifier).visibleFloorId =
           _quickScroll.visibleBookmark?.id;
     }
@@ -211,6 +228,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
 
   @override
   void dispose() {
+    _visit.dispose();
     _latestRequest.dispose();
     _publishedNavigation.dispose();
     _selection.dispose();
@@ -272,6 +290,17 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
       unawaited(ref.read(provider.notifier).retryFloors());
     });
     final state = ref.watch(provider);
+    _visit.synchronize(
+      viewer: sessionScope,
+      threadId: widget.threadId,
+      state: state,
+      explicitTarget: isPostTarget || _publishedNavigation.post != null,
+      active:
+          _wasCurrent &&
+          (!isPostTarget || _targetRevealed) &&
+          !_publishedNavigation.loading &&
+          !_selection.active,
+    );
     ref.listen(provider.select((value) => value.detail?.rpIdentityEnabled), (
       previous,
       next,
@@ -411,6 +440,9 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
                 countKey: _countKey,
                 onLocate: state.maxNumber > 0 ? _openNumber : null,
                 onFilterChanged: _cancelNumberNavigation,
+                firstNewId: _visit.firstNewId,
+                onOriginalFloor: (id) =>
+                    _openFloor(id, state.selectedSubthreadId!),
                 onSelectSubthread: (id) =>
                     _selectSubthreadFromUser(id, provider),
                 onCompose: _compose,
@@ -527,7 +559,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
       ),
       body: ReadingProgressViewport(
         controller: _quickScroll,
-        onUserDrag: _cancelPendingNavigation,
+        onUserDrag: _manualReading,
         hasMore: (!isPostTarget || _targetRevealed) && state.hasMore,
         loading:
             (!isPostTarget || _targetRevealed) && state.isPrefetchingFloors,
@@ -544,6 +576,33 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
           ? Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (selectedSubthread != null &&
+                    (!isPostTarget || _targetRevealed))
+                  if (state.floorAuthorId case final authorId?)
+                    DiscussionAuthorNotice(
+                      authorId: authorId,
+                      directory: ref.watch(
+                        postFloorDiscussionAuthorsProvider(
+                          selectedSubthread.id,
+                        ),
+                      ),
+                      onClear: () {
+                        _cancelNumberNavigation();
+                        _quickScroll.close();
+                        unawaited(controller.setFloorAuthor(null));
+                      },
+                    )
+                  else if (_visit.offer case final point?)
+                    DiscussionNotice(
+                      label: '继续阅读 · #${point.number} 楼',
+                      closeLabel: '关闭继续阅读',
+                      onClose: _manualReading,
+                      onPressed: () => _openFloor(
+                        point.postId,
+                        selectedSubthread.id,
+                        resume: point,
+                      ),
+                    ),
                 KeyedSubtree(
                   key: _renderGeometry.bottomBarKey,
                   child: ExcludeSemantics(
@@ -842,6 +901,10 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
     _quickScroll.close();
     final openedSessionScope = ref.read(sessionScopeProvider);
     final result = await showPostComposerSheet(
+      replyDestination: threadReplyDestination(
+        target,
+        ref.read(_detailProvider).floors,
+      ),
       supportsRpIdentity:
           ref.read(_detailProvider).detail?.supportsRpIdentity ?? false,
       context: context,
@@ -977,7 +1040,17 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
       );
       return;
     }
-    final session = ref.read(sessionScopeProvider);
+    await _openFloor(target.id, target.subthreadId, latest: true);
+  }
+
+  Future<void> _openFloor(
+    String id,
+    String subthreadId, {
+    ThreadReadingPoint? resume,
+    bool latest = false,
+  }) async {
+    if (!latest) _latestRequest.cancel();
+    final session = ref.read(viewerScopeProvider);
     final state = ref.read(_detailProvider);
     if (state.selectedSubthreadId == null) return;
     if (_publishedNavigation.loading) _publishedNavigation.release();
@@ -985,12 +1058,13 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
     bool active() =>
         mounted &&
         route?.isCurrent != false &&
-        ref.read(sessionScopeProvider) == session;
+        ref.read(viewerScopeProvider) == session;
     try {
       final result = await _navigation.goToPost(
-        target.id,
+        id,
+        entryOffset: resume?.offset,
         scope: (
-          subthreadId: target.subthreadId,
+          subthreadId: subthreadId,
           order: state.floorOrder,
           authorId: state.floorAuthorId,
         ),
@@ -1005,29 +1079,42 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
       );
     } on Object catch (error) {
       if (!mounted || !active()) return;
-      showWenyouSnackBar(
-        context,
-        mapApplicationFailure(error, '定位失败，请重试。').userMessage,
-        tone: WenyouSnackBarTone.error,
+      final failure = mapApplicationFailure(error, '定位失败，请重试。');
+      if (resume != null &&
+          const {403, 404, 410}.contains(failure.httpStatus)) {
+        _visit.removed(id);
+      }
+      final message = wenyouFailureMessage(
+        failure,
+        objectName: '楼层',
+        operationName: '定位',
       );
+      if (message == null) return;
+      showWenyouSnackBar(context, message, tone: WenyouSnackBarTone.error);
     }
   }
 
   Future<void> _deleteFloor(ThreadFloorModel floor) async {
+    final viewer = ref.read(viewerScopeProvider);
     final state = ref.read(_detailProvider);
     final detail = state.detail;
     final subthread = state.selectedSubthread;
     if (detail == null || subthread == null) return;
+    bool current() =>
+        mounted &&
+        ref.read(viewerScopeProvider) == viewer &&
+        ref.read(_detailProvider).selectedSubthreadId == subthread.id;
     final confirmed = await showWenyouConfirmationDialog(
       context: context,
       title: '删除这个楼层？',
       confirmLabel: '删除',
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || !current()) return;
     final removed = await ref
         .read(postActionControllerProvider(widget.threadId).notifier)
         .remove(threadFloorAsPost(detail, subthread, floor));
-    if (!removed || !mounted) return;
+    if (!removed || !mounted || !current()) return;
+    _visit.removed(floor.id);
     showWenyouSnackBar(context, '楼层已删除。', tone: WenyouSnackBarTone.success);
     final targetId = _entryTarget.postId;
     if (targetId == floor.id) {

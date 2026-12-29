@@ -16,6 +16,7 @@ class ThreadPostAuthorLine extends StatelessWidget {
     this.editedAt,
     this.compact = false,
     this.avatarKey,
+    this.onFilter,
     this.metadata = const [],
     this.trailing,
     super.key,
@@ -26,6 +27,7 @@ class ThreadPostAuthorLine extends StatelessWidget {
   final DateTime? editedAt;
   final bool compact;
   final Key? avatarKey;
+  final VoidCallback? onFilter;
   final List<Widget> metadata;
   final Widget? trailing;
 
@@ -47,6 +49,8 @@ class ThreadPostAuthorLine extends StatelessWidget {
             ? '查看 ${author.displayName} 的帖内身份'
             : null,
         visualSize: size,
+        onLongPress: onFilter,
+        longPressHint: '长按只看该账号，再次长按取消',
         onTap: () {
           if (scope?.available == true) {
             scope!.open(

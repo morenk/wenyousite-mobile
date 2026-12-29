@@ -9,6 +9,8 @@ class WenyouAvatarButton extends StatelessWidget {
     required this.username,
     required this.visualSize,
     required this.onTap,
+    this.onLongPress,
+    this.longPressHint,
     this.avatarUrl,
     this.semanticsLabel,
     super.key,
@@ -19,6 +21,8 @@ class WenyouAvatarButton extends StatelessWidget {
   final String? semanticsLabel;
   final double visualSize;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final String? longPressHint;
 
   @override
   Widget build(BuildContext context) {
@@ -26,10 +30,12 @@ class WenyouAvatarButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: semanticsLabel ?? '查看 $username 的个人主页',
+      hint: onLongPress == null ? null : longPressHint,
       child: SizedBox.square(
         dimension: tokens.minimumTouchTarget,
         child: InkResponse(
           onTap: onTap,
+          onLongPress: onLongPress,
           radius: tokens.minimumTouchTarget / 2,
           customBorder: const CircleBorder(),
           child: Center(

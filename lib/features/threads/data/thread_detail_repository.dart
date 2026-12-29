@@ -464,6 +464,8 @@ class ApiThreadDetailRepository implements ThreadDetailRepository {
               editedAt: reply.editedAt,
               isDeleted: reply.deletedAt != null,
               version: reply.version.toInt(),
+              replyNumber: reply.replyNumber?.toInt(),
+              replyToPostId: reply.replyToPost?.id,
               replyToUsername: reply.replyToPost == null
                   ? null
                   : _mapAuthor(reply.replyToPost!.author).displayName,
@@ -513,7 +515,7 @@ class ApiThreadDetailRepository implements ThreadDetailRepository {
       editedAt: dto.editedAt,
       isDeleted: dto.deletedAt != null,
       version: dto.version.toInt(),
-      replyToUsername: null,
+      replyNumber: dto.replyNumber?.toInt(),
     );
   }
 

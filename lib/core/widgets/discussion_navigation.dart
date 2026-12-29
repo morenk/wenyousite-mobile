@@ -52,11 +52,15 @@ class DiscussionNavigation<S> extends ChangeNotifier {
     S? scope,
     required bool Function() active,
     bool rememberPrevious = true,
+    double? entryOffset,
+    ReadingBookmark? fallback,
   }) => _navigate(
     postId: postId,
     scope: scope ?? currentScope(),
     active: active,
     rememberPrevious: rememberPrevious,
+    entryOffset: entryOffset,
+    fallback: fallback,
   );
 
   Future<void> returnToPrevious({bool Function()? active}) async {
@@ -78,6 +82,8 @@ class DiscussionNavigation<S> extends ChangeNotifier {
     required bool Function() active,
     bool rememberPrevious = true,
     ReadingBookmark? restore,
+    double? entryOffset,
+    ReadingBookmark? fallback,
   }) {
     if (_disposed || !active()) return Future.value();
     final key = (
@@ -93,7 +99,9 @@ class DiscussionNavigation<S> extends ChangeNotifier {
     }
     if (restore != null) onReturnStarted?.call();
     final epoch = ++_epoch;
-    final bookmark = rememberPrevious ? reading.captureBookmark() : null;
+    final bookmark = rememberPrevious
+        ? reading.captureBookmark() ?? fallback
+        : null;
     final previousScope = currentScope();
     bool isActive() => !_disposed && epoch == _epoch && active();
     _pendingTarget = key;
@@ -115,7 +123,7 @@ class DiscussionNavigation<S> extends ChangeNotifier {
               : (bookmark: bookmark, scope: previousScope);
         }
         targetId = target.id;
-        targetOffset = restore?.offset;
+        targetOffset = restore?.offset ?? entryOffset;
         targetBookmark = restore;
         revision++;
         notifyListeners();

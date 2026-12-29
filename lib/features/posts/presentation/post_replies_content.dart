@@ -22,6 +22,7 @@ import 'package:wenyousite_mobile/features/media/reading_gallery.dart';
 import 'package:wenyousite_mobile/features/posts/application/post_controllers.dart';
 import 'package:wenyousite_mobile/features/posts/domain/post_discussion_author.dart';
 import 'package:wenyousite_mobile/features/posts/domain/post_models.dart';
+import 'package:wenyousite_mobile/features/posts/presentation/discussion_shortcuts.dart';
 import 'package:wenyousite_mobile/features/posts/presentation/post_composer_targets.dart';
 import 'package:wenyousite_mobile/features/posts/presentation/post_discussion_states.dart';
 import 'package:wenyousite_mobile/features/posts/presentation/post_reading_body.dart';
@@ -49,6 +50,7 @@ class PostDiscussionList extends StatelessWidget {
     required this.onRetryAuthors,
     required this.onOrderChanged,
     required this.onAuthorChanged,
+    this.onOriginal,
     required this.onRetry,
     required this.timeReference,
     required this.onCompose,
@@ -76,6 +78,7 @@ class PostDiscussionList extends StatelessWidget {
   final VoidCallback onRetryAuthors;
   final ValueChanged<PostReplyOrder> onOrderChanged;
   final ValueChanged<String?> onAuthorChanged;
+  final ValueChanged<PostItem>? onOriginal;
   final VoidCallback onRetry;
   final DateTime? timeReference;
   final ValueChanged<PostComposerTarget> onCompose;
@@ -89,6 +92,13 @@ class PostDiscussionList extends StatelessWidget {
     final tokens = context.wenyouTokens;
     final root = state.root!;
     final authors = discussionAuthors.valueOrNull ?? const [];
+    void filter(String id) => selectDiscussionAuthor(
+      context,
+      directory: discussionAuthors,
+      userId: id,
+      selectedId: state.authorId,
+      onChanged: onAuthorChanged,
+    );
     final horizontal = wenyouHorizontalPagePadding(context);
     final leadingWidgets = <Widget>[
       if (actions.failure != null) ...[
@@ -111,6 +121,7 @@ class PostDiscussionList extends StatelessWidget {
               scopeId: root.subthreadId,
             ),
             root: true,
+            onFilter: () => filter(root.author.id),
             timeReference: timeReference,
             canEdit: root.isAuthoredBy(viewerId),
             canDelete: root.isAuthoredBy(viewerId) || canManageThread,
@@ -227,6 +238,13 @@ class PostDiscussionList extends StatelessWidget {
                               child: _PostCard(
                                 key: Key('post-reply-${reply.id}'),
                                 post: reply,
+                                onFilter: () => filter(reply.author.id),
+                                onOriginal:
+                                    onOriginal == null ||
+                                        reply.replyToPostId == null ||
+                                        reply.replyToPostId == reply.id
+                                    ? null
+                                    : () => onOriginal!(reply),
                                 galleryTarget: ReadingGalleryTarget(
                                   scope: ReadingGalleryScope.postReplies,
                                   scopeId: root.id,
@@ -322,6 +340,8 @@ class _PostCard extends ConsumerWidget {
     this.canPin = false,
     this.pending = false,
     this.onReply,
+    this.onFilter,
+    this.onOriginal,
     this.onEdit,
     this.onDelete,
     this.onTogglePin,
@@ -340,6 +360,8 @@ class _PostCard extends ConsumerWidget {
   final bool canPin;
   final bool pending;
   final VoidCallback? onReply;
+  final VoidCallback? onFilter;
+  final VoidCallback? onOriginal;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
   final VoidCallback? onTogglePin;
@@ -365,6 +387,8 @@ class _PostCard extends ConsumerWidget {
           children: [
             _PostAuthorLine(
               post: post,
+              onFilter: post.isDeleted || pending ? null : onFilter,
+              onOriginal: post.isDeleted || pending ? null : onOriginal,
               root: root,
               timeReference: timeReference,
             ),
@@ -482,12 +506,16 @@ Map<String, String> _postDiceLabels(Iterable<PostDiceRoll> rolls) => {
 
 class _PostAuthorLine extends StatelessWidget {
   const _PostAuthorLine({
+    required this.onFilter,
+    required this.onOriginal,
     required this.post,
     required this.root,
     required this.timeReference,
   });
 
   final PostItem post;
+  final VoidCallback? onFilter;
+  final VoidCallback? onOriginal;
   final bool root;
   final DateTime? timeReference;
 
@@ -496,7 +524,9 @@ class _PostAuthorLine extends StatelessWidget {
     final tokens = context.wenyouTokens;
     final scope = ThreadIdentityReadingScope.maybeOf(context);
     final role = scope?.roleLabelFor(post.author.id);
-    return WenyouAuthorHeader(
+    final reference = root ? null : post.replyToAuthor?.displayName;
+    final linked = reference != null && onOriginal != null;
+    final header = WenyouAuthorHeader(
       name: post.author.displayName,
       level: post.author.level,
       levelKey: Key('post-level-${post.id}'),
@@ -509,6 +539,8 @@ class _PostAuthorLine extends StatelessWidget {
             ? '查看 ${post.author.displayName} 的帖内身份'
             : null,
         visualSize: root ? 36 : 28,
+        onLongPress: onFilter,
+        longPressHint: '长按只看该账号，再次长按取消',
         onTap: () {
           if (scope?.available == true) {
             scope!.open(
@@ -550,12 +582,18 @@ class _PostAuthorLine extends StatelessWidget {
               Text('置顶', key: Key('post-pinned-${post.id}')),
             ],
           ),
-        if (!root && post.replyToAuthor != null)
-          Text('回复 @${post.replyToAuthor!.displayName}'),
+        if (reference != null && !linked) Text('回复 @$reference'),
       ],
-      trailing: root || post.replyNumber != null
+      trailing: !linked && (root || post.replyNumber != null)
           ? Text('#${root ? post.floorNumber ?? '-' : post.replyNumber}')
           : null,
+    );
+    if (!linked) return header;
+    return ReplyAuthorRow(
+      header: header,
+      name: reference,
+      onPressed: onOriginal!,
+      number: post.replyNumber,
     );
   }
 }
