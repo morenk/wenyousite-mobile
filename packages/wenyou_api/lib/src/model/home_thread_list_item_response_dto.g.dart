@@ -205,6 +205,10 @@ class _$HomeThreadListItemResponseDto extends HomeThreadListItemResponseDto {
   final BuiltList<String> coverImages;
   @override
   final ThreadCoverMediaResponseDto? coverMedia;
+  @override
+  final bool? isParticipating;
+  @override
+  final bool? isSubscribed;
 
   factory _$HomeThreadListItemResponseDto([
     void Function(HomeThreadListItemResponseDtoBuilder)? updates,
@@ -230,6 +234,8 @@ class _$HomeThreadListItemResponseDto extends HomeThreadListItemResponseDto {
     required this.preview,
     required this.coverImages,
     this.coverMedia,
+    this.isParticipating,
+    this.isSubscribed,
   }) : super._();
   @override
   HomeThreadListItemResponseDto rebuild(
@@ -262,7 +268,9 @@ class _$HomeThreadListItemResponseDto extends HomeThreadListItemResponseDto {
         count == other.count &&
         preview == other.preview &&
         coverImages == other.coverImages &&
-        coverMedia == other.coverMedia;
+        coverMedia == other.coverMedia &&
+        isParticipating == other.isParticipating &&
+        isSubscribed == other.isSubscribed;
   }
 
   @override
@@ -287,6 +295,8 @@ class _$HomeThreadListItemResponseDto extends HomeThreadListItemResponseDto {
     _$hash = $jc(_$hash, preview.hashCode);
     _$hash = $jc(_$hash, coverImages.hashCode);
     _$hash = $jc(_$hash, coverMedia.hashCode);
+    _$hash = $jc(_$hash, isParticipating.hashCode);
+    _$hash = $jc(_$hash, isSubscribed.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
   }
@@ -312,7 +322,9 @@ class _$HomeThreadListItemResponseDto extends HomeThreadListItemResponseDto {
           ..add('count', count)
           ..add('preview', preview)
           ..add('coverImages', coverImages)
-          ..add('coverMedia', coverMedia))
+          ..add('coverMedia', coverMedia)
+          ..add('isParticipating', isParticipating)
+          ..add('isSubscribed', isSubscribed))
         .toString();
   }
 }
@@ -418,6 +430,15 @@ class HomeThreadListItemResponseDtoBuilder
   set coverMedia(ThreadCoverMediaResponseDtoBuilder? coverMedia) =>
       _$this._coverMedia = coverMedia;
 
+  bool? _isParticipating;
+  bool? get isParticipating => _$this._isParticipating;
+  set isParticipating(bool? isParticipating) =>
+      _$this._isParticipating = isParticipating;
+
+  bool? _isSubscribed;
+  bool? get isSubscribed => _$this._isSubscribed;
+  set isSubscribed(bool? isSubscribed) => _$this._isSubscribed = isSubscribed;
+
   HomeThreadListItemResponseDtoBuilder() {
     HomeThreadListItemResponseDto._defaults(this);
   }
@@ -444,6 +465,8 @@ class HomeThreadListItemResponseDtoBuilder
       _preview = $v.preview;
       _coverImages = $v.coverImages.toBuilder();
       _coverMedia = $v.coverMedia?.toBuilder();
+      _isParticipating = $v.isParticipating;
+      _isSubscribed = $v.isSubscribed;
       _$v = null;
     }
     return this;
@@ -527,6 +550,8 @@ class HomeThreadListItemResponseDtoBuilder
             ),
             coverImages: coverImages.build(),
             coverMedia: _coverMedia?.build(),
+            isParticipating: isParticipating,
+            isSubscribed: isSubscribed,
           );
     } catch (_) {
       late String _$failedField;

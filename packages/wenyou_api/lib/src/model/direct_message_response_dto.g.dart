@@ -8,6 +8,8 @@ part of 'direct_message_response_dto.dart';
 
 class _$DirectMessageResponseDto extends DirectMessageResponseDto {
   @override
+  final DirectMessageQuoteResponseDto? replyTo;
+  @override
   final String id;
   @override
   final String conversationId;
@@ -31,6 +33,7 @@ class _$DirectMessageResponseDto extends DirectMessageResponseDto {
   ]) => (DirectMessageResponseDtoBuilder()..update(updates))._build();
 
   _$DirectMessageResponseDto._({
+    this.replyTo,
     required this.id,
     required this.conversationId,
     required this.senderId,
@@ -54,6 +57,7 @@ class _$DirectMessageResponseDto extends DirectMessageResponseDto {
   bool operator ==(Object other) {
     if (identical(other, this)) return true;
     return other is DirectMessageResponseDto &&
+        replyTo == other.replyTo &&
         id == other.id &&
         conversationId == other.conversationId &&
         senderId == other.senderId &&
@@ -68,6 +72,7 @@ class _$DirectMessageResponseDto extends DirectMessageResponseDto {
   @override
   int get hashCode {
     var _$hash = 0;
+    _$hash = $jc(_$hash, replyTo.hashCode);
     _$hash = $jc(_$hash, id.hashCode);
     _$hash = $jc(_$hash, conversationId.hashCode);
     _$hash = $jc(_$hash, senderId.hashCode);
@@ -84,6 +89,7 @@ class _$DirectMessageResponseDto extends DirectMessageResponseDto {
   @override
   String toString() {
     return (newBuiltValueToStringHelper(r'DirectMessageResponseDto')
+          ..add('replyTo', replyTo)
           ..add('id', id)
           ..add('conversationId', conversationId)
           ..add('senderId', senderId)
@@ -101,6 +107,12 @@ class DirectMessageResponseDtoBuilder
     implements
         Builder<DirectMessageResponseDto, DirectMessageResponseDtoBuilder> {
   _$DirectMessageResponseDto? _$v;
+
+  DirectMessageQuoteResponseDtoBuilder? _replyTo;
+  DirectMessageQuoteResponseDtoBuilder get replyTo =>
+      _$this._replyTo ??= DirectMessageQuoteResponseDtoBuilder();
+  set replyTo(DirectMessageQuoteResponseDtoBuilder? replyTo) =>
+      _$this._replyTo = replyTo;
 
   String? _id;
   String? get id => _$this._id;
@@ -150,6 +162,7 @@ class DirectMessageResponseDtoBuilder
   DirectMessageResponseDtoBuilder get _$this {
     final $v = _$v;
     if ($v != null) {
+      _replyTo = $v.replyTo?.toBuilder();
       _id = $v.id;
       _conversationId = $v.conversationId;
       _senderId = $v.senderId;
@@ -183,6 +196,7 @@ class DirectMessageResponseDtoBuilder
       _$result =
           _$v ??
           _$DirectMessageResponseDto._(
+            replyTo: _replyTo?.build(),
             id: BuiltValueNullFieldError.checkNotNull(
               id,
               r'DirectMessageResponseDto',
@@ -216,6 +230,9 @@ class DirectMessageResponseDtoBuilder
     } catch (_) {
       late String _$failedField;
       try {
+        _$failedField = 'replyTo';
+        _replyTo?.build();
+
         _$failedField = 'media';
         _media?.build();
         _$failedField = 'sticker';

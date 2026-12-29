@@ -29,8 +29,9 @@ class NotificationsApi {
   ///
   ///
   /// Parameters:
-  /// * [cursor] - 分页游标（上一页最后一条通知 ID）
+  /// * [cursor] - 原样回传上一页游标，变更筛选后重置。仅未读模式使用不透明游标
   /// * [type] - 按类型过滤，逗号分隔，如 type=mention,reply
+  /// * [unreadOnly] - 只返回有效未读，默认 false，可与类型筛选叠加
   /// * [xMarkdownContractVersion] - 声明 6 以读取原始角色提及源和稳定目标投影；省略/低版本安全降级响应副本，不能回写 v6 正文。服务端全局 Markdown 仍为 5
   /// * [xTextColorVersion] - 声明 1 读取文本颜色原始源码；缺失只返回安全去色副本，不能覆盖彩色原文。
   /// * [xTextFontVersion] - 声明 2 读取 v1/v2 混合字体源；1 仅保留 v1，缺失去除两版字体。降级副本不能覆盖未支持字体的原文。颜色能力单独协商。
@@ -46,6 +47,7 @@ class NotificationsApi {
   Future<Response<NotificationsFindAll200Response>> notificationsFindAll({
     String? cursor,
     String? type,
+    bool? unreadOnly,
     int? xMarkdownContractVersion,
     int? xTextColorVersion,
     int? xTextFontVersion,
@@ -81,6 +83,7 @@ class NotificationsApi {
     final _queryParameters = <String, dynamic>{
       if (cursor != null) r'cursor': encodeQueryParameter(_serializers, cursor, const FullType(String)),
       if (type != null) r'type': encodeQueryParameter(_serializers, type, const FullType(String)),
+      if (unreadOnly != null) r'unreadOnly': encodeQueryParameter(_serializers, unreadOnly, const FullType(bool)),
     };
 
     final _response = await _dio.request<Object>(

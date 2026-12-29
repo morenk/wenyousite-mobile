@@ -265,6 +265,7 @@ Serializers _$serializers =
           ..add(DirectConversationsUnread200Response.serializer)
           ..add(DirectMessageMediaResponseDto.serializer)
           ..add(DirectMessagePreviewResponseDto.serializer)
+          ..add(DirectMessageQuoteResponseDto.serializer)
           ..add(DirectMessageRecallResponseDto.serializer)
           ..add(DirectMessageResponseDto.serializer)
           ..add(DirectMessageStickerResponseDto.serializer)
@@ -542,6 +543,12 @@ Serializers _$serializers =
           ..add(OwnMomentBookmarkResponseDtoTextCoverThemeEnum.serializer)
           ..add(ParentPostResponseDto.serializer)
           ..add(PostAuthorResponseDto.serializer)
+          ..add(PostBookmarkResponseDto.serializer)
+          ..add(PostBookmarkStateResponseDto.serializer)
+          ..add(PostBookmarksFindAll200Response.serializer)
+          ..add(PostBookmarksRemove200Response.serializer)
+          ..add(PostBookmarksSave200Response.serializer)
+          ..add(PostBookmarksStatus200Response.serializer)
           ..add(PostCountResponseDto.serializer)
           ..add(PostDetailResponseDto.serializer)
           ..add(PostDetailResponseDtoKindEnum.serializer)
@@ -1395,6 +1402,12 @@ Serializers _$serializers =
               const FullType(PostAuthorResponseDto),
             ]),
             () => ListBuilder<PostAuthorResponseDto>(),
+          )
+          ..addBuilderFactory(
+            const FullType(BuiltList, const [
+              const FullType(PostBookmarkResponseDto),
+            ]),
+            () => ListBuilder<PostBookmarkResponseDto>(),
           )
           ..addBuilderFactory(
             const FullType(BuiltList, const [

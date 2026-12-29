@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wenyou_api/wenyou_api.dart';
 
 void main() {
-  test('5.46 区分导出图片上限、字体、音频、颜色与旧 42900 错误', () {
+  test('5.47 区分导出图片上限、字体、音频、颜色与旧 42900 错误', () {
     final expected = {
       40016: BusinessErrorCode.TEXT_COLOR_CAPABILITY_REQUIRED,
       40017: BusinessErrorCode.TEXT_COLOR_DISABLED,
@@ -28,13 +28,13 @@ void main() {
     }
     final contract =
         jsonDecode(File('contracts/openapi.json').readAsStringSync()) as Map;
-    expect((contract['info'] as Map)['version'], '5.46.0-dev.20261217.1');
+    expect((contract['info'] as Map)['version'], '5.47.0-dev.20261229.1');
     final manifest = File(
       'contracts/backend-contract.properties',
     ).readAsStringSync();
     expect(
       manifest,
-      contains('backendRevision=62fccd45bd12176c3bf091cb60b3233253c47c78'),
+      contains('backendRevision=60a4e4e8bb443569377ca55e215c6b292bf3e5c1'),
     );
   });
 }

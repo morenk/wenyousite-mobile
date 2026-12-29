@@ -212,6 +212,7 @@ import 'package:wenyou_api/src/model/direct_conversations_send201_response.dart'
 import 'package:wenyou_api/src/model/direct_conversations_unread200_response.dart';
 import 'package:wenyou_api/src/model/direct_message_media_response_dto.dart';
 import 'package:wenyou_api/src/model/direct_message_preview_response_dto.dart';
+import 'package:wenyou_api/src/model/direct_message_quote_response_dto.dart';
 import 'package:wenyou_api/src/model/direct_message_recall_response_dto.dart';
 import 'package:wenyou_api/src/model/direct_message_response_dto.dart';
 import 'package:wenyou_api/src/model/direct_message_sticker_response_dto.dart';
@@ -391,6 +392,12 @@ import 'package:wenyou_api/src/model/own_bookmark_thread_response_dto.dart';
 import 'package:wenyou_api/src/model/own_moment_bookmark_response_dto.dart';
 import 'package:wenyou_api/src/model/parent_post_response_dto.dart';
 import 'package:wenyou_api/src/model/post_author_response_dto.dart';
+import 'package:wenyou_api/src/model/post_bookmark_response_dto.dart';
+import 'package:wenyou_api/src/model/post_bookmark_state_response_dto.dart';
+import 'package:wenyou_api/src/model/post_bookmarks_find_all200_response.dart';
+import 'package:wenyou_api/src/model/post_bookmarks_remove200_response.dart';
+import 'package:wenyou_api/src/model/post_bookmarks_save200_response.dart';
+import 'package:wenyou_api/src/model/post_bookmarks_status200_response.dart';
 import 'package:wenyou_api/src/model/post_count_response_dto.dart';
 import 'package:wenyou_api/src/model/post_detail_response_dto.dart';
 import 'package:wenyou_api/src/model/post_response_dto.dart';
@@ -830,6 +837,7 @@ part 'serializers.g.dart';
   DirectConversationsUnread200Response,
   DirectMessageMediaResponseDto,
   DirectMessagePreviewResponseDto,
+  DirectMessageQuoteResponseDto,
   DirectMessageRecallResponseDto,
   DirectMessageResponseDto,
   DirectMessageStickerResponseDto,
@@ -1009,6 +1017,12 @@ part 'serializers.g.dart';
   OwnMomentBookmarkResponseDto,
   ParentPostResponseDto,
   PostAuthorResponseDto,
+  PostBookmarkResponseDto,
+  PostBookmarkStateResponseDto,
+  PostBookmarksFindAll200Response,
+  PostBookmarksRemove200Response,
+  PostBookmarksSave200Response,
+  PostBookmarksStatus200Response,
   PostCountResponseDto,
   PostDetailResponseDto,
   PostResponseDto,

@@ -184,6 +184,8 @@ class _$DirectConversationResponseDtoRequestDirectionEnumSerializer
 
 class _$DirectConversationResponseDto extends DirectConversationResponseDto {
   @override
+  final String? firstUnreadMessageId;
+  @override
   final String id;
   @override
   final DirectConversationResponseDtoStatusEnum status;
@@ -215,6 +217,7 @@ class _$DirectConversationResponseDto extends DirectConversationResponseDto {
   ]) => (DirectConversationResponseDtoBuilder()..update(updates))._build();
 
   _$DirectConversationResponseDto._({
+    this.firstUnreadMessageId,
     required this.id,
     required this.status,
     required this.requestDirection,
@@ -242,6 +245,7 @@ class _$DirectConversationResponseDto extends DirectConversationResponseDto {
   bool operator ==(Object other) {
     if (identical(other, this)) return true;
     return other is DirectConversationResponseDto &&
+        firstUnreadMessageId == other.firstUnreadMessageId &&
         id == other.id &&
         status == other.status &&
         requestDirection == other.requestDirection &&
@@ -260,6 +264,7 @@ class _$DirectConversationResponseDto extends DirectConversationResponseDto {
   @override
   int get hashCode {
     var _$hash = 0;
+    _$hash = $jc(_$hash, firstUnreadMessageId.hashCode);
     _$hash = $jc(_$hash, id.hashCode);
     _$hash = $jc(_$hash, status.hashCode);
     _$hash = $jc(_$hash, requestDirection.hashCode);
@@ -280,6 +285,7 @@ class _$DirectConversationResponseDto extends DirectConversationResponseDto {
   @override
   String toString() {
     return (newBuiltValueToStringHelper(r'DirectConversationResponseDto')
+          ..add('firstUnreadMessageId', firstUnreadMessageId)
           ..add('id', id)
           ..add('status', status)
           ..add('requestDirection', requestDirection)
@@ -304,6 +310,11 @@ class DirectConversationResponseDtoBuilder
           DirectConversationResponseDtoBuilder
         > {
   _$DirectConversationResponseDto? _$v;
+
+  String? _firstUnreadMessageId;
+  String? get firstUnreadMessageId => _$this._firstUnreadMessageId;
+  set firstUnreadMessageId(String? firstUnreadMessageId) =>
+      _$this._firstUnreadMessageId = firstUnreadMessageId;
 
   String? _id;
   String? get id => _$this._id;
@@ -373,6 +384,7 @@ class DirectConversationResponseDtoBuilder
   DirectConversationResponseDtoBuilder get _$this {
     final $v = _$v;
     if ($v != null) {
+      _firstUnreadMessageId = $v.firstUnreadMessageId;
       _id = $v.id;
       _status = $v.status;
       _requestDirection = $v.requestDirection;
@@ -410,6 +422,7 @@ class DirectConversationResponseDtoBuilder
       _$result =
           _$v ??
           _$DirectConversationResponseDto._(
+            firstUnreadMessageId: firstUnreadMessageId,
             id: BuiltValueNullFieldError.checkNotNull(
               id,
               r'DirectConversationResponseDto',

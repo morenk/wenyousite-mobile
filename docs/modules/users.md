@@ -190,6 +190,8 @@ Android 账号设置新增“后台消息提醒”设备开关，默认开启；
 
 ## 13. 最近审查的契约版本和后端提交
 
+候选契约 `5.47.0-dev.20261229.1`，Backend `60a4e4e8bb443569377ca55e215c6b292bf3e5c1`，尚未部署。见[阅读与消息契约同步](../architecture/reading-messages-contract-sync.md)。
+
 2026-12-29 复核已部署 Backend `62fccd45bd12176c3bf091cb60b3233253c47c78`，API `5.46.0-dev.20261217.1`。本次帖子导出增量不改变本模块接口。
 
 等级标识与经验条使用 [Foundation v7.6.1 元素契约](https://github.com/morenk/wenyousite-foundation/blob/v7.6.1/docs/elements.md)，正式提交 `a225bbcff2f09b1b84aa1128079d2d8486f2d1c8`。本轮只改变配色，未改动等级或经验字段。

@@ -38,6 +38,7 @@ import 'package:wenyou_api/src/api/mobile_releases_api.dart';
 import 'package:wenyou_api/src/api/moderation_appeals_api.dart';
 import 'package:wenyou_api/src/api/moments_api.dart';
 import 'package:wenyou_api/src/api/notifications_api.dart';
+import 'package:wenyou_api/src/api/post_bookmarks_api.dart';
 import 'package:wenyou_api/src/api/posts_api.dart';
 import 'package:wenyou_api/src/api/reports_api.dart';
 import 'package:wenyou_api/src/api/search_api.dart';
@@ -316,6 +317,12 @@ class WenyouApi {
   /// by doing that all interceptors will not be executed
   NotificationsApi getNotificationsApi() {
     return NotificationsApi(dio, serializers);
+  }
+
+  /// Get PostBookmarksApi instance, base route and serializer can be overridden by a given but be careful,
+  /// by doing that all interceptors will not be executed
+  PostBookmarksApi getPostBookmarksApi() {
+    return PostBookmarksApi(dio, serializers);
   }
 
   /// Get PostsApi instance, base route and serializer can be overridden by a given but be careful,
