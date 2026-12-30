@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:wenyousite_mobile/core/application/failure_mapping.dart';
+import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/features/direct_messages/application/direct_message_repository_ports.dart';
 import 'package:wenyousite_mobile/features/direct_messages/application/direct_message_states.dart';
@@ -160,13 +161,17 @@ final directConversationTargetControllerProvider = StateNotifierProvider
       String
     >(
       (ref, userId) {
+        ref.watch(viewerScopeProvider);
         return DirectConversationTargetController(
           userId,
           ref.watch(directMessageRepositoryProvider),
           ref.watch(publicUserRepositoryProvider),
+          autoStart: ref.watch(authenticatedViewerProvider),
         );
       },
       dependencies: [
+        viewerScopeProvider,
+        authenticatedViewerProvider,
         directMessageRepositoryProvider,
         publicUserRepositoryProvider,
       ],

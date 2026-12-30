@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_theme.dart';
-import 'package:wenyousite_mobile/features/auth/presentation/auth_brand_header.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_access_scaffold.dart';
 
 import '../../support/deterministic_test_fonts.dart';
 

@@ -241,9 +241,17 @@ class MeProfileController extends StateNotifier<MeProfileState> {
 }
 
 final meProfileControllerProvider =
-    StateNotifierProvider.autoDispose<MeProfileController, MeProfileState>((
-      ref,
-    ) {
-      ref.watch(viewerScopeProvider);
-      return MeProfileController(ref.watch(meProfileRepositoryProvider));
-    }, dependencies: [viewerScopeProvider, meProfileRepositoryProvider]);
+    StateNotifierProvider.autoDispose<MeProfileController, MeProfileState>(
+      (ref) {
+        ref.watch(viewerScopeProvider);
+        return MeProfileController(
+          ref.watch(meProfileRepositoryProvider),
+          autoStart: ref.watch(authenticatedViewerProvider),
+        );
+      },
+      dependencies: [
+        viewerScopeProvider,
+        authenticatedViewerProvider,
+        meProfileRepositoryProvider,
+      ],
+    );

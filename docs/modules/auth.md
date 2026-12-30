@@ -19,15 +19,17 @@
 
 ## 3. 页面、入口和导航关系
 
-登录页 `/auth/login` 可从“我的”或受保护动作进入，并通过 `returnTo` 保存仓库内目标；注册页 `/auth/register` 与找回页 `/auth/forgot-password` 从登录页进入并继承同一安全目标。找回页发送验证码后替换为 `/auth/reset-password`，邮箱仅通过内存路由数据传递，重置页也可独立进入并重新发送验证码。创建主题入口登录或注册成功后恢复 `/compose/thread`；重置成功只返回登录并继续保留原目标。“我的”通过受保护的 `/me/security/sessions`、`/me/security/password`、`/me/security/email` 与 `/me/security/delete-account` 分别进入终端管理、修改密码、更换邮箱和账号注销。注销成功后统一进入 `/home` 游客态，不保留返回破坏性表单的目标。
+“我的”和“消息”都提供 `/auth/login` 登录与 `/auth/register` 注册入口。受保护操作先进入登录页。登录与注册互相切换时替换当前表单并保留 `returnTo`，找回页 `/auth/forgot-password` 继承同一目标。回跳拒绝外部地址、认证页循环及含歧义分隔符的路径，失败回到首页。找回页发送验证码后替换为 `/auth/reset-password`，邮箱仅通过内存路由数据传递，重置页也可独立进入并重新发送验证码。创建主题入口登录或注册成功后恢复 `/compose/thread`；重置成功只返回登录并继续保留原目标。“我的”通过受保护的 `/me/security/sessions`、`/me/security/password`、`/me/security/email` 与 `/me/security/delete-account` 分别进入终端管理、修改密码、更换邮箱和账号注销。注销成功后统一进入 `/home` 游客态，不保留返回破坏性表单的目标。
 
-登录页还常驻公开 `/appeals` 入口，使收到 `40108/40109` 的账号不需要先建立普通会话即可查看治理决定并申诉；登录与注册面板顶部统一显示 Foundation 48dp 装饰标识及相邻可见“温油站”名称，找回、重置和账号错误页不重复堆叠品牌。申诉页面的账号密码和专用凭据由 moderation 独立管理。
+登录页还常驻公开 `/appeals` 入口，使收到 `40108/40109` 的账号不需要先建立普通会话即可查看治理决定并申诉；登录、注册、找回和重置密码页共用 Foundation 48dp 品牌标识及相邻可见“温油站”名称。每页只保留一个表单标题，实心主按钮下方是描边「注册账号」或「返回登录」。找回密码和账号申诉分别使用带图标的按钮。申诉页面的账号密码和专用凭据由 moderation 独立管理。
 
 ## 4. 用户操作流程
 
 2026-09-21 能力一致性候选／待负责人验收：本模块输入边界、附件生命周期或权限入口与固定后端契约对齐；已证实偏差、逐入口证据、回归及未验证边界见[能力一致性盘查](../architecture/capability-consistency-audit.md)。长度按后端 Unicode 码点计算，编辑光标仍使用原有 UTF16 偏移；密码保持原始内容，用户名与标签白名单不扩展。
 
 组件统一第一批（2026-09-19，负责人验收通过）：重置密码的验证码发送按钮接入共享描边异步按钮，保留冷却、验证码发送与提交条件；输入、认证和重放规则不变。 入口清单、自动检查及真机步骤见[组件统一验收](../architecture/component-consistency-acceptance.md)。
+
+[认证与游客入口候选](../architecture/auth-guest-candidate.md)待负责人验收。注册和找回验证码在请求中及冷却期间同时禁用按钮和键盘提交。倒计时结束只恢复操作，不自动发送。注册页修改邮箱时，按去除首尾空白并忽略大小写的地址匹配本次流程内尚未过期的投递，原地址可“继续验证”，新地址可主动发送。离开注册流程销毁倒计时。提交注册或重置密码时结束上一轮“邮件可能已经发出”提示，操作失败保留输入并展示最新错误。会话失效时仍可打开公开申诉页，私有路由仍需登录。
 
 注册第一步调用 `authRequestCode` 发送邮箱验证码，使用固定 60 秒重发冷却和明确成功响应中的有效期。发码不自动重放；超时、断线、429 或 5xx 造成结果不明时，直接进入验证步骤并显示“邮件可能已发出”、60 秒冷却和请求 ID，不猜测有效期。第二步本地校验 6 位验证码、2–24 位用户名及 8–100 位字母数字密码，调用 `authVerifyAndComplete` 并显式发送 mobile 头，只有同时返回 access/refresh token 才建立会话并恢复目标。
 
@@ -75,9 +77,9 @@
 
 ## 10. 跨模块约束
 
-本模块页面排版统一遵循[移动端视觉基线](../architecture/visual-baseline.md)中的 Foundation v6.9.0 语义文字角色，不自定义字号或直接依赖 Material 字体槽位。
+本模块页面排版统一遵循[移动端视觉基线](../architecture/visual-baseline.md)中的 Foundation v7.6.1 语义文字角色，不自定义字号或直接依赖 Material 字体槽位。
 
-遵循[网络与会话](../architecture/networking.md)与[Foundation v6.9.0 Flutter profile](https://github.com/morenk/wenyousite-foundation/blob/v6.9.0/docs/platforms/mobile.md)；所有受保护模块通过统一鉴权回跳，不自行读取 Token。登录、注册、找回与账号安全表单复用验证码字段、凭据校验策略、状态提示和异步主按钮，业务页不得复制输入约束、错误卡片或提交加载样式。
+遵循[网络与会话](../architecture/networking.md)与[Foundation v7.6.1 Flutter profile](https://github.com/morenk/wenyousite-foundation/blob/v7.6.1/docs/platforms/mobile.md)；所有受保护模块通过统一鉴权回跳，不自行读取 Token。登录、注册、找回与账号安全表单复用验证码字段、凭据校验策略、状态提示和异步主按钮，业务页不得复制输入约束、错误卡片或提交加载样式。
 
 ## 11. 测试场景与验收条件
 
@@ -102,7 +104,7 @@
 
 ## 13. 最近审查的契约版本和后端提交
 
-2026-12-18 复核已部署 Backend `a18ad7162d1d26de596c57c039a9d882dac50aec`，API `5.46.0-dev.20261217.1`。本次帖子导出增量不改变本模块接口。
+2026-12-29 复核已部署 Backend `62fccd45bd12176c3bf091cb60b3233253c47c78`，API `5.46.0-dev.20261217.1`。本次帖子导出增量不改变本模块接口。
 
 2026-12-17 复核已部署 Backend `1ab27fa3766de7b812c872108b1d9ff555044202`，API `5.45.0-dev.20261215.2`。本次后端更新未改变移动端契约、样例与指南。
 
@@ -219,6 +221,6 @@
 
 ## 14. 相关代码与架构文档
 
-代码入口：`lib/features/auth/application/auth_ports.dart`、`lib/features/auth/data/`、`lib/features/auth/presentation/auth_brand_header.dart`、`lib/main.dart`、`lib/core/network/session_remote.dart`；找回/重置由 `password_recovery_*` 承载，终端管理与注销由 `lib/features/settings/` 下的 `account_deletion_*` 等切片承载。参见[Foundation v6.9.0 Flutter profile](https://github.com/morenk/wenyousite-foundation/blob/v6.9.0/docs/platforms/mobile.md)、[语义图标](../architecture/icons.md)、[网络与会话](../architecture/networking.md)、[导航](../architecture/navigation.md)。
+代码入口：`lib/features/auth/application/auth_ports.dart`、`lib/features/auth/data/`、`lib/core/widgets/wenyou_access_scaffold.dart`、`lib/main.dart`、`lib/core/network/session_remote.dart`；找回/重置由 `password_recovery_*` 承载，终端管理与注销由 `lib/features/settings/` 下的 `account_deletion_*` 等切片承载。参见[Foundation v7.6.1 Flutter profile](https://github.com/morenk/wenyousite-foundation/blob/v7.6.1/docs/platforms/mobile.md)、[语义图标](../architecture/icons.md)、[网络与会话](../architecture/networking.md)、[导航](../architecture/navigation.md)。
 
 2026-10-31 发布来源复核：固定已部署 Backend `19a6c4ed48829a781182527faaafce6e788e9e2e`／API `5.44.0-dev.20261024.3`；机器契约和客户端行为不变，见[0.12.0 来源复核](../architecture/backend-contract-source-20261031.md)。

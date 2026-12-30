@@ -24,10 +24,29 @@ void registerMePageDashboardProfileCases() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('游客'), findsOneWidget);
-    expect(find.bySemanticsLabel('当前以游客身份浏览'), findsOneWidget);
-    expect(find.text('登录'), findsOneWidget);
+    for (final label in [
+      '游客',
+      '偏好',
+      '帮助',
+      '故障诊断',
+      '主题帖字号',
+      '编辑器工具栏',
+      '检查更新',
+      '账号设置',
+      '关注',
+      '粉丝',
+      '油卡',
+      '收藏夹',
+      '退出登录',
+    ]) {
+      expect(find.text(label), findsNothing, reason: label);
+    }
+    expect(find.widgetWithText(FilledButton, '登录'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '注册账号'), findsOneWidget);
     expect(find.byKey(const Key('open-appearance-settings')), findsOneWidget);
+    expect(find.byKey(const Key('open-editor-toolbar-settings')), findsNothing);
+    expect(find.byKey(const Key('open-thread-font-settings')), findsNothing);
+    expect(find.byKey(const Key('me-open-settings')), findsNothing);
     expect(find.text('跟随系统'), findsOneWidget);
     expect(repository.fetchCalls, 0);
   });

@@ -153,7 +153,7 @@ void main() {
     ),
     (width: 320.0, height: 800.0, scale: 2.0, dark: true, name: '320_2x_dark'),
   ]) {
-    testWidgets('游客首行下方直接显示偏好，保留帮助入口 ${visual.name}', (tester) async {
+    testWidgets('游客只显示登录、注册和外观 ${visual.name}', (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = Size(visual.width, visual.height);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -182,12 +182,14 @@ void main() {
       expect(find.text('工具箱'), findsNothing);
       expect(find.byKey(const Key('me-open-settings')), findsNothing);
       expect(find.text('登录').hitTestable(), findsOneWidget);
-      expect(find.text('偏好'), findsOneWidget);
+      expect(find.text('注册账号').hitTestable(), findsOneWidget);
+      expect(find.text('偏好'), findsNothing);
       expect(
         find.byKey(const Key('open-appearance-settings')).hitTestable(),
         findsOneWidget,
       );
-      expect(find.text('帮助'), findsOneWidget);
+      await precacheAuthBrandMark(tester);
+      expect(find.text('帮助'), findsNothing);
       expect(tester.takeException(), isNull);
       await expectLater(
         find.byKey(const Key('guest-visual')),

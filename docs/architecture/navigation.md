@@ -10,9 +10,11 @@ Android 页面转场也只有一个实现边界：真实入栈与返回统一使
 
 主导航使用保留状态的四分支壳：首页 `/home`、动态 `/moments`、消息 `/notifications`、我的 `/me`；底栏中央发布是动作而非分支。左右滑动只作用于首页分类、动态“发现 / 关注”和消息“通知 / 私聊”等页面内部相邻栏目，不切换底部四个主分支；相邻栏目内容按 Foundation standard 180ms 沿切换方向轻量入场，页签与已访问栏目状态保持稳定，减少动态效果时瞬时完成。全站搜索 `/search` 由首页和动态顶栏进入。消息分支在 capability 开启时以“通知 / 私聊”同级页签组合两类状态，点按或内容区左右滑动都写入同一规范 URL；通知分类与私聊“会话 / 请求 / 归档”只改变页面筛选，不创建额外路由事实源。
 
-`/me` 对游客提供登录入口，登录后展示本人摘要与“概览 / 动态 / 创建 / 参与”四个同级内容页签；`/me/edit` 编辑资料，`/me/settings` 独立汇总账号设置。`/me/bookmarks` 是统一收藏入口，直接展示当前类型默认夹，以“主题 / 动态”页签和收藏夹筛选器原地切换；旧 `/me/bookmarks/threads`、`/me/bookmarks/moments` 与 `/moments/bookmarks` 重定向到统一页，指定夹路径继续使用 `/me/bookmarks/threads/folders/:folderId` 或 `/me/bookmarks/moments/folders/:folderId`，旧 `/me/bookmarks/folders/:folderId` 兼容主题指定夹。关系入口使用 `/me/following`、`/me/followers`、`/me/blocks`。
+`/me` 对游客只提供登录、注册与外观。`/notifications` 共用登录、注册入口，登录或注册完成后回到消息，已知私聊栏目仍须复核能力。`/me` 在登录后展示本人摘要与“概览 / 动态 / 创建 / 参与”四个同级内容页签；`/me/edit` 编辑资料，`/me/settings` 独立汇总账号设置。`/me/bookmarks` 是统一收藏入口，直接展示当前类型默认夹，以“主题 / 动态”页签和收藏夹筛选器原地切换；旧 `/me/bookmarks/threads`、`/me/bookmarks/moments` 与 `/moments/bookmarks` 重定向到统一页，指定夹路径继续使用 `/me/bookmarks/threads/folders/:folderId` 或 `/me/bookmarks/moments/folders/:folderId`，旧 `/me/bookmarks/folders/:folderId` 兼容主题指定夹。关系入口使用 `/me/following`、`/me/followers`、`/me/blocks`。
 
-账号安全使用 `/me/security/sessions`、`/me/security/password`、`/me/security/email`、`/me/security/delete-account`。这些私有路径与创作、管理和邀请路径一样，未登录时先进入带安全 `returnTo` 的登录页。登录、注册、找回和重置透传同一目标；找回到重置只用路由内存 `extra` 携带规范化邮箱，不把邮箱、验证码或密码写入查询参数。改密和换邮箱成功清除本机会话并要求重新登录；注销成功进入首页游客态。会话失效统一保留安全仓库内目标，回跳拒绝认证页自循环；业务目标使用命名路由，不由页面拼接不透明参数。
+会话失效后，登录页的“账号申诉”可直接打开 `/appeals`。此例外按路径精确匹配，不扩展到子路径或其他业务页。
+
+账号安全使用 `/me/security/sessions`、`/me/security/password`、`/me/security/email`、`/me/security/delete-account`。这些私有路径与创作、管理和邀请路径一样，未登录时先进入带安全 `returnTo` 的登录页。登录、注册、找回和重置透传同一目标；找回到重置只用路由内存 `extra` 携带规范化邮箱，不把邮箱、验证码或密码写入查询参数。改密和换邮箱成功清除本机会话并要求重新登录；注销成功进入首页游客态。会话失效统一保留安全仓库内目标，回跳拒绝外部路径、歧义分隔符和认证页自循环；业务目标使用命名路由，不由页面拼接不透明参数。
 
 “表情包”使用受保护命名路由 `/me/stickers`，且只有 `meta.capabilities.stickers` 明确开启时才从“我的”、编辑器和私信输入器暴露入口。收藏 ID、资产 ID、导入 ID 与收藏夹版本都由服务端提供；路由只负责登录回跳，页面重新读取当前账号私有收藏，不把列表、图片 URL 或导入状态写入路径。
 
