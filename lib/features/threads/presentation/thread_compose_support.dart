@@ -7,6 +7,7 @@ import 'package:wenyousite_mobile/core/markdown/markdown_content.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_delta_codec.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
+import 'package:wenyousite_mobile/core/widgets/writing_length_hint.dart';
 import 'package:wenyousite_mobile/features/threads/application/thread_compose_controller.dart';
 import 'package:wenyousite_mobile/features/threads/domain/thread_compose_models.dart';
 
@@ -60,14 +61,13 @@ class ThreadComposeTitleField extends StatelessWidget {
             key: const Key('compose-title'),
             controller: controller,
             enabled: enabled,
-            maxLength: 100,
+            buildCounter: WritingLengthHint.title(controller, 100),
             maxLines: singleLine ? 1 : 3,
             minLines: 1,
             textInputAction: TextInputAction.next,
             style: tight ? text.wenyouSubsectionTitle : text.wenyouPageTitle,
             decoration: InputDecoration(
               hintText: '一句话说明这个主题',
-              counterText: '',
               filled: false,
               border: InputBorder.none,
               enabledBorder: InputBorder.none,

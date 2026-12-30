@@ -19,6 +19,7 @@ class MomentComposeImageStrip extends StatelessWidget {
     required this.onCoverSelected,
     required this.onRemove,
     required this.onReorder,
+    this.waitingToPublish = false,
     super.key,
   });
 
@@ -31,10 +32,18 @@ class MomentComposeImageStrip extends StatelessWidget {
   final ValueChanged<String> onCoverSelected;
   final ValueChanged<String> onRemove;
   final ReorderCallback onReorder;
+  final bool waitingToPublish;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
+    final retryable = pendingImages.where(
+      (item) =>
+          item.failed &&
+          !item.active &&
+          !item.completed &&
+          item.state.failure?.canRetry != false,
+    );
     return Column(
       key: const Key('moment-compose-images'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -61,7 +70,21 @@ class MomentComposeImageStrip extends StatelessWidget {
                 ),
               ],
             ),
-            if (images.length > 1)
+            if (pendingImages.isNotEmpty &&
+                order.length > 1 &&
+                !waitingToPublish)
+              ImageBatchStatus(
+                ready: images.length,
+                total: order.length,
+                retry: retryable.isEmpty
+                    ? null
+                    : () {
+                        for (final failed in retryable) {
+                          onRetry(failed.id);
+                        }
+                      },
+              )
+            else if (images.length > 1 && pendingImages.isEmpty)
               Text(
                 '点按选择封面，长按调整顺序',
                 style: Theme.of(
@@ -175,7 +198,7 @@ class _PendingThumbnailState extends State<MomentPendingImageThumbnail> {
       title: slow ? '图片准备较久' : '图片未完成',
       retryLabel: slow ? '继续等待' : '重试',
       removeLabel: '移除图片',
-      detail: widget.pending.state.failure?.userMessage,
+      detail: widget.pending.state.failure?.resolvedPresentation.message,
       canRetry: _canRetry,
     );
     if (!mounted) return;

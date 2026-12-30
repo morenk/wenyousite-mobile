@@ -6,6 +6,7 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_selection_menu.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_settings_body.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_settings_row.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_sheet.dart';
+import 'package:wenyousite_mobile/core/widgets/writing_length_hint.dart';
 import 'package:wenyousite_mobile/features/threads/domain/subthread_management_models.dart';
 import 'package:wenyousite_mobile/features/threads/domain/thread_management_models.dart';
 
@@ -56,12 +57,11 @@ class ThreadManagementBasicsSection extends StatelessWidget {
               controller: titleController,
               focusNode: titleFocusNode,
               enabled: enabled,
-              maxLength: 100,
+              buildCounter: WritingLengthHint.title(titleController, 100),
               textInputAction: TextInputAction.done,
               style: Theme.of(context).textTheme.wenyouBody,
               decoration: InputDecoration(
                 hintText: '输入主题标题',
-                counterText: '',
                 filled: true,
                 fillColor: tokens.softPanel,
                 isDense: true,

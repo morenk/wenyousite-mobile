@@ -74,7 +74,7 @@ class RichEditorSession extends ChangeNotifier {
     );
     _issues = decoded.issues;
     _lastMarkdown = initialMarkdown;
-    _serializedLength = initialMarkdown.length;
+    _serializedLength = initialMarkdown.runes.length;
     final document = Document.fromDelta(
       MarkdownAudioEmbed.project(decoded.delta, _mediaAudios),
     );
@@ -158,8 +158,7 @@ class RichEditorSession extends ChangeNotifier {
   bool get isClipboardBusy => _pasteInFlight != null;
   int get serializedLength => _serializedLength;
   bool get isOverLimit => _serializedLength > maximumSerializedLength;
-  int get characterCount =>
-      controller.document.toPlainText().trimRight().length;
+  int get characterCount => serializedLength;
 
   bool get isSourceProtected => _protectedSourceSignature != null;
   bool get canCloseProtectedSource =>
@@ -425,7 +424,7 @@ class RichEditorSession extends ChangeNotifier {
       diagnosticId = null;
       _operationFailure = null;
       _lastMarkdown = markdown;
-      _serializedLength = markdown.length;
+      _serializedLength = markdown.runes.length;
       _dirty = false;
       _protectUnsupportedSource(markdown, decoded);
     } on Object catch (error) {
@@ -462,7 +461,7 @@ class RichEditorSession extends ChangeNotifier {
           containsLocalImageMarker(markdown) ||
           containsLocalAudioMarker(markdown);
       if (!hasLocalImages) MarkdownSubmissionGuard.validate(markdown);
-      _serializedLength = markdown.length;
+      _serializedLength = markdown.runes.length;
       if (_serializedLength > maximumSerializedLength) {
         _setOperationFailure(
           RichEditorOperationFailureKind.contentTooLong,
@@ -673,7 +672,7 @@ class RichEditorSession extends ChangeNotifier {
       snapshot.text,
     );
     if (clipboardText != null &&
-        clipboardText.length > maximumSerializedLength) {
+        clipboardText.runes.length > maximumSerializedLength) {
       _setOperationFailure(
         RichEditorOperationFailureKind.contentTooLong,
         '粘贴后正文过长，请删减后重试。',
@@ -736,8 +735,7 @@ class RichEditorSession extends ChangeNotifier {
       normalizeEditorDividerBlocks(candidate.toDelta()),
       imageAlignment: imageAlignment,
     );
-    if (encoded.length > maximumSerializedLength) {
-      _serializedLength = encoded.length;
+    if (encoded.runes.length > maximumSerializedLength) {
       _setOperationFailure(
         RichEditorOperationFailureKind.contentTooLong,
         '粘贴后正文过长，请删减后重试。',
@@ -852,11 +850,12 @@ class RichEditorSession extends ChangeNotifier {
     _dirty = true;
     _operationFailure = null;
     try {
-      if (MarkdownDeltaCodec.encode(
-            controller.document.toDelta(),
-            imageAlignment: imageAlignment,
-          ) ==
-          _lastMarkdown) {
+      final markdown = MarkdownDeltaCodec.encode(
+        controller.document.toDelta(),
+        imageAlignment: imageAlignment,
+      );
+      _serializedLength = markdown.runes.length;
+      if (markdown == _lastMarkdown) {
         _dirty = false;
         _codecTimer?.cancel();
         _codecTimer = null;

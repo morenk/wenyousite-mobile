@@ -14,6 +14,7 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_atomic_text_editor.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_cached_image.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_inline_composer_dock.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
+import 'package:wenyousite_mobile/core/widgets/writing_length_hint.dart';
 import 'package:wenyousite_mobile/features/media/application/media_upload_task_controller.dart';
 import 'package:wenyousite_mobile/features/media/application/pending_media_file_store_ports.dart';
 import 'package:wenyousite_mobile/features/media/domain/media_upload_models.dart';
@@ -197,6 +198,7 @@ class _MomentCommentComposerState extends ConsumerState<MomentCommentComposer>
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
+    final count = _textController.markdown.trim().runes.length;
     ref.listen(sessionScopeProvider, (previous, next) {
       if (previous == next) return;
       _generation++;
@@ -249,6 +251,15 @@ class _MomentCommentComposerState extends ConsumerState<MomentCommentComposer>
               ),
               SizedBox(height: tokens.space8),
             ],
+            if (_textController.failure == null &&
+                WritingLengthHint.nearLimit(
+                  count,
+                  _textController.maximumMarkdownLength,
+                ))
+              WritingLengthHint(
+                count: count,
+                limit: _textController.maximumMarkdownLength,
+              ),
             if (_textController.failure case final failure?) ...[
               WenyouStatusBanner(
                 key: const Key('moment-comment-content-failure'),

@@ -11,6 +11,7 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_confirmation_dialog.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
+import 'package:wenyousite_mobile/core/widgets/writing_length_hint.dart';
 import 'package:wenyousite_mobile/features/threads/application/subthread_management_controller.dart';
 import 'package:wenyousite_mobile/features/threads/domain/subthread_management_models.dart';
 
@@ -125,7 +126,7 @@ class _SubthreadEditorPageState extends ConsumerState<SubthreadEditorPage> {
           controller: _titleController,
           enabled: !locked,
           autofocus: widget.creating,
-          maxLength: 100,
+          buildCounter: WritingLengthHint.title(_titleController, 100),
           textInputAction: TextInputAction.next,
           decoration: const InputDecoration(
             labelText: '子贴标题',
