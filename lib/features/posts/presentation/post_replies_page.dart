@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
+import 'package:wenyousite_mobile/core/application/failure_mapping.dart';
 import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
 import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
@@ -24,10 +25,12 @@ import 'package:wenyousite_mobile/features/posts/application/post_discussion_aut
 import 'package:wenyousite_mobile/features/posts/application/post_thread_context_ports.dart';
 import 'package:wenyousite_mobile/features/posts/domain/post_discussion_author.dart';
 import 'package:wenyousite_mobile/features/posts/domain/post_models.dart';
+import 'package:wenyousite_mobile/features/posts/presentation/discussion_shortcuts.dart';
 import 'package:wenyousite_mobile/features/posts/presentation/post_composer_sheet.dart';
 import 'package:wenyousite_mobile/features/posts/presentation/post_composer_targets.dart';
 import 'package:wenyousite_mobile/features/posts/presentation/post_discussion_states.dart';
 import 'package:wenyousite_mobile/features/posts/presentation/post_replies_content.dart';
+import 'package:wenyousite_mobile/features/posts/presentation/post_reply_context.dart';
 import 'package:wenyousite_mobile/features/posts/presentation/post_reply_filters.dart';
 
 class PostRepliesPage extends ConsumerStatefulWidget {
@@ -344,11 +347,8 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
                     _quickScroll.close();
                     ref.read(provider.notifier).setOrder(order);
                   },
-                  onAuthorChanged: (author) {
-                    _cancelTargetForUserFilter();
-                    _quickScroll.close();
-                    ref.read(provider.notifier).setAuthor(author);
-                  },
+                  onAuthorChanged: _changeAuthor,
+                  onOriginal: _openOriginal,
                   onRetry: () =>
                       ref.read(provider.notifier).retryTransientFailure(),
                   timeReference: widget.timeReference,
@@ -464,25 +464,38 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
               ignoring: isTargetEntry && !_targetRevealed,
               child: readyRoot == null
                   ? const SizedBox.shrink()
-                  : WenyouReplyActionBar(
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Expanded(
-                          child: WenyouReplyFieldAction(
-                            key: const Key('post-reply-compose'),
-                            fieldKey: const Key('post-reply-compose-field'),
-                            authenticated: session.isAuthenticated,
-                            onPressed: session.isAuthenticated
-                                ? () => _compose(
-                                    context,
-                                    ref,
-                                    provider,
-                                    postReplyTarget(readyRoot, readyRoot),
-                                  )
-                                : () => context.pushNamed(
-                                    'login',
-                                    queryParameters: {'returnTo': _location()},
-                                  ),
+                        if (state.authorId case final author?)
+                          DiscussionAuthorNotice(
+                            authorId: author,
+                            directory: discussionAuthors,
+                            onClear: () => _changeAuthor(null),
                           ),
+                        WenyouReplyActionBar(
+                          children: [
+                            Expanded(
+                              child: WenyouReplyFieldAction(
+                                key: const Key('post-reply-compose'),
+                                fieldKey: const Key('post-reply-compose-field'),
+                                authenticated: session.isAuthenticated,
+                                onPressed: session.isAuthenticated
+                                    ? () => _compose(
+                                        context,
+                                        ref,
+                                        provider,
+                                        postReplyTarget(readyRoot, readyRoot),
+                                      )
+                                    : () => context.pushNamed(
+                                        'login',
+                                        queryParameters: {
+                                          'returnTo': _location(),
+                                        },
+                                      ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -522,6 +535,92 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
     return () {
       if (changes.mounted) changes.state = change;
     };
+  }
+
+  void _changeAuthor(String? author) {
+    _cancelTargetForUserFilter();
+    _quickScroll.close();
+    unawaited(ref.read(_provider.notifier).setAuthor(author));
+  }
+
+  Future<void> _openOriginal(PostItem source) async {
+    final id = source.replyToPostId;
+    if (id == null ||
+        source.parentPostId != rootPostId ||
+        source.threadId != threadId) {
+      return;
+    }
+    final route = ModalRoute.of(context);
+    final viewer = ref.read(viewerScopeProvider);
+    bool active() =>
+        mounted &&
+        route?.isCurrent != false &&
+        ref.read(viewerScopeProvider) == viewer;
+    _quickScroll.close();
+    if (id == rootPostId) {
+      _resumeReading();
+      final previous = _quickScroll.captureBookmark();
+      final scope = _quickScroll.scope;
+      _scrollController.jumpTo(_scrollController.position.minScrollExtent);
+      showWenyouSnackBar(
+        context,
+        '已定位到原楼层。',
+        actionLabel: '回到刚才',
+        onAction: () {
+          if (active() && _quickScroll.scope == scope) {
+            unawaited(
+              _locateReply(
+                previous?.id ?? source.id,
+                active,
+                offset: previous?.offset,
+              ),
+            );
+          }
+        },
+      );
+      return;
+    }
+    await _locateReply(id, active, source: source);
+  }
+
+  Future<void> _locateReply(
+    String id,
+    bool Function() active, {
+    PostItem? source,
+    double? offset,
+  }) async {
+    try {
+      final result = await _navigation.goToPost(
+        id,
+        active: active,
+        entryOffset: offset,
+        rememberPrevious: source != null,
+        fallback: source == null
+            ? null
+            : ReadingBookmark(
+                id: source.id,
+                number: source.replyNumber,
+                offset: 0,
+                scope: _quickScroll.scope,
+              ),
+      );
+      if (!mounted || result == null || !active() || source == null) return;
+      showDiscussionNavigationResult(
+        context: context,
+        navigation: _navigation,
+        replies: true,
+        cleared: result.clearedAuthor,
+      );
+    } on Object catch (error) {
+      if (!mounted || !active()) return;
+      final message = wenyouFailureMessage(
+        mapApplicationFailure(error, '定位失败，请重试。'),
+        objectName: '原回复',
+        operationName: '定位',
+      );
+      if (message == null) return;
+      showWenyouSnackBar(context, message, tone: WenyouSnackBarTone.error);
+    }
   }
 
   void _cancelTargetForUserFilter() {
@@ -566,7 +665,13 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
     final openedSessionScope = ref.read(sessionScopeProvider);
     final notifyReaders = _captureChange();
     try {
+      final discussion = ref.read(provider);
       final result = await showPostComposerSheet(
+        replyDestination: discussionReplyDestination(
+          target,
+          discussion.root,
+          discussion.replies,
+        ),
         supportsRpIdentity:
             ref
                 .read(postThreadContextProvider(target.threadId))

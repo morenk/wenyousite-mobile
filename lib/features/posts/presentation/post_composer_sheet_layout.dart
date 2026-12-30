@@ -14,11 +14,13 @@ class PostComposerSheetHeader extends StatelessWidget {
     required this.onResize,
     required this.onToggleExpanded,
     this.identity,
+    this.replyTitle,
     super.key,
   });
 
   final String label;
   final Widget? identity;
+  final Widget? replyTitle;
   final bool expanded;
   final ValueChanged<double>? onResize;
   final VoidCallback? onToggleExpanded;
@@ -55,6 +57,7 @@ class PostComposerSheetHeader extends StatelessWidget {
                 SizedBox(width: tokens.space16),
                 Expanded(
                   child:
+                      replyTitle ??
                       identity ??
                       Text(
                         label,
@@ -76,6 +79,11 @@ class PostComposerSheetHeader extends StatelessWidget {
               ],
             ),
           ),
+          if (identity != null && replyTitle != null)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: tokens.space16),
+              child: identity,
+            ),
         ],
       ),
     );
