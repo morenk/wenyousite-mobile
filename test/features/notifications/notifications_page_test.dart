@@ -203,7 +203,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('登录后查看消息'), findsOneWidget);
+    await precacheAuthBrandMark(tester);
+    expect(find.text('登录'), findsOneWidget);
+    expect(find.text('注册账号'), findsOneWidget);
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('goldens/message_guest_320_2x.png'),
@@ -230,7 +232,8 @@ void main() {
     await tester.pumpAndSettle();
     unawaited(router.push<void>('/notifications'));
     await tester.pumpAndSettle();
-    expect(find.text('登录后查看消息'), findsOneWidget);
+    expect(find.text('登录'), findsOneWidget);
+    expect(find.text('注册账号'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.textContaining('主题=guest'), findsOneWidget);

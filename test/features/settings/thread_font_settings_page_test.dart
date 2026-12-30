@@ -5,15 +5,16 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:wenyousite_mobile/app/app_route_access.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/app/app_theme.dart';
 import 'package:wenyousite_mobile/core/application/thread_font_preference.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_markdown.dart';
 import 'package:wenyousite_mobile/features/settings/presentation/thread_font_settings_page.dart';
-import 'package:wenyousite_mobile/features/users/presentation/me_page.dart';
 
 import '../../support/deterministic_test_fonts.dart';
 import '../../support/thread_font_store.dart';
+import 'authenticated_settings_fixture.dart';
 
 void main() {
   setUpAll(loadDeterministicTestFonts);
@@ -52,24 +53,19 @@ void main() {
 
   testWidgets('拖动实时预览、松手保存，返回再进恢复选择并可恢复默认', (tester) async {
     final store = TestThreadFontStore();
-    final router = GoRouter(
-      routes: [
-        GoRoute(path: '/', builder: (_, _) => const MePage()),
-        GoRoute(
-          path: AppRoutePaths.threadFont,
-          name: AppRouteNames.threadFont,
-          builder: (_, _) => const ThreadFontSettingsPage(),
-        ),
-      ],
-    );
-    addTearDown(router.dispose);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [threadFontPreferenceStoreProvider.overrideWithValue(store)],
-        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+    await openAuthenticatedSettings(
+      tester,
+      preference: GoRoute(
+        path: AppRoutePaths.threadFont,
+        name: AppRouteNames.threadFont,
+        builder: (_, _) => const ThreadFontSettingsPage(),
       ),
+      overrides: [threadFontPreferenceStoreProvider.overrideWithValue(store)],
     );
-    await tester.pumpAndSettle();
+    expect(
+      AppRouteAccessPolicy.forLocation(AppRoutePaths.threadFont),
+      AppRouteAccess.public,
+    );
     final entry = find.byKey(const Key('open-thread-font-settings'));
     await tester.ensureVisible(entry);
     await tester.tap(entry);

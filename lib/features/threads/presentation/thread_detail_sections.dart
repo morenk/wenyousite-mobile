@@ -17,6 +17,7 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_transient_target_frame.dar
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/editor/editor.dart';
 import 'package:wenyousite_mobile/features/media/reading_gallery.dart';
+import 'package:wenyousite_mobile/features/posts/discussion.dart';
 import 'package:wenyousite_mobile/features/posts/domain/post_models.dart';
 import 'package:wenyousite_mobile/features/reports/domain/report_models.dart';
 import 'package:wenyousite_mobile/features/reports/presentation/report_widgets.dart';
@@ -374,6 +375,8 @@ class ThreadFloorCard extends ConsumerWidget {
     required this.pending,
     required this.onReply,
     required this.onReplyToReply,
+    this.onFilterAuthor,
+    this.onOriginal,
     required this.onDiscussion,
     required this.onEdit,
     required this.onDelete,
@@ -396,6 +399,8 @@ class ThreadFloorCard extends ConsumerWidget {
   final bool pending;
   final VoidCallback onReply;
   final ValueChanged<ThreadReplyModel> onReplyToReply;
+  final ValueChanged<String>? onFilterAuthor;
+  final ValueChanged<String>? onOriginal;
   final VoidCallback onDiscussion;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
@@ -450,6 +455,10 @@ class ThreadFloorCard extends ConsumerWidget {
                     editedAt: floor.editedAt,
                     compact: true,
                     avatarKey: Key('thread-floor-author-avatar-${floor.id}'),
+                    onFilter:
+                        pending || floor.isDeleted || onFilterAuthor == null
+                        ? null
+                        : () => onFilterAuthor!(floor.author.id),
                     metadata: [
                       if (floor.isPinned)
                         Row(
@@ -508,6 +517,8 @@ class ThreadFloorCard extends ConsumerWidget {
                       replyCount: floor.replyCount,
                       pending: pending,
                       onReply: onReplyToReply,
+                      onFilterAuthor: onFilterAuthor,
+                      onOriginal: onOriginal,
                       onDiscussion: onDiscussion,
                     ),
                   ],
@@ -564,6 +575,8 @@ class ThreadFloorCard extends ConsumerWidget {
 
 class _FloorInlineReplyPreview extends StatelessWidget {
   const _FloorInlineReplyPreview({
+    required this.onFilterAuthor,
+    required this.onOriginal,
     required this.floorId,
     required this.replies,
     required this.replyCount,
@@ -576,6 +589,8 @@ class _FloorInlineReplyPreview extends StatelessWidget {
 
   final String floorId;
   final List<ThreadReplyModel> replies;
+  final ValueChanged<String>? onFilterAuthor;
+  final ValueChanged<String>? onOriginal;
   final int replyCount;
   final bool pending;
   final ValueChanged<ThreadReplyModel> onReply;
@@ -590,6 +605,8 @@ class _FloorInlineReplyPreview extends StatelessWidget {
         _FloorInlineReplyCard(
           floorId: floorId,
           reply: visibleReplies[index],
+          onFilterAuthor: onFilterAuthor,
+          onOriginal: onOriginal,
           enabled: !pending && !visibleReplies[index].isDeleted,
           onReply: () => onReply(visibleReplies[index]),
         ),
@@ -621,6 +638,8 @@ class _FloorInlineReplyPreview extends StatelessWidget {
 
 class _FloorInlineReplyCard extends ConsumerWidget {
   const _FloorInlineReplyCard({
+    required this.onFilterAuthor,
+    required this.onOriginal,
     required this.floorId,
     required this.reply,
     required this.enabled,
@@ -629,12 +648,24 @@ class _FloorInlineReplyCard extends ConsumerWidget {
 
   final String floorId;
   final ThreadReplyModel reply;
+  final ValueChanged<String>? onFilterAuthor;
+  final ValueChanged<String>? onOriginal;
   final bool enabled;
   final VoidCallback onReply;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.wenyouTokens;
+    final author = ThreadPostAuthorLine(
+      author: reply.author,
+      time: reply.createdAt,
+      editedAt: reply.editedAt,
+      compact: true,
+      avatarKey: Key('thread-floor-reply-author-avatar-${reply.id}'),
+      onFilter: !enabled || onFilterAuthor == null
+          ? null
+          : () => onFilterAuthor!(reply.author.id),
+    );
     return WenyouDiscussionReplyCard(
       key: Key('thread-floor-reply-$floorId-${reply.id}'),
       semanticsLabel: '${reply.author.displayName} 的楼中楼回复',
@@ -644,21 +675,22 @@ class _FloorInlineReplyCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ThreadPostAuthorLine(
-            author: reply.author,
-            time: reply.createdAt,
-            editedAt: reply.editedAt,
-            compact: true,
-            avatarKey: Key('thread-floor-reply-author-avatar-${reply.id}'),
-          ),
-          if (reply.replyToUsername case final username?) ...[
-            SizedBox(height: tokens.space4),
-            Text(
-              '回复 @$username',
-              style: Theme.of(
-                context,
-              ).textTheme.wenyouCaption.copyWith(color: tokens.mutedText),
-            ),
+          if (enabled &&
+              reply.replyToUsername != null &&
+              reply.replyToPostId != null &&
+              onOriginal != null)
+            ReplyAuthorRow(
+              header: author,
+              name: reply.replyToUsername!,
+              number: reply.replyNumber,
+              onPressed: () => onOriginal!(reply.replyToPostId!),
+            )
+          else ...[
+            author,
+            if (reply.replyToUsername case final username?) ...[
+              SizedBox(height: tokens.space4),
+              ReplyReference(name: username),
+            ],
           ],
           SizedBox(height: tokens.space8),
           if (reply.isDeleted)
@@ -749,6 +781,35 @@ PostComposerTarget threadDetailBodyTarget(
     version: body?.version,
     initialContent: body?.markdown ?? '',
     label: body == null ? '添加子贴正文' : '编辑子贴正文',
+  );
+}
+
+ReplyDestination? threadReplyDestination(
+  PostComposerTarget target,
+  List<ThreadFloorModel> floors,
+) {
+  if (target.kind != PostComposerKind.createReply) return null;
+  final floor = floors
+      .where((item) => item.id == target.parentPostId)
+      .firstOrNull;
+  if (floor == null || floor.isDeleted) return null;
+  if (target.replyToPostId == floor.id) {
+    return (
+      floor: floor.floorNumber,
+      reply: null,
+      name: floor.author.displayName,
+      avatarUrl: floor.author.displayAvatarUrl,
+    );
+  }
+  final reply = floor.replies
+      .where((r) => r.id == target.replyToPostId)
+      .firstOrNull;
+  if (reply == null || reply.isDeleted) return null;
+  return (
+    floor: floor.floorNumber,
+    reply: reply.replyNumber,
+    name: reply.author.displayName,
+    avatarUrl: reply.author.displayAvatarUrl,
   );
 }
 

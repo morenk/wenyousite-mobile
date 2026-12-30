@@ -257,6 +257,14 @@ class PostDiscussionController extends StateNotifier<PostDiscussionState> {
       if (!current()) return null;
       _assertReplies(state.root!, result.page.items);
       final id = result.page.targetId;
+      if (result.page.items.any((item) => item.id == id && item.isDeleted)) {
+        throw const ApiFailure(
+          httpStatus: 404,
+          source: FailureSource.expected,
+          reason: FailureReason.notFound,
+          recoveryAction: FailureRecoveryAction.refresh,
+        );
+      }
       if (id == null ||
           (postId != null && id != postId) ||
           !result.page.items.any((reply) => reply.id == id)) {

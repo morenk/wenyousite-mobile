@@ -97,6 +97,8 @@ import 'package:wenyousite_mobile/features/thread_feed/thread_feed_catalog.dart'
 import 'package:wenyousite_mobile/features/thread_identity/data/thread_identity_repository.dart';
 import 'package:wenyousite_mobile/features/thread_identity/identity_ports.dart';
 import 'package:wenyousite_mobile/features/thread_identity/identity_profile.dart';
+import 'package:wenyousite_mobile/features/threads/application/thread_reading_history_ports.dart';
+import 'package:wenyousite_mobile/features/threads/data/shared_preferences_thread_reading_history.dart';
 import 'package:wenyousite_mobile/features/threads/data/subthread_management_repository.dart';
 import 'package:wenyousite_mobile/features/threads/data/thread_compose_repository.dart';
 import 'package:wenyousite_mobile/features/threads/data/thread_detail_repository.dart';
@@ -125,6 +127,9 @@ List<Override> productionProviderOverrides() => [
   ),
   postIdentityPreferenceStoreProvider.overrideWith(
     (ref) => SharedPreferencesPostIdentityStore(),
+  ),
+  threadReadingHistoryProvider.overrideWith(
+    (ref) => SharedPreferencesThreadReadingHistory(),
   ),
   mobileUpdateNoticeStoreProvider.overrideWithValue(
     const SharedPreferencesMobileUpdateNoticeStore(),

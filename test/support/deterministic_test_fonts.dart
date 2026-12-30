@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 /// Loads readable, deterministic fonts for Widget and Golden tests only.
 ///
@@ -52,4 +54,14 @@ Future<void> _loadMaterialIcons() async {
   }
   if (font == null || !font.existsSync()) return;
   await _loadFile('MaterialIcons', font);
+}
+
+Future<void> precacheAuthBrandMark(WidgetTester tester) async {
+  final logo = find.descendant(
+    of: find.byKey(const Key('auth-brand-mark')),
+    matching: find.byType(Image),
+  );
+  final provider = tester.widget<Image>(logo).image;
+  await tester.runAsync(() => precacheImage(provider, tester.element(logo)));
+  await tester.pump();
 }

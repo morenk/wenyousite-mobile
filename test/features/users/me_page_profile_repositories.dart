@@ -33,9 +33,11 @@ Future<ProviderContainer> mePageTestAuthenticatedContainer(
   WalletRepository? walletRepository,
   MomentRepository? momentRepository,
   bool stickersEnabled = false,
+  List<Override> extraOverrides = const [],
 }) async {
   final container = ProviderContainer(
     overrides: [
+      ...extraOverrides,
       tokenStoreProvider.overrideWithValue(MePageTestMemoryTokenStore()),
       sessionRemoteProvider.overrideWithValue(MePageTestFakeSessionRemote()),
       stickersEnabledProvider.overrideWithValue(stickersEnabled),

@@ -558,13 +558,23 @@ final publicUserControllerProvider = StateNotifierProvider.autoDispose
     }, dependencies: [viewerScopeProvider, publicUserRepositoryProvider]);
 
 final meUserContentControllerProvider = StateNotifierProvider.autoDispose
-    .family<PublicUserController, PublicUserState, String>((ref, userId) {
-      ref.watch(viewerScopeProvider);
-      return PublicUserController(
-        ref.watch(publicUserRepositoryProvider),
-        userId,
-        selfContentOnly: true,
-        includeActivitySummary: false,
-        initialTab: PublicUserContentTab.created,
-      );
-    }, dependencies: [viewerScopeProvider, publicUserRepositoryProvider]);
+    .family<PublicUserController, PublicUserState, String>(
+      (ref, userId) {
+        final accountId = ref.watch(viewerScopeProvider).session.accountId;
+        final authenticated = ref.watch(authenticatedViewerProvider);
+        return PublicUserController(
+          ref.watch(publicUserRepositoryProvider),
+          userId,
+          autoStart:
+              authenticated && (accountId == null || accountId == userId),
+          selfContentOnly: true,
+          includeActivitySummary: false,
+          initialTab: PublicUserContentTab.created,
+        );
+      },
+      dependencies: [
+        viewerScopeProvider,
+        authenticatedViewerProvider,
+        publicUserRepositoryProvider,
+      ],
+    );
