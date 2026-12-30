@@ -45,7 +45,9 @@ RouteBase buildAppShellRoute(
           GoRoute(
             path: AppRoutePaths.moments,
             name: AppRouteNames.moments,
-            builder: (context, state) => const MomentFeedPage(),
+            builder: (context, state) => MomentFeedPage(
+              openFollowing: state.uri.queryParameters['tab'] == 'following',
+            ),
           ),
         ],
       ),

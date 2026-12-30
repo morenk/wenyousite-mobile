@@ -6,6 +6,7 @@ class WenyouVerificationCodeField extends StatelessWidget {
   const WenyouVerificationCodeField({
     required this.controller,
     this.textFieldKey,
+    this.focusNode,
     this.enabled = true,
     this.textInputAction = TextInputAction.done,
     this.onFieldSubmitted,
@@ -14,6 +15,7 @@ class WenyouVerificationCodeField extends StatelessWidget {
 
   final TextEditingController controller;
   final Key? textFieldKey;
+  final FocusNode? focusNode;
   final bool enabled;
   final TextInputAction textInputAction;
   final ValueChanged<String>? onFieldSubmitted;
@@ -22,6 +24,7 @@ class WenyouVerificationCodeField extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextFormField(
       key: textFieldKey,
+      focusNode: focusNode,
       controller: controller,
       enabled: enabled,
       autofillHints: const [AutofillHints.oneTimeCode],

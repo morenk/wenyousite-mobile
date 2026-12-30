@@ -105,6 +105,7 @@ void main() {
             find.byKey(const Key('preview')),
             matchesGoldenFile('goldens/retry_failure_$name.png'),
           );
+          expect(find.byType(OutlinedButton), findsNWidgets(2));
           await tester.tap(find.byKey(const Key('page-retry')));
           await tester.ensureVisible(find.byKey(const Key('inline-retry')));
           await tester.tap(find.byKey(const Key('inline-retry')));

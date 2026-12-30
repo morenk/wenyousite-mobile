@@ -91,16 +91,37 @@ class WenyouSheetBody extends StatelessWidget {
                         child: Row(
                           children: [
                             Expanded(
-                              child: Text(
-                                title,
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.wenyouOverlayTitle,
+                              child: Semantics(
+                                header: true,
+                                child: Text(
+                                  title,
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.wenyouOverlayTitle,
+                                ),
                               ),
                             ),
                             ...actions,
                             IconButton(
                               tooltip: '关闭$title',
+                              style: ButtonStyle(
+                                shape: WidgetStatePropertyAll(
+                                  RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      tokens.radiusControl,
+                                    ),
+                                  ),
+                                ),
+                                side: WidgetStateProperty.resolveWith(
+                                  (states) =>
+                                      states.contains(WidgetState.focused)
+                                      ? BorderSide(
+                                          color: tokens.focus,
+                                          width: 2,
+                                        )
+                                      : BorderSide.none,
+                                ),
+                              ),
                               onPressed: closeEnabled
                                   ? onClose ?? () => Navigator.of(context).pop()
                                   : null,

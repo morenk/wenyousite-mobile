@@ -42,7 +42,7 @@ String? wenyouProblemDetailFromId(String? requestId) {
   return requestId == null ? null : '问题编号：$requestId';
 }
 
-enum WenyouStatusTone { neutral, accent, error }
+enum WenyouStatusTone { neutral, accent, success, error }
 
 class WenyouStatusBanner extends StatelessWidget {
   const WenyouStatusBanner({
@@ -72,6 +72,11 @@ class WenyouStatusBanner extends StatelessWidget {
         tokens.accentedBackground,
         tokens.onAccentedBackground,
         WenyouIconIds.statusInfo,
+      ),
+      WenyouStatusTone.success => (
+        tokens.successSoft,
+        tokens.success,
+        WenyouIconIds.statusSuccess,
       ),
       WenyouStatusTone.error => (
         scheme.errorContainer,

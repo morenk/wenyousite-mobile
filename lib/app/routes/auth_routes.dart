@@ -38,11 +38,14 @@ List<RouteBase> buildAuthRoutes() => [
             : null,
         codeRecentlySent:
             routeData is PasswordResetRouteData && routeData.codeRecentlySent,
+        resendSecondsRemaining: routeData is PasswordResetRouteData
+            ? routeData.resendSecondsRemaining
+            : null,
         codeDeliveryUncertain:
             routeData is PasswordResetRouteData &&
             routeData.codeDeliveryUncertain,
-        codeDeliveryRequestId: routeData is PasswordResetRouteData
-            ? routeData.codeDeliveryRequestId
+        deliveryNotice: routeData is PasswordResetRouteData
+            ? routeData.deliveryNotice
             : null,
       );
     },

@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wenyousite_mobile/app/app_theme.dart';
 import 'package:wenyousite_mobile/app/wenyou_app.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/features/app_shell/application/mobile_update_notice_ports.dart';
 import 'package:wenyousite_mobile/features/app_shell/application/startup_controller.dart';
 import 'package:wenyousite_mobile/features/auth/application/auth_ports.dart';
+import 'package:wenyousite_mobile/features/auth/presentation/reset_password_page.dart';
 import 'package:wenyousite_mobile/features/home/data/home_repository.dart';
+import 'package:wenyousite_mobile/features/moments/presentation/moment_feed_page.dart';
 
 import '../../app_shell_test_support.dart';
 import '../../support/deterministic_test_fonts.dart';
@@ -115,8 +118,23 @@ void main() {
               hasTapAction: false,
             ),
           );
-          await capture('verify');
+          expect(
+            tester
+                .getRect(resend)
+                .overlaps(
+                  Rect.fromLTRB(
+                    0,
+                    tester.getRect(find.byKey(const Key('register-code'))).top,
+                    tester.view.physicalSize.width,
+                    tester
+                        .getRect(find.byKey(const Key('register-code')))
+                        .bottom,
+                  ),
+                ),
+            isTrue,
+          );
         }
+        await capture('verify');
         await tap(find.byKey(const Key('register-login')));
         expect(find.byKey(const Key('login-submit')), findsOneWidget);
         await tap(find.byKey(const Key('login-forgot-password')));
@@ -125,6 +143,49 @@ void main() {
         await tap(find.byKey(const Key('login-submit')));
         expect(find.text('请输入邮箱或用户名'), findsOneWidget);
         if (narrow) await capture('errors');
+      });
+
+      testWidgets('游客关注和密码重置 $name', (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = narrow
+            ? const Size(320, 640)
+            : const Size(390, 844);
+        tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+        tester.platformDispatcher.textScaleFactorTestValue = narrow ? 1.5 : 1;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        Future<void> capture(String page, Widget view) async {
+          await tester.pumpWidget(
+            ProviderScope(
+              child: MaterialApp(
+                theme: dark ? AppTheme.dark : AppTheme.light,
+                debugShowCheckedModeBanner: false,
+                home: view,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await precacheAuthBrandMark(tester);
+          expect(tester.takeException(), isNull);
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('goldens/${page}_$name.png'),
+          );
+        }
+
+        await capture('following', const MomentFeedPage(openFollowing: true));
+        expect(find.byKey(const Key('moment-following-login')), findsOneWidget);
+        expect(find.text('注册账号'), findsOneWidget);
+        await capture(
+          'reset',
+          const ResetPasswordPage(
+            initialEmail: 'reader@example.com',
+            codeRecentlySent: true,
+          ),
+        );
+        expect(find.text('r***@example.com'), findsOneWidget);
+        expect(find.textContaining('有效期'), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
       });
     }
   }

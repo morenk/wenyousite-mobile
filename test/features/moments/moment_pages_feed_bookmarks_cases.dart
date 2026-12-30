@@ -120,6 +120,8 @@ void registerMomentPagesFeedBookmarksCases() {
     );
     await tester.pumpAndSettle();
     expect(find.text('登录后查看关注动态'), findsOneWidget);
+    expect(find.byKey(const Key('moment-following-login')), findsOneWidget);
+    expect(find.text('注册账号'), findsOneWidget);
     expect(find.textContaining('这里会按时间展示'), findsNothing);
     expect(repository.feedModes, [MomentFeedMode.discover]);
 

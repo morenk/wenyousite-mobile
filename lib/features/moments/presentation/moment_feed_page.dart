@@ -5,6 +5,8 @@ import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
+import 'package:wenyousite_mobile/core/network/session_controller.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_access_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_nested_scroll.dart';
@@ -18,15 +20,27 @@ import 'package:wenyousite_mobile/features/moments/presentation/moment_waterfall
 import 'package:wenyousite_mobile/features/moments/presentation/moment_waterfall_sliver.dart';
 
 class MomentFeedPage extends ConsumerStatefulWidget {
-  const MomentFeedPage({super.key});
+  const MomentFeedPage({this.openFollowing = false, super.key});
+  final bool openFollowing;
 
   @override
   ConsumerState<MomentFeedPage> createState() => _MomentFeedPageState();
 }
 
 class _MomentFeedPageState extends ConsumerState<MomentFeedPage> {
-  var _mode = MomentFeedMode.discover;
-  final _visitedModes = <MomentFeedMode>{MomentFeedMode.discover};
+  late var _mode = widget.openFollowing
+      ? MomentFeedMode.following
+      : MomentFeedMode.discover;
+  late final _visitedModes = <MomentFeedMode>{_mode};
+
+  @override
+  void didUpdateWidget(covariant MomentFeedPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.openFollowing && !oldWidget.openFollowing) {
+      _mode = MomentFeedMode.following;
+      _visitedModes.add(_mode);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -81,6 +95,7 @@ class _MomentFeedPageState extends ConsumerState<MomentFeedPage> {
                   ? _buildModeContent(
                       mode,
                       isAuthenticated: session.isAuthenticated,
+                      restoring: session.status == SessionStatus.restoring,
                     )
                   : const SizedBox.expand(),
           ],
@@ -100,10 +115,14 @@ class _MomentFeedPageState extends ConsumerState<MomentFeedPage> {
   Widget _buildModeContent(
     MomentFeedMode mode, {
     required bool isAuthenticated,
+    required bool restoring,
   }) {
     if (mode == MomentFeedMode.following && !isAuthenticated) {
-      return _FollowingLoginState(
-        onLogin: () => _openLogin(context, '/moments'),
+      return WenyouGuestAccess(
+        destination: WenyouGuestDestination.following,
+        returnTo: '/moments?tab=following',
+        loginKey: const Key('moment-following-login'),
+        restoring: restoring,
       );
     }
     return MomentFeedList(
@@ -322,32 +341,6 @@ class _MomentFeedListState extends ConsumerState<MomentFeedList> {
       return;
     }
     _openLogin(context, GoRouterState.of(context).uri.toString());
-  }
-}
-
-class _FollowingLoginState extends StatelessWidget {
-  const _FollowingLoginState({required this.onLogin});
-
-  final VoidCallback onLogin;
-
-  @override
-  Widget build(BuildContext context) {
-    return WenyouContentFrame(
-      top: 16,
-      bottom: 80,
-      child: WenyouPanel(
-        child: WenyouEmptyState(
-          icon: WenyouIconIds.identityMembers,
-          title: '登录后查看关注动态',
-          action: FilledButton.icon(
-            key: const Key('moment-following-login'),
-            onPressed: onLogin,
-            icon: const WenyouIcon(WenyouIconIds.actionLogin),
-            label: const Text('去登录'),
-          ),
-        ),
-      ),
-    );
   }
 }
 

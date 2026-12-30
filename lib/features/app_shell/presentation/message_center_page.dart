@@ -47,7 +47,7 @@ class MessageCenterPage extends ConsumerWidget {
     final session = ref.watch(sessionControllerProvider);
     if (!session.isAuthenticated) {
       return WenyouGuestAccess(
-        routeLabel: '消息',
+        destination: WenyouGuestDestination.messages,
         loginKey: const Key('notification-login'),
         restoring: session.status == SessionStatus.restoring,
         returnTo: AppRouteLocations.messageCenter(

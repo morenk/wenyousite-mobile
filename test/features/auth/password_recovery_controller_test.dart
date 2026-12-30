@@ -6,6 +6,36 @@ import 'package:wenyousite_mobile/features/auth/application/password_recovery_co
 import 'package:wenyousite_mobile/features/auth/data/password_recovery_repository.dart';
 
 void main() {
+  test('不明投递在切换重置页后继续遵守服务器要求的较长冷却', () async {
+    final repository = _FakePasswordRecoveryRepository(
+      onRequestCode: (_) => throw const ApiFailure(
+        userMessage: '请稍后再试。',
+        businessCode: 42900,
+        retryAfter: Duration(seconds: 120),
+      ),
+    );
+    final forgot = PasswordRecoveryController(
+      repository,
+      const PasswordRecoverySeed(),
+    );
+    addTearDown(forgot.dispose);
+    expect(await forgot.requestCode('reader@example.com'), isTrue);
+    final delivery = forgot.state;
+    final reset = PasswordRecoveryController(
+      repository,
+      PasswordRecoverySeed(
+        codeRecentlySent: true,
+        initialEmail: delivery.lastRequestedEmail,
+        resendSecondsRemaining: delivery.resendSecondsRemaining,
+        codeDeliveryUncertain: delivery.codeDeliveryUncertain,
+      ),
+    );
+    addTearDown(reset.dispose);
+    expect(reset.state.resendSecondsRemaining, 120);
+    expect(await reset.requestCode('reader@example.com'), isFalse);
+    expect(repository.codeRequests, hasLength(1));
+  });
+
   test('投递结果恢复确定后清除旧请求 ID', () {
     const uncertain = PasswordRecoveryState(
       codeDeliveryUncertain: true,

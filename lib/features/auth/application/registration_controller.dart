@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wenyousite_mobile/core/application/resend_cooldown.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
@@ -31,7 +33,7 @@ class RegistrationState {
   bool get canResumeVerification =>
       step == RegistrationStep.email &&
       status == RegistrationStatus.idle &&
-      resendSecondsRemaining > 0;
+      (resendSecondsRemaining > 0 || (codeExpiresInSeconds ?? 0) > 0);
 
   bool get isBusy =>
       status == RegistrationStatus.requestingCode ||
@@ -69,19 +71,21 @@ class RegistrationController extends StateNotifier<RegistrationState> {
 
   final AuthRepository _repository;
   final SessionController _sessionController;
-  // 只保存当前注册流程中仍在冷却的投递。换回旧地址可继续验证，不重新发信。
+  // 只保存当前注册流程中仍有效或冷却中的投递。换回旧地址可继续验证，不重新发信。
   final _deliveries =
       <String, ({ResendCooldown timer, RegistrationState delivery})>{};
+  bool _serverWait = false;
   late final _retryCooldown = ResendCooldown(
     isActive: () => mounted,
-    onTick: (remaining) =>
-        state = state.copyWith(resendSecondsRemaining: remaining),
+    onTick: (remaining) {
+      _serverWait = remaining > 0;
+      state = state.copyWith(resendSecondsRemaining: remaining);
+    },
   );
 
   void emailChanged(String email) {
     if (state.step != RegistrationStep.email || state.isBusy) return;
-    if (state.status == RegistrationStatus.failed &&
-        state.resendSecondsRemaining > 0) {
+    if (_serverWait) {
       return;
     }
     final pending = _deliveries[email.trim().toLowerCase()]?.delivery;
@@ -138,7 +142,10 @@ class RegistrationController extends StateNotifier<RegistrationState> {
           step: RegistrationStep.verify,
           status: RegistrationStatus.idle,
           email: email,
-          resendSecondsRemaining: resendCooldown.inSeconds,
+          resendSecondsRemaining: max(
+            resendCooldown.inSeconds,
+            failure.retryAfter?.inSeconds ?? 0,
+          ),
           codeDeliveryUncertain: true,
           failure: failure,
         );
@@ -152,7 +159,8 @@ class RegistrationController extends StateNotifier<RegistrationState> {
         resendSecondsRemaining: retrySeconds,
         codeDeliveryUncertain: false,
       );
-      if (retrySeconds > 0) _retryCooldown.start(retrySeconds);
+      _serverWait = retrySeconds > 0;
+      if (_serverWait) _retryCooldown.start(retrySeconds);
       return false;
     } on Object catch (error) {
       if (!mounted) return false;
@@ -173,6 +181,7 @@ class RegistrationController extends StateNotifier<RegistrationState> {
     final email = state.email;
     if (email == null ||
         state.step != RegistrationStep.verify ||
+        state.codeExpiresInSeconds == 0 ||
         state.isBusy) {
       return false;
     }
@@ -219,7 +228,7 @@ class RegistrationController extends StateNotifier<RegistrationState> {
     if (state.isBusy) return;
     final delivery = _deliveries[state.email?.toLowerCase()]?.delivery;
     // 服务器明确要求等待时，返回邮箱编辑也不解除限制。
-    if (delivery == null && state.resendSecondsRemaining > 0) {
+    if (_serverWait) {
       state = state.copyWith(
         step: RegistrationStep.email,
         status: RegistrationStatus.failed,
@@ -233,28 +242,44 @@ class RegistrationController extends StateNotifier<RegistrationState> {
 
   void _rememberDelivery(String email) {
     final key = email.toLowerCase();
+    _deliveries.remove(key)?.timer.cancel();
+    final original = state;
+    final expiry = original.codeExpiresInSeconds;
+    final cooldown = original.resendSecondsRemaining;
+    final duration = max(expiry ?? 0, cooldown);
     final timer = ResendCooldown(
       isActive: () => mounted,
       onTick: (remaining) {
-        final previous = _deliveries[key]!;
+        final elapsed = duration - remaining;
+        final resend = max(0, cooldown - elapsed);
+        final valid = expiry == null ? null : max(0, expiry - elapsed);
         if (remaining == 0) {
           _deliveries.remove(key);
         } else {
           _deliveries[key] = (
-            timer: previous.timer,
-            delivery: previous.delivery.copyWith(
-              resendSecondsRemaining: remaining,
+            timer: _deliveries[key]!.timer,
+            delivery: original.copyWith(
+              codeExpiresInSeconds: valid,
+              resendSecondsRemaining: resend,
             ),
           );
         }
         if (state.email?.toLowerCase() != key) return;
-        state = remaining == 0 && state.step == RegistrationStep.email
-            ? const RegistrationState()
-            : state.copyWith(resendSecondsRemaining: remaining);
+        // 不能用旧投递的计时覆盖新请求、错误或服务端要求的等待。
+        if (state.step == RegistrationStep.email &&
+            remaining == 0 &&
+            state.canResumeVerification) {
+          state = const RegistrationState();
+          return;
+        }
+        state = state.copyWith(
+          codeExpiresInSeconds: valid,
+          resendSecondsRemaining: _serverWait ? null : resend,
+        );
       },
     );
-    _deliveries[key] = (timer: timer, delivery: state);
-    timer.start(resendCooldown.inSeconds);
+    _deliveries[key] = (timer: timer, delivery: original);
+    timer.start(duration);
   }
 
   @override

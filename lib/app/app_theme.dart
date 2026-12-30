@@ -136,6 +136,29 @@ abstract final class AppTheme {
     );
     final controlSize = Size(0, tokens.minimumTouchTarget);
 
+    final secondaryForeground = WidgetStateProperty.resolveWith<Color?>((
+      states,
+    ) {
+      if (states.contains(WidgetState.disabled)) return tokens.mutedText;
+      if (states.contains(WidgetState.focused)) return tokens.focus;
+      return tokens.text;
+    });
+    WidgetStateProperty<Color?> interaction(Color ink) =>
+        WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) return null;
+          if (states.contains(WidgetState.pressed)) {
+            return ink.withValues(alpha: 0.18);
+          }
+          if (states.contains(WidgetState.focused)) {
+            return ink.withValues(alpha: 0.14);
+          }
+          if (states.contains(WidgetState.hovered)) {
+            return ink.withValues(alpha: 0.08);
+          }
+          return null;
+        });
+    final secondaryInteraction = interaction(tokens.focus);
+
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
@@ -184,6 +207,7 @@ abstract final class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: ButtonStyle(
+          overlayColor: interaction(tokens.onActionSurface),
           minimumSize: WidgetStatePropertyAll(controlSize),
           padding: const WidgetStatePropertyAll(
             EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -210,8 +234,13 @@ abstract final class AppTheme {
             EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           ),
           shape: WidgetStatePropertyAll(controlShape),
-          side: WidgetStatePropertyAll(BorderSide(color: tokens.border)),
-          foregroundColor: WidgetStatePropertyAll(tokens.text),
+          side: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.focused)
+                ? BorderSide(color: tokens.focus, width: 2)
+                : BorderSide(color: tokens.border),
+          ),
+          foregroundColor: secondaryForeground,
+          overlayColor: secondaryInteraction,
           animationDuration: feedback,
         ),
       ),
@@ -219,7 +248,8 @@ abstract final class AppTheme {
         style: ButtonStyle(
           minimumSize: WidgetStatePropertyAll(controlSize),
           shape: WidgetStatePropertyAll(controlShape),
-          foregroundColor: WidgetStatePropertyAll(tokens.text),
+          foregroundColor: secondaryForeground,
+          overlayColor: secondaryInteraction,
           textStyle: WidgetStatePropertyAll(textTheme.wenyouLabel),
           animationDuration: feedback,
         ),
@@ -229,7 +259,8 @@ abstract final class AppTheme {
           minimumSize: WidgetStatePropertyAll(
             Size.square(tokens.minimumTouchTarget),
           ),
-          foregroundColor: WidgetStatePropertyAll(tokens.text),
+          foregroundColor: secondaryForeground,
+          overlayColor: secondaryInteraction,
           animationDuration: feedback,
         ),
       ),
@@ -353,6 +384,14 @@ abstract final class AppTheme {
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
+        dragHandleSize: Size(tokens.space32, tokens.space4),
+        dragHandleColor: WidgetStateColor.resolveWith(
+          (states) =>
+              states.contains(WidgetState.pressed) ||
+                  states.contains(WidgetState.hovered)
+              ? tokens.brandForeground
+              : tokens.mutedText,
+        ),
         backgroundColor: tokens.panel,
         elevation: WenyouOverlayContract.elevation['floating'],
         modalElevation: WenyouOverlayContract.elevation['floating'],

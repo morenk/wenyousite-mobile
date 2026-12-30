@@ -37,7 +37,7 @@ class MePage extends ConsumerWidget {
     final session = ref.watch(sessionControllerProvider);
     if (!session.isAuthenticated) {
       return WenyouGuestAccess(
-        routeLabel: '我的',
+        destination: WenyouGuestDestination.profile,
         returnTo: AppRouteLocations.me,
         loginKey: const Key('me-login'),
         restoring: session.status == SessionStatus.restoring,

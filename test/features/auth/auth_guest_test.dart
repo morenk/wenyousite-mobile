@@ -20,6 +20,7 @@ import 'package:wenyousite_mobile/features/direct_messages/application/direct_me
 import 'package:wenyousite_mobile/features/direct_messages/data/direct_message_repository.dart';
 import 'package:wenyousite_mobile/features/direct_messages/domain/direct_message_models.dart';
 import 'package:wenyousite_mobile/features/home/data/home_repository.dart';
+import 'package:wenyousite_mobile/features/moments/presentation/moment_feed_page.dart';
 import 'package:wenyousite_mobile/features/notifications/data/notification_repository.dart';
 import 'package:wenyousite_mobile/features/users/application/user_repository_ports.dart';
 import 'package:wenyousite_mobile/features/users/presentation/me_page.dart';
@@ -33,6 +34,62 @@ import '../users/me_page_test_support.dart';
 
 void main() {
   setUpAll(loadDeterministicTestFonts);
+
+  bool focused(WidgetTester tester, String key) => tester
+      .widget<EditableText>(
+        find.descendant(
+          of: find.byKey(Key(key)),
+          matching: find.byType(EditableText),
+        ),
+      )
+      .focusNode
+      .hasFocus;
+
+  testWidgets('验证页按实际缺失条件提示，定位首个无效字段，密码满足时移除缺项', (tester) async {
+    final auth = _DeliveryRepository();
+    await _pumpRegistration(tester, auth);
+    final password = find.byKey(const Key('register-password'));
+    await tester.enterText(password, 'abcdefgh');
+    await tester.pump();
+    expect(find.text('还需数字'), findsOneWidget);
+    await tester.enterText(password, 'abc12345');
+    await tester.pump();
+    expect(find.text('密码符合要求'), findsOneWidget);
+    expect(find.text('还需数字'), findsNothing);
+    final submit = find.byKey(const Key('register-complete'));
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(focused(tester, 'register-code'), isTrue);
+    expect(find.text('请输入 6 位数字验证码'), findsOneWidget);
+    expect(auth.completions, 0);
+    await tester.enterText(find.byKey(const Key('register-code')), '123456');
+    await tester.pumpAndSettle();
+    expect(find.text('请输入 6 位数字验证码'), findsNothing);
+  });
+
+  testWidgets('有效期未结束时继续验证，回车不会因冷却结束而重发', (tester) async {
+    final auth = _DeliveryRepository();
+    await _pumpRegistration(tester, auth);
+    await tester.pump(const Duration(seconds: 61));
+    expect(find.text('重新发送验证码'), findsOneWidget);
+    expect(find.textContaining('验证码有效期剩余'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('register-edit-email')));
+    await tester.pumpAndSettle();
+    expect(find.text('继续验证'), findsOneWidget);
+    await tester.showKeyboard(find.byKey(const Key('register-email')));
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('register-code')), findsOneWidget);
+    expect(auth.calls, 1);
+    await tester.pump(const Duration(minutes: 15));
+    expect(find.text('验证码已过期，请重新发送'), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+    expect(auth.calls, 1);
+  });
 
   testWidgets('登录注册切换使用独立按钮，找回密码有图标，热区至少 48dp', (tester) async {
     await tester.pumpWidget(
@@ -176,6 +233,7 @@ void main() {
     await tester.tap(complete);
     await tester.pumpAndSettle();
     expect(find.text('验证码不正确，请检查后重试。'), findsOneWidget);
+    expect(focused(tester, 'register-code'), isTrue);
     expect(find.text('邮件可能已经发出'), findsNothing);
     expect(find.textContaining('验证码已发送'), findsNothing);
     expect(find.text('000000'), findsOneWidget);
@@ -183,7 +241,7 @@ void main() {
     expect(auth.completions, 1);
   });
 
-  testWidgets('恢复会话期间两个分支都不闪现上个账号的资料、消息或登录按钮', (tester) async {
+  testWidgets('恢复会话期间三个分支都不闪现上个账号的资料、消息或登录按钮', (tester) async {
     final store = _PendingStore();
     final container = ProviderContainer(
       overrides: [tokenStoreProvider.overrideWithValue(store)],
@@ -197,13 +255,19 @@ void main() {
         container: container,
         child: MaterialApp(
           theme: AppTheme.light,
-          home: const IndexedStack(children: [MePage(), MessageCenterPage()]),
+          home: const IndexedStack(
+            children: [
+              MePage(),
+              MessageCenterPage(),
+              MomentFeedPage(openFollowing: true),
+            ],
+          ),
         ),
       ),
     );
     expect(
       find.byType(CircularProgressIndicator, skipOffstage: false),
-      findsNWidgets(2),
+      findsNWidgets(3),
     );
     expect(
       find.byKey(const Key('me-profile-header'), skipOffstage: false),
@@ -217,7 +281,7 @@ void main() {
     store.pending.complete(null);
     await recovery;
     await tester.pumpAndSettle();
-    expect(find.text('登录', skipOffstage: false), findsNWidgets(2));
+    expect(find.text('登录', skipOffstage: false), findsNWidgets(3));
   });
 
   testWidgets('游客分支不挂载私有数据，登录与注册保留所属目标', (tester) async {
@@ -251,6 +315,7 @@ void main() {
     final router = container.read(appRouterProvider);
     for (final path in [
       '/notifications?section=directMessages',
+      '/moments?tab=following',
       '/me',
       '/notifications',
     ]) {

@@ -7,6 +7,44 @@ import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 
 void main() {
+  for (final theme in [AppTheme.light, AppTheme.dark]) {
+    test('按钮区分按下、聚焦与禁用，抽屉把手保留拖动提示 ${theme.brightness}', () {
+      final tokens = theme.extension<WenyouThemeTokens>()!;
+      for (final style in [
+        theme.filledButtonTheme.style!,
+        theme.outlinedButtonTheme.style!,
+        theme.textButtonTheme.style!,
+        theme.iconButtonTheme.style!,
+      ]) {
+        final overlay = style.overlayColor!;
+        expect(
+          overlay.resolve({WidgetState.pressed}),
+          isNot(overlay.resolve({})),
+        );
+        expect(overlay.resolve({WidgetState.focused}), isNotNull);
+        expect(
+          overlay.resolve({WidgetState.disabled, WidgetState.pressed}),
+          isNull,
+        );
+        expect(
+          style.foregroundColor!.resolve({WidgetState.disabled}),
+          tokens.mutedText,
+        );
+      }
+      final handle = theme.bottomSheetTheme.dragHandleColor!;
+      expect(
+        WidgetStateProperty.resolveAs(handle, {WidgetState.pressed}),
+        tokens.brandForeground,
+      );
+      expect(
+        theme.outlinedButtonTheme.style!.side!.resolve({
+          WidgetState.focused,
+        })?.color,
+        tokens.focus,
+      );
+    });
+  }
+
   test('移动主题完整映射 Foundation 核心 Token', () {
     const tokens = WenyouThemeTokens.light;
 
