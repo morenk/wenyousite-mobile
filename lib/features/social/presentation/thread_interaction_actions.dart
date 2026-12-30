@@ -173,7 +173,8 @@ class ThreadInteractionActions extends ConsumerWidget {
       if (compact) _showFailure(context, notifier);
       return;
     }
-    _showSuccess(context, notifier);
+    // 点赞按钮和计数已展示成功状态，保留失败与结果不明的提示。
+    notifier.takeSuccessMessage();
   }
 
   Future<void> _toggleBookmark(

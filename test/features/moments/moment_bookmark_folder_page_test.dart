@@ -31,7 +31,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.cursors, [null, 'opaque-next']);
     repository.failNextPage = false;
-    await tester.tap(find.byKey(const Key('moment-bookmark-load-more-retry')));
+    final retry = find.byKey(const Key('moment-bookmark-load-more-retry'));
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
+    await tester.tap(retry);
     await tester.pumpAndSettle();
     expect(repository.cursors, [null, 'opaque-next', 'opaque-next']);
     expect(
@@ -90,6 +93,9 @@ void main() {
     );
     expect(find.byType(SnackBar), findsOneWidget);
     expect(find.text('已移动到“稍后阅读”。'), findsNothing);
+    // 先收起遮在窄视口底部的失败提示，再操作原卡片。
+    await tester.pump(const Duration(seconds: 8));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('moment-bookmark-manage-moment-1')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('moment-bookmark-remove-moment-1')));

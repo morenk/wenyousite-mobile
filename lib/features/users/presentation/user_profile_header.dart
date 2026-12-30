@@ -43,6 +43,7 @@ class UserProfileHeader extends StatelessWidget {
     this.bio,
     this.statuses = const [],
     this.levelProgress,
+    this.onEdit,
     this.levelProgressLabel,
     this.actions,
     super.key,
@@ -55,6 +56,7 @@ class UserProfileHeader extends StatelessWidget {
   final String? bio;
   final List<UserProfileStatItem> stats;
   final List<UserProfileStatusItem> statuses;
+  final VoidCallback? onEdit;
   final double? levelProgress;
   final String? levelProgressLabel;
   final Widget? actions;
@@ -65,15 +67,42 @@ class UserProfileHeader extends StatelessWidget {
     final normalizedBio = bio?.trim();
     final largeText = MediaQuery.textScalerOf(context).scale(16) > 20;
     final statsRow = UserProfileStats(items: stats);
-    final identity = Wrap(
+    final nameRow = Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: tokens.space8,
       runSpacing: tokens.space4,
       children: [
         Text(username, style: Theme.of(context).textTheme.wenyouListTitle),
         WenyouLevelBadge(level: level),
+        if (onEdit != null)
+          WenyouIcon(
+            WenyouIconIds.actionEdit,
+            size: 18,
+            color: tokens.brandForeground,
+          ),
       ],
     );
+    final identity = onEdit == null
+        ? nameRow
+        : Semantics(
+            button: true,
+            label: '编辑个人资料',
+            child: InkWell(
+              key: const Key('me-edit-identity'),
+              onTap: onEdit,
+              borderRadius: BorderRadius.circular(tokens.radiusControl),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: tokens.minimumTouchTarget,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: tokens.space8),
+                  child: Align(alignment: Alignment.centerLeft, child: nameRow),
+                ),
+              ),
+            ),
+          );
+    final avatar = _ProfileAvatar(username: username, avatarUrl: avatarUrl);
     return Material(
       color: tokens.panel,
       child: Column(
@@ -108,19 +137,43 @@ class UserProfileHeader extends StatelessWidget {
                           ? 1
                           : (_ProfileAvatar.size - tokens.space24) /
                                 _ProfileAvatar.size,
-                      child: _ProfileAvatar(
-                        username: username,
-                        avatarUrl: avatarUrl,
-                      ),
+                      child: onEdit == null
+                          ? avatar
+                          : Tooltip(
+                              message: '编辑头像',
+                              child: Stack(
+                                children: [
+                                  avatar,
+                                  Positioned.fill(
+                                    child: Material(
+                                      color: tokens.panel.withValues(alpha: 0),
+                                      shape: const CircleBorder(),
+                                      child: InkWell(
+                                        key: const Key('me-edit-avatar'),
+                                        customBorder: const CircleBorder(),
+                                        onTap: onEdit,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                     ),
                     SizedBox(width: tokens.space12),
                     Expanded(child: largeText ? identity : statsRow),
                   ],
                 ),
-                if (!largeText) ...[SizedBox(height: tokens.space8), identity],
+                if (!largeText) ...[
+                  if (onEdit == null) SizedBox(height: tokens.space8),
+                  identity,
+                ],
                 if (largeText) statsRow,
                 if (normalizedBio?.isNotEmpty == true) ...[
-                  SizedBox(height: tokens.space12),
+                  SizedBox(
+                    height: onEdit == null || largeText
+                        ? tokens.space12
+                        : tokens.space4,
+                  ),
                   Text(
                     normalizedBio!,
                     style: Theme.of(context).textTheme.wenyouCompactBody,
@@ -172,31 +225,45 @@ class _ProfileLevelProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
-    return LayoutBuilder(
-      builder: (context, constraints) => Row(
-        children: [
-          Expanded(
-            child: WenyouLinearProgressIndicator(
-              value: value,
-              color: wenyouLevelTier(context, level)?.foreground,
-              backgroundColor: tokens.softPanel,
-              semanticsLabel: '等级进度',
-            ),
-          ),
-          SizedBox(width: tokens.space8),
-          ConstrainedBox(
-            // 长数值和大字号可换行，同时为进度条保留可见空间。
-            constraints: BoxConstraints(maxWidth: constraints.maxWidth * 2 / 3),
-            child: Text(
-              label,
-              textAlign: TextAlign.end,
-              style: Theme.of(
-                context,
-              ).textTheme.wenyouCaption.copyWith(color: tokens.mutedText),
-            ),
-          ),
-        ],
+    final bar = ClipRRect(
+      borderRadius: BorderRadius.circular(tokens.radiusControl),
+      child: WenyouLinearProgressIndicator(
+        minHeight: tokens.space4 + 2,
+        value: value,
+        color: wenyouLevelTier(context, level)?.foreground,
+        backgroundColor: tokens.softPanel,
+        semanticsLabel: '等级进度',
       ),
+    );
+    final style = Theme.of(
+      context,
+    ).textTheme.wenyouCaption.copyWith(color: tokens.mutedText);
+    final caption = Text(label, textAlign: TextAlign.end, style: style);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = TextPainter.computeWidth(
+          text: TextSpan(text: label, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        );
+        if (width > constraints.maxWidth * .5) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              caption,
+              SizedBox(height: tokens.space8),
+              bar,
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: bar),
+            SizedBox(width: tokens.space8),
+            caption,
+          ],
+        );
+      },
     );
   }
 }
@@ -289,6 +356,9 @@ class _ProfileStat extends StatelessWidget {
       button: item.onTap != null,
       child: InkWell(
         key: item.key,
+        borderRadius: BorderRadius.circular(tokens.radiusControl),
+        highlightColor: tokens.accentedBackground,
+        splashColor: tokens.brandForeground.withValues(alpha: .12),
         onTap: item.onTap,
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: tokens.minimumTouchTarget),

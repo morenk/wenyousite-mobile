@@ -53,12 +53,28 @@ void main() {
       expect(find.byKey(const Key('me-profile-edit')), findsNothing);
       expect(find.text('编辑资料'), findsNothing);
       final balance = tester.getRect(find.byKey(const Key('me-open-balance')));
-      final experience = tester.getRect(find.text('150 / 200 经验'));
+      final experience = tester.getRect(find.text('升级还差 50 经验'));
       final progress = tester.getRect(find.byType(LinearProgressIndicator));
-      expect(progress.center.dy, closeTo(experience.center.dy, 1));
+      expect(find.byKey(const Key('me-edit-avatar')), findsOneWidget);
+      expect(find.byKey(const Key('me-edit-identity')), findsOneWidget);
+      expect(find.byKey(const Key('me-recent-reading')), findsOneWidget);
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byType(LinearProgressIndicator),
+            )
+            .value,
+        .5,
+      );
       expect(progress.left, closeTo(bio.left, 1));
       expect(experience.right, closeTo(balance.right, 1));
-      expect(experience.left - progress.right, closeTo(8, 1));
+      if (visual.scale == 1) {
+        expect(progress.center.dy, closeTo(experience.center.dy, 1));
+        expect(experience.left - progress.right, closeTo(8, 1));
+      } else {
+        expect(progress.top - experience.bottom, closeTo(8, 1));
+        expect(progress.right, closeTo(balance.right, 1));
+      }
       expect(experience.top - bio.bottom, inInclusiveRange(8, 12));
       if (visual.scale == 1) {
         final avatar = tester.getRect(

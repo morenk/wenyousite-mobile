@@ -24,6 +24,7 @@ import 'package:wenyousite_mobile/features/social/post_bookmarks.dart';
 import 'package:wenyousite_mobile/features/social/presentation/bookmark_list_page.dart';
 import 'package:wenyousite_mobile/features/social/presentation/user_relation_list_page.dart';
 import 'package:wenyousite_mobile/features/stickers/presentation/sticker_collection_page.dart';
+import 'package:wenyousite_mobile/features/threads/presentation/recent_reading_page.dart';
 import 'package:wenyousite_mobile/features/users/presentation/me_content_dashboard.dart';
 import 'package:wenyousite_mobile/features/users/presentation/me_page.dart';
 import 'package:wenyousite_mobile/features/users/presentation/public_user_page.dart';
@@ -104,6 +105,11 @@ List<RouteBase> buildAccountRoutes(Ref ref) => [
         userId: state.pathParameters['userId']!,
       ),
     ),
+  ),
+  GoRoute(
+    path: AppRoutePaths.recentReading,
+    name: AppRouteNames.recentReading,
+    builder: (context, state) => const RecentReadingPage(),
   ),
   GoRoute(
     path: AppRoutePaths.meEdit,

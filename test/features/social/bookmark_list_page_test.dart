@@ -496,7 +496,19 @@ void main() {
           );
           expect(filter.left, card.left);
           expect(filter.width, card.width);
-          expect(card.top - filter.bottom, 8);
+          final tools = tester.getRect(
+            find.byKey(const Key('bookmark-browse-tools')),
+          );
+          expect(tools.top, filter.bottom);
+          expect(
+            tester.getRect(find.byKey(const Key('bookmark-search'))).left,
+            greaterThanOrEqualTo(tools.left),
+          );
+          expect(
+            tester.getRect(find.byKey(const Key('bookmark-order'))).right,
+            lessThanOrEqualTo(tools.right),
+          );
+          expect(card.top - tools.bottom, 8);
           final count = tester.getRect(
             find.byKey(const Key('bookmark-folder-count')),
           );

@@ -110,6 +110,47 @@ void registerMePageSettingsLayoutCases() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('头像与昵称直达同一编辑页，返回后仍可从足迹打开最近阅读', (tester) async {
+    final container = await mePageTestAuthenticatedContainer(
+      MePageTestFakeMeProfileRepository(),
+    );
+    addTearDown(container.dispose);
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (_, _) => const MePage()),
+        GoRoute(
+          path: AppRoutePaths.meEdit,
+          name: AppRouteNames.meEdit,
+          builder: (_, _) => const MeEditPage(),
+        ),
+        GoRoute(
+          path: AppRoutePaths.recentReading,
+          name: AppRouteNames.recentReading,
+          builder: (_, _) => const Scaffold(body: Text('最近阅读')),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final entry in ['me-edit-avatar', 'me-edit-identity']) {
+      await tester.tap(find.byKey(Key(entry)));
+      await tester.pumpAndSettle();
+      expect(find.byType(MeEditPage), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(MePage), findsOneWidget);
+    }
+    await tester.tap(find.byKey(const Key('me-recent-reading')));
+    await tester.pumpAndSettle();
+    expect(find.text('最近阅读'), findsOneWidget);
+  });
+
   testWidgets('设置的编辑资料列表项复用既有编辑页并可返回设置', (tester) async {
     final container = await mePageTestAuthenticatedContainer(
       MePageTestFakeMeProfileRepository(),

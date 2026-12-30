@@ -45,6 +45,7 @@ class WenyouPrimaryActionRow extends StatelessWidget {
 class WenyouAsyncIconButton extends StatelessWidget {
   const WenyouAsyncIconButton({
     required this.icon,
+    this.filled = false,
     required this.label,
     required this.onPressed,
     this.isLoading = false,
@@ -55,6 +56,7 @@ class WenyouAsyncIconButton extends StatelessWidget {
   });
 
   final String icon;
+  final bool filled;
   final String label;
   final VoidCallback? onPressed;
   final bool isLoading;
@@ -100,7 +102,12 @@ class WenyouAsyncIconButton extends StatelessWidget {
                   ),
                 ),
               )
-            : WenyouIcon(icon),
+            : WenyouIcon(
+                icon,
+                variant: filled
+                    ? WenyouIconVariant.filled
+                    : WenyouIconVariant.outline,
+              ),
       ),
     );
   }

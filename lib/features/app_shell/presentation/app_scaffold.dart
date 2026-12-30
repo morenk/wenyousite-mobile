@@ -10,6 +10,7 @@ import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/application/background_execution.dart';
 import 'package:wenyousite_mobile/core/application/background_online_reminders.dart';
 import 'package:wenyousite_mobile/core/application/background_reminder_preference.dart';
+import 'package:wenyousite_mobile/core/application/home_reselect.dart';
 import 'package:wenyousite_mobile/core/diagnostics/debug_diagnostic_console.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/network/session_controller.dart';
@@ -204,6 +205,13 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
                 return;
               }
               final targetShellIndex = index > 2 ? index - 1 : index;
+              if (targetShellIndex == 0 &&
+                  shellIndex == 0 &&
+                  GoRouterState.of(context).uri.path ==
+                      AppRouteLocations.home) {
+                ref.read(homeReselectProvider.notifier).state++;
+                return;
+              }
               if (targetShellIndex == 2) {
                 if (shellIndex == 2) return;
                 _openMessages(context, session, messagesEnabled);
@@ -241,9 +249,8 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
                 selectedIcon: WenyouIcon(WenyouIconIds.navigationMoments),
                 label: '动态',
               ),
-              const NavigationDestination(
-                icon: _PublishNavigationIcon(),
-                selectedIcon: _PublishNavigationIcon(),
+              NavigationDestination(
+                icon: _PublishNavigationIcon(open: handle.isOpen),
                 label: '发布',
               ),
               NavigationDestination(
@@ -473,14 +480,16 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
 }
 
 class _PublishNavigationIcon extends StatelessWidget {
-  const _PublishNavigationIcon();
+  const _PublishNavigationIcon({required this.open});
+  final bool open;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
     return Semantics(
       button: true,
-      label: '发布内容',
+      label: open ? '关闭发布菜单' : '发布内容',
+      expanded: open,
       child: Container(
         key: const Key('global-publish'),
         width: 42,
@@ -489,10 +498,17 @@ class _PublishNavigationIcon extends StatelessWidget {
           color: tokens.actionSurface,
           borderRadius: BorderRadius.circular(tokens.radiusControl),
         ),
-        child: WenyouIcon(
-          WenyouIconIds.actionAdd,
-          color: tokens.onActionSurface,
-          size: 26,
+        child: AnimatedRotation(
+          turns: open ? 0.125 : 0,
+          duration: wenyouMotionDuration(
+            context,
+            WenyouFoundationMotion.standard,
+          ),
+          child: WenyouIcon(
+            WenyouIconIds.actionAdd,
+            color: tokens.onActionSurface,
+            size: 26,
+          ),
         ),
       ),
     );

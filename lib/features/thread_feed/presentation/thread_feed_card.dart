@@ -99,7 +99,9 @@ class ThreadFeedCard extends StatelessWidget {
                     query: searchQuery,
                     key: Key('home-thread-preview-${thread.id}'),
                     maxLines: 4,
-                    style: Theme.of(context).textTheme.wenyouCompactBody,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.wenyouCompactBody.copyWith(height: 1.55),
                   ),
                 ],
                 if (!dense) SizedBox(height: tokens.space8),
@@ -121,7 +123,9 @@ class ThreadFeedCard extends StatelessWidget {
   }
 
   Widget _title(BuildContext context) {
-    final style = Theme.of(context).textTheme.wenyouListTitle;
+    final style = Theme.of(
+      context,
+    ).textTheme.wenyouListTitle.copyWith(fontWeight: FontWeight.w700);
     final title = wenyouSearchText(
       thread.title,
       query: searchQuery,
@@ -261,6 +265,15 @@ class _HomeStatusLine extends ConsumerWidget {
     final tokens = context.wenyouTokens;
     final personal = _viewerLabels(thread, ref);
     final caption = Theme.of(context).textTheme.wenyouCaption;
+    final statusStyle = caption.copyWith(
+      color: switch (thread.status) {
+        ThreadFeedStatus.recruiting => tokens.success,
+        ThreadFeedStatus.closed => tokens.warning,
+        ThreadFeedStatus.finished => tokens.info,
+        ThreadFeedStatus.unknown => tokens.mutedText,
+      },
+      fontWeight: FontWeight.w600,
+    );
     final emphasis = caption.copyWith(
       color: tokens.brandForeground,
       fontWeight: FontWeight.w600,
@@ -277,12 +290,7 @@ class _HomeStatusLine extends ConsumerWidget {
         children: [
           if (category?.label case final label?)
             Text(label, style: caption.copyWith(color: tokens.mutedText)),
-          Text(
-            thread.status.label,
-            style: thread.status == ThreadFeedStatus.recruiting
-                ? emphasis
-                : caption.copyWith(color: tokens.mutedText),
-          ),
+          Text(thread.status.label, style: statusStyle),
           for (final label in personal) Text(label, style: emphasis),
           if (thread.isPinned) Text('置顶', style: emphasis),
         ],
@@ -310,12 +318,7 @@ class _HomeStatusLine extends ConsumerWidget {
                 TextSpan(
                   children: [
                     if (showCategory) ...[TextSpan(text: label), separator],
-                    TextSpan(
-                      text: status,
-                      style: thread.status == ThreadFeedStatus.recruiting
-                          ? emphasis
-                          : null,
-                    ),
+                    TextSpan(text: status, style: statusStyle),
                   ],
                 ),
                 key: Key('home-thread-context-${thread.id}'),

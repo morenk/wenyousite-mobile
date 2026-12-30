@@ -10,6 +10,7 @@ import 'package:wenyousite_mobile/core/application/thread_font_preference.dart';
 import 'package:wenyousite_mobile/core/config/app_environment.dart';
 import 'package:wenyousite_mobile/core/diagnostics/debug_diagnostic_console.dart';
 import 'package:wenyousite_mobile/core/diagnostics/diagnostic_bootstrap.dart';
+import 'package:wenyousite_mobile/core/storage/interaction_feedback.dart';
 import 'package:wenyousite_mobile/core/storage/shared_preferences_appearance_store.dart';
 import 'package:wenyousite_mobile/core/storage/shared_preferences_background_reminder_store.dart';
 import 'package:wenyousite_mobile/core/storage/shared_preferences_data_saver_store.dart';
@@ -45,6 +46,7 @@ Future<void> main() async {
   const backgroundReminderStore = SharedPreferencesBackgroundReminderStore();
   final initialBackgroundReminder =
       await loadInitialBackgroundReminderPreference(backgroundReminderStore);
+  await InteractionFeedback.device.load();
   runApp(
     ProviderScope(
       overrides: [

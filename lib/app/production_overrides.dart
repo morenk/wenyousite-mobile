@@ -83,9 +83,11 @@ import 'package:wenyousite_mobile/features/settings/application/settings_reposit
 import 'package:wenyousite_mobile/features/settings/data/account_deletion_repository.dart';
 import 'package:wenyousite_mobile/features/settings/data/credential_security_repository.dart';
 import 'package:wenyousite_mobile/features/settings/data/login_session_repository.dart';
+import 'package:wenyousite_mobile/features/social/application/bookmark_notes.dart';
 import 'package:wenyousite_mobile/features/social/application/user_relation_list_controller.dart';
 import 'package:wenyousite_mobile/features/social/data/bookmark_list_repository.dart';
 import 'package:wenyousite_mobile/features/social/data/post_bookmark_repository.dart';
+import 'package:wenyousite_mobile/features/social/data/secure_bookmark_notes.dart';
 import 'package:wenyousite_mobile/features/social/data/thread_interaction_repository.dart';
 import 'package:wenyousite_mobile/features/social/data/thread_subscription_repository.dart';
 import 'package:wenyousite_mobile/features/social/data/user_relation_list_repository.dart';
@@ -272,6 +274,9 @@ List<Override> productionProviderOverrides() => [
     (ref) => ref.watch(apiBookmarkListRepositoryProvider),
   ),
   postBookmarkActionBuilderProvider.overrideWithValue(postBookmarkAction),
+  bookmarkNotesProvider.overrideWith(
+    (ref) => SecureBookmarkNotes(ref.watch(secureStorageProvider)),
+  ),
   postBookmarkRepositoryProvider.overrideWith(
     (ref) => ref.watch(apiPostBookmarkRepositoryProvider),
   ),

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
+import 'package:wenyousite_mobile/core/storage/interaction_feedback.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_compact_action_content.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
 
@@ -104,7 +107,12 @@ class WenyouInteractionToggle extends StatelessWidget {
           color: Colors.transparent,
           borderRadius: BorderRadius.circular(tokens.radiusControl),
           child: InkWell(
-            onTap: enabled ? onPressed : null,
+            onTap: enabled
+                ? () {
+                    unawaited(InteractionFeedback.device.pulse());
+                    onPressed!();
+                  }
+                : null,
             borderRadius: BorderRadius.circular(tokens.radiusControl),
             overlayColor: WidgetStateProperty.resolveWith((states) {
               if (states.contains(WidgetState.pressed)) {

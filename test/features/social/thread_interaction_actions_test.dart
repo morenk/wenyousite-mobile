@@ -63,7 +63,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('已喜欢 13'), findsOneWidget);
     expect(totalRefreshes, 0);
-    expect(find.text('已喜欢这个主题。'), findsOneWidget);
+    expect(find.text('已喜欢这个主题。'), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
 
