@@ -48,6 +48,7 @@ class ThreadFeedCard extends StatelessWidget {
       label: '打开主题：${thread.title}，作者 ${thread.ownerName}',
       onTap: onTap,
       child: Card(
+        color: context.wenyouFeedSurface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(tokens.radiusCard),
           side: BorderSide(color: tokens.border),

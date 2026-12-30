@@ -96,14 +96,17 @@ class ReplyTargetTitle extends ConsumerWidget {
         constraints: BoxConstraints(minHeight: tokens.minimumTouchTarget),
         child: Row(
           children: [
-            ExcludeSemantics(
-              child: WenyouAvatar(
-                username: destination.name,
-                avatarUrl: destination.avatarUrl,
-                size: 28,
+            // 放大文字时优先给回复目标、楼号和查看原文留足空间。
+            if (!large) ...[
+              ExcludeSemantics(
+                child: WenyouAvatar(
+                  username: destination.name,
+                  avatarUrl: destination.avatarUrl,
+                  size: 28,
+                ),
               ),
-            ),
-            SizedBox(width: tokens.space8),
+              SizedBox(width: tokens.space8),
+            ],
             Expanded(
               child: Column(
                 mainAxisSize: MainAxisSize.min,

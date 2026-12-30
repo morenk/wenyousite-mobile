@@ -8,6 +8,46 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 
+/// 左滑、长按和可见的更多按钮共用操作面板。手势本身不移动或取消收藏。
+class BookmarkManageGestures extends StatefulWidget {
+  const BookmarkManageGestures({
+    required this.onManage,
+    required this.child,
+    super.key,
+  });
+  final VoidCallback? onManage;
+  final Widget child;
+
+  @override
+  State<BookmarkManageGestures> createState() => _BookmarkManageGesturesState();
+}
+
+class _BookmarkManageGesturesState extends State<BookmarkManageGestures> {
+  double _distance = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onManage != null;
+    return GestureDetector(
+      excludeFromSemantics: true,
+      onLongPress: widget.onManage,
+      onHorizontalDragStart: enabled ? (_) => _distance = 0 : null,
+      onHorizontalDragUpdate: enabled
+          ? (event) => _distance += event.delta.dx
+          : null,
+      onHorizontalDragEnd: !enabled
+          ? null
+          : (_) {
+              if (_distance <= -context.wenyouTokens.minimumTouchTarget &&
+                  ModalRoute.isCurrentOf(context) != false) {
+                widget.onManage?.call();
+              }
+            },
+      child: widget.child,
+    );
+  }
+}
+
 enum _BookmarkOrder { original, reverse, title }
 
 typedef BookmarkView = ({bool searching, bool managedPaging});

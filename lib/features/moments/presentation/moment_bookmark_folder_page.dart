@@ -193,21 +193,25 @@ class _MomentBookmarkFolderPageState
             : _footer(context, state, provider),
         itemBuilder: (context, index) {
           final card = visible[index];
-          return Builder(
-            builder: (cardContext) => MomentWaterfallCard(
-              moment: card,
-              managePending: state.pendingMomentId == card.id,
-              manageEnabled: !state.isBusy,
-              onTap: () => context.pushNamed(
-                'moment-detail',
-                pathParameters: {'momentId': card.id},
-                extra: WenyouCardOrigin.capture(cardContext),
+          void manage() => _manage(card, provider, folderName);
+          return BookmarkManageGestures(
+            onManage: state.isBusy ? null : manage,
+            child: Builder(
+              builder: (cardContext) => MomentWaterfallCard(
+                moment: card,
+                managePending: state.pendingMomentId == card.id,
+                manageEnabled: !state.isBusy,
+                onTap: () => context.pushNamed(
+                  'moment-detail',
+                  pathParameters: {'momentId': card.id},
+                  extra: WenyouCardOrigin.capture(cardContext),
+                ),
+                onAuthorTap: () => context.pushNamed(
+                  'user-profile',
+                  pathParameters: {'userId': card.author.id},
+                ),
+                onManage: manage,
               ),
-              onAuthorTap: () => context.pushNamed(
-                'user-profile',
-                pathParameters: {'userId': card.author.id},
-              ),
-              onManage: () => _manage(card, provider, folderName),
             ),
           );
         },

@@ -45,7 +45,7 @@ class MomentWaterfallCard extends StatelessWidget {
       container: true,
       explicitChildNodes: true,
       child: Material(
-        color: tokens.panel,
+        color: context.wenyouFeedSurface,
         shape: shape,
         clipBehavior: Clip.antiAlias,
         child: Column(

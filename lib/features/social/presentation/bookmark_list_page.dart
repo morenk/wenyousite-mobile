@@ -352,27 +352,30 @@ class _BookmarkThreadListItem extends StatelessWidget {
     final onManage = disableActions || isMoving || isRemoving
         ? null
         : () => _manage(context);
-    return ThreadFeedCard(
-      key: ValueKey('bookmark-thread-${item.threadId}'),
-      thread: _threadModel(item),
-      category: category,
-      onTap: () => context.pushNamed(
-        'thread-detail',
-        pathParameters: {'threadId': item.threadId},
-        extra: WenyouCardOrigin.capture(context),
-      ),
-      onTagTap: (tag) =>
-          context.pushNamed('tag-threads', pathParameters: {'tagId': tag.id}),
-      trailing: WenyouAsyncIconButton(
-        key: ValueKey('bookmark-manage-${item.bookmarkId}'),
-        label: '管理收藏',
-        semanticLabel: '管理收藏：${item.title}',
-        loadingLabel: isMoving
-            ? '正在移动收藏：${item.title}'
-            : '正在取消收藏：${item.title}',
-        isLoading: isMoving || isRemoving,
-        onPressed: onManage,
-        icon: WenyouIconIds.actionMore,
+    return BookmarkManageGestures(
+      onManage: onManage,
+      child: ThreadFeedCard(
+        key: ValueKey('bookmark-thread-${item.threadId}'),
+        thread: _threadModel(item),
+        category: category,
+        onTap: () => context.pushNamed(
+          'thread-detail',
+          pathParameters: {'threadId': item.threadId},
+          extra: WenyouCardOrigin.capture(context),
+        ),
+        onTagTap: (tag) =>
+            context.pushNamed('tag-threads', pathParameters: {'tagId': tag.id}),
+        trailing: WenyouAsyncIconButton(
+          key: ValueKey('bookmark-manage-${item.bookmarkId}'),
+          label: '管理收藏',
+          semanticLabel: '管理收藏：${item.title}',
+          loadingLabel: isMoving
+              ? '正在移动收藏：${item.title}'
+              : '正在取消收藏：${item.title}',
+          isLoading: isMoving || isRemoving,
+          onPressed: onManage,
+          icon: WenyouIconIds.actionMore,
+        ),
       ),
     );
   }

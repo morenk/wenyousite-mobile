@@ -429,6 +429,14 @@ class WenyouThemeTokens extends ThemeExtension<WenyouThemeTokens> {
 }
 
 extension WenyouThemeContext on BuildContext {
+  /// 夜间信息流略提亮卡片底色，保留主题边框和正文对比。
+  Color get wenyouFeedSurface {
+    final tokens = wenyouTokens;
+    return Theme.of(this).brightness == Brightness.dark
+        ? Color.lerp(tokens.panel, tokens.softPanel, 0.6)!
+        : tokens.panel;
+  }
+
   WenyouThemeTokens get wenyouTokens =>
       Theme.of(this).extension<WenyouThemeTokens>() ??
       (Theme.of(this).brightness == Brightness.dark
