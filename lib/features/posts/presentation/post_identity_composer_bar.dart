@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_feedback.dart';
@@ -5,7 +7,7 @@ import 'package:wenyousite_mobile/features/posts/application/post_identity_selec
 import 'package:wenyousite_mobile/features/thread_identity/identity_models.dart';
 import 'package:wenyousite_mobile/features/thread_identity/identity_widgets.dart';
 
-class PostIdentityComposerBar extends StatelessWidget {
+class PostIdentityComposerBar extends StatefulWidget {
   const PostIdentityComposerBar({
     required this.selection,
     required this.locked,
@@ -15,6 +17,38 @@ class PostIdentityComposerBar extends StatelessWidget {
   final PostIdentitySelection selection;
   final bool locked;
   final ValueChanged<String?> onSettings;
+
+  @override
+  State<PostIdentityComposerBar> createState() =>
+      _PostIdentityComposerBarState();
+}
+
+class _PostIdentityComposerBarState extends State<PostIdentityComposerBar> {
+  Timer? _feedback;
+  PostIdentitySelection get selection => widget.selection;
+  bool get locked => widget.locked;
+
+  @override
+  void dispose() {
+    _feedback?.cancel();
+    super.dispose();
+  }
+
+  void _select(String? id) {
+    if (locked || selection.loading || selection.identityId == id) return;
+    selection.select(
+      id == null ? PostIdentityMode.account : PostIdentityMode.rp,
+      id: id,
+    );
+    if (selection.identityId != id) return;
+    // 回复弹层覆盖外层 Scaffold，反馈放在身份名旁，不遮挡正文和键盘。
+    _feedback?.cancel();
+    setState(() {
+      _feedback = Timer(const Duration(milliseconds: 1500), () {
+        if (mounted) setState(() => _feedback = null);
+      });
+    });
+  }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -66,12 +100,10 @@ class PostIdentityComposerBar extends StatelessWidget {
             canEdit: identity.canEdit,
             limit: selection.collection!.limit,
             enabled: enabled,
-            onSelected: (id) => selection.select(
-              id == null ? PostIdentityMode.account : PostIdentityMode.rp,
-              id: id,
-            ),
-            onEdit: onSettings,
-            onCreate: () => onSettings(null),
+            justSwitched: _feedback != null,
+            onSelected: _select,
+            onEdit: widget.onSettings,
+            onCreate: () => widget.onSettings(null),
           ),
           if (!locked && selection.failure != null) ...[
             SizedBox(height: tokens.space4),

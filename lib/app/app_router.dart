@@ -94,7 +94,10 @@ String? resolveSessionRedirect({
   }
   final access = AppRouteAccessPolicy.forLocation(matchedLocation);
   final isGuestOnlyAuth = access == AppRouteAccess.guestOnly;
-  if (session.status == SessionStatus.invalidated && !isGuestOnlyAuth) {
+  // 被撤销的会话仍需通过公开表单申诉，申诉凭据由该页独立获取。
+  if (session.status == SessionStatus.invalidated &&
+      !isGuestOnlyAuth &&
+      matchedLocation != AppRoutePaths.moderationAppeals) {
     return AppRouteLocations.login(returnTo: uri.toString());
   }
   if (!session.isAuthenticated && access == AppRouteAccess.authenticated) {

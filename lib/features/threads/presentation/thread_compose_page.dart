@@ -468,7 +468,11 @@ class _ThreadComposePageState extends ConsumerState<ThreadComposePage>
                                         )
                                         .autoSaveToolbarLabel,
                               characterCount: _editorSession.characterCount,
-                              characterLimit: 10000,
+                              characterLimit:
+                                  _editorSession.maximumSerializedLength,
+                              accountId: _pendingImages.isCurrent
+                                  ? _pendingImages.accountId
+                                  : null,
                               toolbarController: _toolbarController,
                             ),
                           ],

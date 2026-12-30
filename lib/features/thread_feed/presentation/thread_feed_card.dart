@@ -259,25 +259,40 @@ class _HomeStatusLine extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: Text.rich(
-            TextSpan(
-              children: [
-                if (category?.label case final label?) ...[
-                  TextSpan(text: label),
-                  separator,
-                ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final label = category?.label;
+              final status = thread.status.label;
+              final em = MediaQuery.textScalerOf(
+                context,
+              ).scale(caption.fontSize!);
+              // 右侧时间占用宽度随内容变化，空间不足时优先保留完整的招募状态。
+              final showCategory =
+                  label != null &&
+                  constraints.maxWidth >=
+                      (label.characters.length +
+                              status.characters.length +
+                              (largeText ? 1 : 2)) *
+                          em;
+              return Text.rich(
                 TextSpan(
-                  text: thread.status.label,
-                  style: thread.status == ThreadFeedStatus.recruiting
-                      ? emphasis
-                      : null,
+                  children: [
+                    if (showCategory) ...[TextSpan(text: label), separator],
+                    TextSpan(
+                      text: status,
+                      style: thread.status == ThreadFeedStatus.recruiting
+                          ? emphasis
+                          : null,
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            key: Key('home-thread-context-${thread.id}'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: caption.copyWith(color: tokens.mutedText),
+                key: Key('home-thread-context-${thread.id}'),
+                semanticsLabel: label == null ? status : '$label·$status',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: caption.copyWith(color: tokens.mutedText),
+              );
+            },
           ),
         ),
         if (thread.isPinned) ...[
@@ -326,10 +341,15 @@ class _ThreadMetadata extends StatelessWidget {
         : _ThreadContextLine(thread: thread, category: category);
     return LayoutBuilder(
       builder: (context, constraints) {
-        // 字号放大时先给昵称一整行，等级紧随昵称，时间移到状态行的右端。
+        // 昵称短且仍能容纳时间和等级时，保留完整的分类和状态行。
         final narrow = constraints.maxWidth < em * 14;
-        final stackTime =
+        final timeBelow =
             narrow &&
+            !(dense &&
+                thread.ownerName.characters.length <= 2 &&
+                constraints.maxWidth >= em * 9);
+        final stackTime =
+            timeBelow &&
             (thread.isPinned ||
                 thread.isPrivate ||
                 !thread.isPublished ||
@@ -352,11 +372,11 @@ class _ThreadMetadata extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (!narrow) ...[SizedBox(width: tokens.space12), time],
+                if (!timeBelow) ...[SizedBox(width: tokens.space12), time],
               ],
             ),
             SizedBox(height: tokens.space4),
-            if (narrow && !stackTime)
+            if (timeBelow && !stackTime)
               Row(
                 children: [
                   Expanded(child: status),

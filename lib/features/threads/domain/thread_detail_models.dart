@@ -226,6 +226,8 @@ class ThreadReplyModel {
     required this.isDeleted,
     this.version = 1,
     this.replyToUsername,
+    this.replyToPostId,
+    this.replyNumber,
   });
 
   final String id;
@@ -236,6 +238,8 @@ class ThreadReplyModel {
   final bool isDeleted;
   final int version;
   final String? replyToUsername;
+  final String? replyToPostId;
+  final int? replyNumber;
 }
 
 class ThreadFloorModel {

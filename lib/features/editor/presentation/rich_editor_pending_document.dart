@@ -7,6 +7,12 @@ import 'package:wenyousite_mobile/features/editor/presentation/rich_editor_sessi
 import 'package:wenyousite_mobile/features/media/domain/media_upload_models.dart';
 
 extension RichEditorPendingDocument on RichEditorSession {
+  int get imageCount => controller.document
+      .toDelta()
+      .operations
+      .where((op) => _imageUrl(op.data) != null)
+      .length;
+
   Set<String> get localImageIds {
     return {
       for (final op in controller.document.toDelta().toList())

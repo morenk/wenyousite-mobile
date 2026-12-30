@@ -4,6 +4,7 @@ import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_content.dart';
+import 'package:wenyousite_mobile/core/markdown/markdown_delta_codec.dart';
 import 'package:wenyousite_mobile/core/media/media_audio.dart';
 import 'package:wenyousite_mobile/core/media/media_display.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_confirmation_dialog.dart';
@@ -415,19 +416,36 @@ class _DraftSlotCard extends ConsumerWidget {
 
   Widget _savedSlot(BuildContext context, WidgetRef ref, ContentDraft item) {
     final tokens = context.wenyouTokens;
+    final caption = Theme.of(
+      context,
+    ).textTheme.wenyouCaption.copyWith(color: tokens.mutedText);
+    final images = MarkdownDeltaCodec.decode(item.content, imageAlignment: true)
+        .delta
+        .operations
+        .where((op) {
+          final data = op.data;
+          return data is Map && data.containsKey(MarkdownDeltaCodec.imageEmbed);
+        })
+        .length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(height: tokens.space4),
-        Align(
-          alignment: Alignment.centerRight,
-          child: WenyouTimeText(
-            value: item.updatedAt,
-            semanticsPrefix: '更新于 ',
-            style: Theme.of(
-              context,
-            ).textTheme.wenyouCaption.copyWith(color: tokens.mutedText),
-          ),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: tokens.space8,
+          children: [
+            Text(
+              '${item.content.runes.length} 字 · $images 张图片',
+              style: caption,
+            ),
+            WenyouTimeText(
+              value: item.updatedAt,
+              semanticsPrefix: '更新于 ',
+              style: caption,
+            ),
+          ],
         ),
         SizedBox(height: tokens.space4),
         Text(

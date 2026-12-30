@@ -635,6 +635,14 @@ class ThreadDetailController extends StateNotifier<ThreadDetailState> {
       );
       if (!current()) return null;
       final id = result.page.targetId;
+      if (result.page.items.any((item) => item.id == id && item.isDeleted)) {
+        throw const ApiFailure(
+          httpStatus: 404,
+          source: FailureSource.expected,
+          reason: FailureReason.notFound,
+          recoveryAction: FailureRecoveryAction.refresh,
+        );
+      }
       if (id == null ||
           (postId != null && id != postId) ||
           !result.page.items.any((item) => item.id == id)) {

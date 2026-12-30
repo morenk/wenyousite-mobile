@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
 import 'package:wenyousite_mobile/features/users/application/me_profile_controller.dart';
 import 'package:wenyousite_mobile/features/users/application/user_repository_ports.dart';
 import 'package:wenyousite_mobile/features/users/domain/me_profile_models.dart';
@@ -10,7 +11,10 @@ void main() {
   testWidgets('返回保活的我的页和前台恢复会重读经验，隐藏页与卸载后不请求', (tester) async {
     final repository = _Repository();
     final container = ProviderContainer(
-      overrides: [meProfileRepositoryProvider.overrideWithValue(repository)],
+      overrides: [
+        authenticatedViewerProvider.overrideWithValue(true),
+        meProfileRepositoryProvider.overrideWithValue(repository),
+      ],
     );
     addTearDown(container.dispose);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);

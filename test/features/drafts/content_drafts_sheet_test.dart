@@ -16,6 +16,40 @@ import '../../support/deterministic_test_fonts.dart';
 void main() {
   setUpAll(loadDeterministicTestFonts);
 
+  testWidgets('正文草稿元信息按码点统计并排除代码里的图片字面量', (tester) async {
+    const source =
+        '夏夜😀\n\n![月亮](https://cdn.example.com/moon.png)\n\n`![代码](https://cdn.example.com/a.png)`';
+    final controller = await _readyController([
+      _draft(slot: 1, content: source),
+    ]);
+    await _pumpSheet(tester, controller, currentContent: '当前正文');
+    expect(find.text('84 字 · 1 张图片'), findsOneWidget);
+  });
+
+  for (final dark in [false, true]) {
+    final mode = dark ? 'dark' : 'light';
+    testWidgets('正文草稿元信息重复图片与更新时间 320 $mode', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      const source =
+          '白夜的故事\n\n![图片](https://cdn.example.com/moon.png)\n\n![图片](https://cdn.example.com/moon.png)';
+      final controller = await _readyController([
+        _draft(slot: 1, content: source, updatedAt: DateTime(2025, 8, 10)),
+      ]);
+      await _pumpSheet(tester, controller, currentContent: '当前正文', dark: dark);
+      expect(find.text('${source.runes.length} 字 · 2 张图片'), findsOneWidget);
+      expect(find.text('2025-08-10'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('更新于')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await expectLater(
+        find.byType(ContentDraftsSheet),
+        matchesGoldenFile('goldens/writing_drafts_320_$mode.png'),
+      );
+    });
+  }
+
   testWidgets('正文草稿列表复用颜色摘要并保留代码字面', (tester) async {
     const source =
         '<span data-wenyou-color-v1="#D14343">**中文😀** `a < b`</span>';
@@ -508,6 +542,7 @@ Future<void> _pumpSheet(
   ValueChanged<String>? onRestore,
   ValueChanged<Map<String, MediaDisplay>>? onRestoreDisplays,
   double textScale = 1,
+  bool dark = false,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -517,7 +552,8 @@ Future<void> _pumpSheet(
         ),
       ],
       child: MaterialApp(
-        theme: AppTheme.light,
+        theme: dark ? AppTheme.dark : AppTheme.light,
+        debugShowCheckedModeBanner: false,
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(
             context,
@@ -652,6 +688,7 @@ ContentDraft _draft({
   required int slot,
   String content = '云端旧正文',
   int version = 3,
+  DateTime? updatedAt,
 }) {
   return ContentDraft(
     id: 'draft-$slot',
@@ -660,6 +697,6 @@ ContentDraft _draft({
     content: content,
     version: version,
     createdAt: DateTime.utc(2026, 8, 9),
-    updatedAt: DateTime.utc(2026, 8, 10),
+    updatedAt: updatedAt ?? DateTime.utc(2026, 8, 10),
   );
 }

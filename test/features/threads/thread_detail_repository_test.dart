@@ -129,6 +129,8 @@ void main() {
     expect(reply.body.diceRolls.single.results, [2, 3]);
     expect(reply.body.diceRolls.single.total, 5);
     expect(reply.replyToUsername, '被回复用户');
+    expect(reply.replyToPostId, 'reply-target');
+    expect(reply.replyNumber, 13);
     expect(reply.createdAt, DateTime.utc(2026, 8, 9, 13, 5));
     expect(reply.isDeleted, isTrue);
   });
@@ -758,6 +760,7 @@ ReplyResponseDto _reply() {
       ..authorId = 'reply-author'
       ..kind = ReplyResponseDtoKindEnum.FLOOR
       ..parentPostId = 'floor-7'
+      ..replyNumber = 13
       ..replyToPostId = 'reply-target'
       ..content = '回复正文 {{dice:REPLY-ROLL}}'
       ..diceRolls.add(

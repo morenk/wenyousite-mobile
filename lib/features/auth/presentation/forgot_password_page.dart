@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/application/credential_input_policy.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_access_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/auth/application/password_recovery_controller.dart';
 import 'package:wenyousite_mobile/features/auth/presentation/reset_password_page.dart';
@@ -59,76 +60,68 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
     final state = ref.watch(passwordRecoveryControllerProvider(_providerSeed));
-    return Scaffold(
-      appBar: AppBar(title: const Text('找回密码')),
-      body: WenyouPageBody(
-        maxWidth: 480,
-        child: WenyouPanel(
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const WenyouSectionHeader(
-                  title: '通过注册邮箱找回',
-                  subtitle: '为保护账号，页面不会显示邮箱是否已注册。',
-                ),
-                SizedBox(height: tokens.space24),
-                TextFormField(
-                  key: const Key('forgot-password-email'),
-                  controller: _emailController,
-                  enabled: !state.isBusy,
-                  autofillHints: const [AutofillHints.email],
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.done,
-                  onFieldSubmitted: state.isBusy ? null : (_) => _requestCode(),
-                  decoration: const InputDecoration(
-                    labelText: '注册邮箱',
-                    prefixIcon: WenyouIcon(WenyouIconIds.statusMail),
-                  ),
-                  validator: (value) => CredentialInputPolicy.validateEmail(
-                    value,
-                    emptyMessage: '请输入注册邮箱',
-                  ),
-                ),
-                if (state.failure != null) ...[
-                  SizedBox(height: tokens.space16),
-                  WenyouFailureBanner(
-                    failure: state.failure!,
-                    action: TextButton(
-                      onPressed: ref
-                          .read(
-                            passwordRecoveryControllerProvider(
-                              _providerSeed,
-                            ).notifier,
-                          )
-                          .clearFailure,
-                      child: const Text('知道了'),
-                    ),
-                  ),
-                ],
-                SizedBox(height: tokens.space24),
-                WenyouAsyncPrimaryButton(
-                  key: const Key('forgot-password-submit'),
-                  label: state.resendSecondsRemaining > 0
-                      ? '${state.resendSecondsRemaining} 秒后重试'
-                      : '发送重置验证码',
-                  loadingLabel: '正在发送验证码',
-                  icon: WenyouIconIds.actionSend,
-                  isLoading: state.isRequestingCode,
-                  onPressed: state.isBusy || state.resendSecondsRemaining > 0
-                      ? null
-                      : _requestCode,
-                ),
-                SizedBox(height: tokens.space8),
-                TextButton(
-                  key: const Key('forgot-password-login'),
-                  onPressed: state.isBusy ? null : _goToLogin,
-                  child: const Text('想起密码了？返回登录'),
-                ),
-              ],
+    return WenyouAccessScaffold(
+      title: '找回密码',
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextFormField(
+              key: const Key('forgot-password-email'),
+              controller: _emailController,
+              enabled: !state.isBusy,
+              autofillHints: const [AutofillHints.email],
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: state.isBusy || state.resendSecondsRemaining > 0
+                  ? null
+                  : (_) => _requestCode(),
+              decoration: const InputDecoration(
+                labelText: '注册邮箱',
+                prefixIcon: WenyouIcon(WenyouIconIds.statusMail),
+              ),
+              validator: (value) => CredentialInputPolicy.validateEmail(
+                value,
+                emptyMessage: '请输入注册邮箱',
+              ),
             ),
-          ),
+            if (state.failure != null) ...[
+              SizedBox(height: tokens.space16),
+              WenyouFailureBanner(
+                failure: state.failure!,
+                action: TextButton(
+                  onPressed: ref
+                      .read(
+                        passwordRecoveryControllerProvider(
+                          _providerSeed,
+                        ).notifier,
+                      )
+                      .clearFailure,
+                  child: const Text('知道了'),
+                ),
+              ),
+            ],
+            SizedBox(height: tokens.space24),
+            WenyouAsyncPrimaryButton(
+              key: const Key('forgot-password-submit'),
+              label: state.resendSecondsRemaining > 0
+                  ? '${state.resendSecondsRemaining} 秒后重试'
+                  : '发送重置验证码',
+              loadingLabel: '正在发送验证码',
+              icon: WenyouIconIds.actionSend,
+              isLoading: state.isRequestingCode,
+              onPressed: state.isBusy || state.resendSecondsRemaining > 0
+                  ? null
+                  : _requestCode,
+            ),
+            SizedBox(height: tokens.space12),
+            OutlinedButton(
+              key: const Key('forgot-password-login'),
+              onPressed: state.isBusy ? null : _goToLogin,
+              child: const Text('返回登录'),
+            ),
+          ],
         ),
       ),
     );

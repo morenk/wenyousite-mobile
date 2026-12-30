@@ -4,6 +4,7 @@ import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_atomic_text_editor.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
+import 'package:wenyousite_mobile/core/widgets/writing_length_hint.dart';
 
 class MomentComposeForm extends StatelessWidget {
   const MomentComposeForm({
@@ -38,12 +39,11 @@ class MomentComposeForm extends StatelessWidget {
           key: const Key('moment-compose-title'),
           controller: titleController,
           readOnly: !editable,
-          maxLength: 40,
+          buildCounter: WritingLengthHint.title(titleController, 40),
           textInputAction: TextInputAction.next,
           decoration: InputDecoration(
             labelText: '标题（必填）',
             hintText: '给这一刻起个标题',
-            counterText: '',
             suffixIcon: imageStrip != null
                 ? null
                 : IconButton(
@@ -96,6 +96,11 @@ class MomentComposeForm extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (contentController.failure == null)
+                  WritingLengthHint(
+                    count: contentController.markdown.trim().runes.length,
+                    limit: contentController.maximumMarkdownLength,
+                  ),
                 if (contentController.failure case final failure?) ...[
                   SizedBox(height: tokens.space8),
                   Text(

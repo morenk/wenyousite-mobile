@@ -667,7 +667,10 @@ void main() {
     );
     expect(tester.widget<Text>(time).data, matches(RegExp(r'^\d+ 分钟前$')));
     _expectTextFits(tester, time);
-    expect(tester.widget<Text>(contextLine).maxLines, 1);
+    final visibleStatus = tester.widget<Text>(contextLine);
+    expect(visibleStatus.maxLines, 1);
+    expect(visibleStatus.textSpan!.toPlainText(), contains('招募中'));
+    _expectTextFits(tester, contextLine);
     expect(preview.maxLines, 4);
   });
 
@@ -875,7 +878,11 @@ Future<void> _settleHomeBrandMark(WidgetTester tester) async {
 void _expectTextFits(WidgetTester tester, Finder finder) {
   final text = tester.widget<Text>(finder);
   final painter = TextPainter(
-    text: TextSpan(text: text.data, style: text.style),
+    text: TextSpan(
+      text: text.data,
+      style: text.style,
+      children: [?text.textSpan],
+    ),
     textDirection: Directionality.of(tester.element(finder)),
     textScaler: MediaQuery.textScalerOf(tester.element(finder)),
     maxLines: 1,

@@ -210,6 +210,7 @@ class _MomentComposePageState extends ConsumerState<_MomentComposeEditor>
         },
         bottomNavigationBar: _waitingToPublish
             ? MomentPublishWaitNotice(
+                total: _imageOrder.length,
                 pendingCount: _pendingImageUploads.length,
                 onCancelWait: _cancelPublishWait,
               )
@@ -272,6 +273,7 @@ class _MomentComposePageState extends ConsumerState<_MomentComposeEditor>
             ? IgnorePointer(
                 ignoring: !editable,
                 child: MomentComposeImageStrip(
+                  waitingToPublish: _waitingToPublish,
                   images: _images,
                   coverMediaId: _coverMediaId,
                   pendingImages: pendingImages,
@@ -347,7 +349,16 @@ class _MomentComposePageState extends ConsumerState<_MomentComposeEditor>
     final upload = _pendingImageUploads
         .where((item) => item.id == id)
         .firstOrNull;
-    if (upload == null || upload.active || _waitingToPublish) return;
+    if (upload == null ||
+        !upload.failed ||
+        upload.active ||
+        upload.failure?.canRetry == false ||
+        _waitingToPublish ||
+        _leaving ||
+        _suspended ||
+        !_composerState.canEditContent) {
+      return;
+    }
     unawaited(_runImageUpload(upload, allowTransfer: true));
   }
 

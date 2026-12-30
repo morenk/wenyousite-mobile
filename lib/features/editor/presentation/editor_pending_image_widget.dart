@@ -48,7 +48,7 @@ class EditorPendingImageWidget extends StatelessWidget {
                       title: delayed ? '图片准备较久' : '图片未完成',
                       retryLabel: delayed ? '继续等待' : '重试',
                       removeLabel: '移除图片',
-                      detail: state?.failure?.userMessage,
+                      detail: state?.failure?.resolvedPresentation.message,
                       canRetry:
                           item?.input != null &&
                           state?.failure?.canRetry != false &&
@@ -93,6 +93,29 @@ class EditorPendingImageWidget extends StatelessWidget {
 class EditorPublishWaiting extends StatelessWidget {
   const EditorPublishWaiting({required this.images, super.key});
   final EditorPendingImages images;
+
+  Widget? _batchStatus(BuildContext context) {
+    final pending = images.ids.length;
+    if (pending == 0) return null;
+    final total = images.imageCount;
+    if (total < 2) return null;
+    final tokens = context.wenyouTokens;
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: tokens.space12,
+        vertical: tokens.space4,
+      ),
+      child: ImageBatchStatus(
+        ready: total - pending,
+        total: total,
+        retry: images.retryableImageIds.isEmpty
+            ? null
+            : images.retryFailedImages,
+        cancel: images.waitingToPublish ? images.cancelPublish : null,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: images,
@@ -103,25 +126,26 @@ class EditorPublishWaiting extends StatelessWidget {
           audios: images.audios,
           locked: images.waitingToPublish,
         ),
-        images.waitingToPublish
-            ? DelayedPendingNotice(
-                waiting: true,
-                child: Row(
-                  children: [
-                    Expanded(child: Text('还有 ${images.pendingCount} 个附件未就绪')),
-                    TextButton(
-                      onPressed: images.cancelPublish,
-                      child: const Text('取消发布'),
-                    ),
-                  ],
+        if (_batchStatus(context) case final status?)
+          status
+        else if (images.waitingToPublish)
+          DelayedPendingNotice(
+            waiting: true,
+            child: Row(
+              children: [
+                Expanded(child: Text('还有 ${images.pendingCount} 个附件未就绪')),
+                TextButton(
+                  onPressed: images.cancelPublish,
+                  child: const Text('取消发布'),
                 ),
-              )
-            : images.saveFailure != null
-            ? Text(
-                images.saveFailure!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              )
-            : const SizedBox.shrink(),
+              ],
+            ),
+          ),
+        if (!images.waitingToPublish && images.saveFailure != null)
+          Text(
+            images.saveFailure!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
       ],
     ),
   );

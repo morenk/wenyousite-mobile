@@ -63,7 +63,8 @@ void registerAppShellStartupUpdatesCases() {
         reason: old,
       );
       expect(find.text('工具箱'), findsNothing);
-      expect(find.text('偏好'), findsOneWidget);
+      expect(find.text('外观'), findsOneWidget);
+      expect(find.text('检查更新'), findsNothing);
       expect(find.text('更新说明'), findsNothing);
       expect(find.text('我的'), findsWidgets);
     }
