@@ -16,37 +16,29 @@ import 'package:wenyousite_mobile/core/application/editor_toolbar_layout.dart';
 import 'package:wenyousite_mobile/core/application/editor_toolbar_preference.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_reorder_feedback.dart';
 import 'package:wenyousite_mobile/features/settings/presentation/editor_toolbar_settings_page.dart';
-import 'package:wenyousite_mobile/features/users/presentation/me_page.dart';
 
 import '../../support/deterministic_test_fonts.dart';
 import '../../support/editor_toolbar_store.dart';
+import 'authenticated_settings_fixture.dart';
 
 void main() {
   setUpAll(loadDeterministicTestFonts);
 
   testWidgets('偏好入口可打开，拖放跨页面保留并可恢复默认', (tester) async {
     final store = TestEditorToolbarStore();
-    final router = GoRouter(
-      routes: [
-        GoRoute(path: '/', builder: (_, _) => const MePage()),
-        GoRoute(
-          path: AppRouteLocations.editorToolbar,
-          name: AppRouteNames.editorToolbar,
-          builder: (_, _) => const EditorToolbarSettingsPage(),
-        ),
-      ],
-    );
-    addTearDown(router.dispose);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          appCapabilitiesProvider.overrideWithValue(
-            const AppCapabilities(stickers: true, markdownAlignment: true),
-          ),
-          editorToolbarPreferenceStoreProvider.overrideWithValue(store),
-        ],
-        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+    final router = await openAuthenticatedSettings(
+      tester,
+      preference: GoRoute(
+        path: AppRouteLocations.editorToolbar,
+        name: AppRouteNames.editorToolbar,
+        builder: (_, _) => const EditorToolbarSettingsPage(),
       ),
+      overrides: [
+        appCapabilitiesProvider.overrideWithValue(
+          const AppCapabilities(stickers: true, markdownAlignment: true),
+        ),
+        editorToolbarPreferenceStoreProvider.overrideWithValue(store),
+      ],
     );
     final entry = find.byKey(const Key('open-editor-toolbar-settings'));
     await tester.ensureVisible(entry);

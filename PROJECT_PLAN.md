@@ -82,7 +82,7 @@
 - `flutter_image_compress_common` 的当前可解析版本仍使用插件 Kotlin Gradle Plugin，Flutter 已提示未来需迁移 Built-in Kotlin；待上游提供兼容版本后单独升级和重新构建验收。
 - 动态卡片与详情的可选 `canInteract` 已在收藏主链按“字段缺失视为允许”消费：`false` 禁止新增收藏与移动但允许取消；点赞、评论和加油仍需独立接入该权限投影。
 - 主题列表、草稿、详情、邀请预览与订阅响应已提供稳定的 `categoryInfo` 分类展示投影；移动端当前仍通过旧 `category` slug 与分类目录解析名称，需要独立迁移共享主题读模型并保留未知历史分类的安全降级。
-- `searchSearchThreads` 已支持 cursor/limit 分页，但移动端仍走不传参数的兼容调用，单次最多读取 50 条；完成移动端分页前搜索模块保持 `in_progress`。
+- 搜索候选已接入 `searchSearchThreads` 游标分页和两类正文定位，真机验收前维持 `in_progress`。见[搜索](docs/modules/search.md)。
 - 本人动态收藏已按独立目录与必填 folderId 分页；公开用户页仍需接入公开动态收藏分页。
 - 契约 5.25 的本人关注/粉丝管理已接入移动端，跨页面缓存失效与负责人真机验收记录见关系管理切片。
 - 契约 5.26 的内容图片图集双向游标查询已接入移动端；正文来源指南针定位的二轮修正及长图、GIF、九图手势和性能仍待负责人真机复验。

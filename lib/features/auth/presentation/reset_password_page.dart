@@ -6,6 +6,7 @@ import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/application/credential_input_policy.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_access_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_password_field.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_verification_code_field.dart';
@@ -127,172 +128,160 @@ class _ResetPasswordPageState extends ConsumerState<ResetPasswordPage> {
         requestedEmail != null &&
         requestedEmail.isNotEmpty &&
         (!_editingEmail || requestedEmail == currentEmail);
-    return Scaffold(
-      appBar: AppBar(title: const Text('重置密码')),
-      body: WenyouPageBody(
-        maxWidth: 520,
-        child: WenyouPanel(
-          child: Form(
-            key: _formKey,
-            child: AutofillGroup(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const WenyouSectionHeader(
-                    title: '设置新的登录密码',
-                    subtitle: '重置成功后，账号会在所有设备上退出。',
-                  ),
-                  if (showDeliveryState) ...[
-                    SizedBox(height: tokens.space20),
-                    WenyouStatusBanner(
-                      key: const Key('reset-password-code-sent'),
-                      tone: state.codeDeliveryUncertain
-                          ? WenyouStatusTone.neutral
-                          : WenyouStatusTone.accent,
-                      message: state.codeDeliveryUncertain
-                          ? '邮件可能已经发出'
-                          : '验证码已发送',
-                      detail: state.codeDeliveryUncertain
-                          ? [
-                              '请保留当前验证码输入；为避免重复邮件，60 秒内不会重发。',
-                              ?wenyouFailureDetail(
-                                state.failure,
-                                treatAsWrite: true,
-                              ),
-                            ].join('\n')
-                          : '请检查收件箱和垃圾邮件；验证码只用于本次密码重置。',
-                    ),
-                  ],
-                  SizedBox(height: tokens.space24),
-                  if (_editingEmail)
-                    TextFormField(
-                      key: _emailFieldKey,
-                      controller: _emailController,
-                      enabled: !state.isBusy,
-                      autofillHints: const [AutofillHints.email],
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: '注册邮箱',
-                        prefixIcon: WenyouIcon(WenyouIconIds.statusMail),
-                      ),
-                      validator: (value) => CredentialInputPolicy.validateEmail(
-                        value,
-                        emptyMessage: '请输入注册邮箱',
-                      ),
-                      onChanged: (_) => setState(() {}),
-                    )
-                  else
-                    Row(
-                      children: [
-                        const WenyouIcon(WenyouIconIds.statusMail),
-                        SizedBox(width: tokens.space12),
-                        Expanded(
-                          child: Text(
-                            _maskedEmail(_emailController.text),
-                            key: const Key('reset-password-email-summary'),
-                            style: Theme.of(
-                              context,
-                            ).textTheme.wenyouCompactTitle,
-                          ),
-                        ),
-                        TextButton(
-                          key: const Key('reset-password-edit-email'),
-                          onPressed: state.isBusy
-                              ? null
-                              : () => setState(() => _editingEmail = true),
-                          child: const Text('修改邮箱'),
-                        ),
-                      ],
-                    ),
-                  SizedBox(height: tokens.space12),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: WenyouAsyncButton(
-                      key: const Key('reset-password-request-code'),
-                      label: state.resendSecondsRemaining > 0
-                          ? '${state.resendSecondsRemaining} 秒后可重发'
-                          : '发送或重新发送验证码',
-                      isLoading: state.isRequestingCode,
-                      onPressed:
-                          state.isBusy || state.resendSecondsRemaining > 0
-                          ? null
-                          : _requestCode,
-                      loadingLabel: '正在发送验证码',
-                      icon: WenyouIconIds.actionSend,
-                      variant: WenyouAsyncButtonVariant.outlined,
-                    ),
-                  ),
-                  SizedBox(height: tokens.space20),
-                  WenyouVerificationCodeField(
-                    textFieldKey: const Key('reset-password-code'),
-                    controller: _codeController,
-                    enabled: !state.isBusy,
-                    textInputAction: TextInputAction.next,
-                  ),
-                  SizedBox(height: tokens.space16),
-                  WenyouPasswordField(
-                    textFieldKey: const Key('reset-password-new'),
-                    controller: _newPasswordController,
-                    enabled: !state.isBusy,
-                    autofillHints: const [AutofillHints.newPassword],
-                    label: '新密码',
-                    helperText: '8–100 位，至少包含一个字母和一个数字',
-                    textInputAction: TextInputAction.next,
-                    validator: CredentialInputPolicy.validateNewPassword,
-                  ),
-                  SizedBox(height: tokens.space16),
-                  WenyouPasswordField(
-                    textFieldKey: const Key('reset-password-confirm'),
-                    controller: _confirmPasswordController,
-                    enabled: !state.isBusy,
-                    autofillHints: const [AutofillHints.newPassword],
-                    label: '确认新密码',
-                    prefixIcon: WenyouIconIds.actionResetPassword,
-                    textInputAction: TextInputAction.done,
-                    onFieldSubmitted: state.isBusy
-                        ? null
-                        : (_) => _resetPassword(),
-                    validator: (value) => value == _newPasswordController.text
-                        ? null
-                        : '两次输入的新密码不一致',
-                  ),
-                  if (state.failure != null &&
-                      !state.codeDeliveryUncertain) ...[
-                    SizedBox(height: tokens.space16),
-                    WenyouFailureBanner(
-                      failure: state.failure!,
-                      action: TextButton(
-                        key: const Key('reset-password-error-dismiss'),
-                        onPressed: ref
-                            .read(
-                              passwordRecoveryControllerProvider(
-                                _providerSeed,
-                              ).notifier,
-                            )
-                            .clearFailure,
-                        child: const Text('知道了'),
-                      ),
-                    ),
-                  ],
-                  SizedBox(height: tokens.space24),
-                  WenyouAsyncPrimaryButton(
-                    key: const Key('reset-password-submit'),
-                    label: '重置密码',
-                    loadingLabel: '正在重置密码',
-                    icon: WenyouIconIds.securityPassword,
-                    isLoading: state.isResetting,
-                    onPressed: state.isBusy ? null : _resetPassword,
-                  ),
-                  SizedBox(height: tokens.space8),
-                  TextButton(
-                    key: const Key('reset-password-login'),
-                    onPressed: state.isBusy ? null : _goToLogin,
-                    child: const Text('返回登录'),
-                  ),
-                ],
+    return WenyouAccessScaffold(
+      title: '重置密码',
+      child: Form(
+        key: _formKey,
+        child: AutofillGroup(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '重置成功后，账号会在所有设备上退出。',
+                style: Theme.of(context).textTheme.wenyouCompactBody,
               ),
-            ),
+              if (showDeliveryState) ...[
+                SizedBox(height: tokens.space20),
+                WenyouStatusBanner(
+                  key: const Key('reset-password-code-sent'),
+                  tone: state.codeDeliveryUncertain
+                      ? WenyouStatusTone.neutral
+                      : WenyouStatusTone.accent,
+                  message: state.codeDeliveryUncertain ? '邮件可能已经发出' : '验证码已发送',
+                  detail: state.codeDeliveryUncertain
+                      ? [
+                          '请保留当前验证码输入；为避免重复邮件，60 秒内不会重发。',
+                          ?wenyouFailureDetail(
+                            state.failure,
+                            treatAsWrite: true,
+                          ),
+                        ].join('\n')
+                      : '请检查收件箱和垃圾邮件；验证码只用于本次密码重置。',
+                ),
+              ],
+              SizedBox(height: tokens.space24),
+              if (_editingEmail)
+                TextFormField(
+                  key: _emailFieldKey,
+                  controller: _emailController,
+                  enabled: !state.isBusy,
+                  autofillHints: const [AutofillHints.email],
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: '注册邮箱',
+                    prefixIcon: WenyouIcon(WenyouIconIds.statusMail),
+                  ),
+                  validator: (value) => CredentialInputPolicy.validateEmail(
+                    value,
+                    emptyMessage: '请输入注册邮箱',
+                  ),
+                  onChanged: (_) => setState(() {}),
+                )
+              else
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: tokens.space12,
+                  children: [
+                    Text(
+                      _maskedEmail(_emailController.text),
+                      key: const Key('reset-password-email-summary'),
+                      style: Theme.of(context).textTheme.wenyouCompactTitle,
+                    ),
+                    TextButton.icon(
+                      key: const Key('reset-password-edit-email'),
+                      onPressed: state.isBusy
+                          ? null
+                          : () => setState(() => _editingEmail = true),
+                      icon: const WenyouIcon(WenyouIconIds.actionEdit),
+                      label: const Text('修改邮箱'),
+                    ),
+                  ],
+                ),
+              SizedBox(height: tokens.space12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: WenyouAsyncButton(
+                  key: const Key('reset-password-request-code'),
+                  label: state.resendSecondsRemaining > 0
+                      ? '${state.resendSecondsRemaining} 秒后可重发'
+                      : showDeliveryState
+                      ? '重新发送验证码'
+                      : '发送验证码',
+                  isLoading: state.isRequestingCode,
+                  onPressed: state.isBusy || state.resendSecondsRemaining > 0
+                      ? null
+                      : _requestCode,
+                  loadingLabel: '正在发送验证码',
+                  icon: WenyouIconIds.actionSend,
+                  variant: WenyouAsyncButtonVariant.outlined,
+                ),
+              ),
+              SizedBox(height: tokens.space20),
+              WenyouVerificationCodeField(
+                textFieldKey: const Key('reset-password-code'),
+                controller: _codeController,
+                enabled: !state.isBusy,
+                textInputAction: TextInputAction.next,
+              ),
+              SizedBox(height: tokens.space16),
+              WenyouPasswordField(
+                textFieldKey: const Key('reset-password-new'),
+                controller: _newPasswordController,
+                enabled: !state.isBusy,
+                autofillHints: const [AutofillHints.newPassword],
+                label: '新密码',
+                helperText: '8–100 位，至少包含一个字母和一个数字',
+                textInputAction: TextInputAction.next,
+                validator: CredentialInputPolicy.validateNewPassword,
+              ),
+              SizedBox(height: tokens.space16),
+              WenyouPasswordField(
+                textFieldKey: const Key('reset-password-confirm'),
+                controller: _confirmPasswordController,
+                enabled: !state.isBusy,
+                autofillHints: const [AutofillHints.newPassword],
+                label: '确认新密码',
+                prefixIcon: WenyouIconIds.actionResetPassword,
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: state.isBusy ? null : (_) => _resetPassword(),
+                validator: (value) =>
+                    value == _newPasswordController.text ? null : '两次输入的新密码不一致',
+              ),
+              if (state.failure != null && !state.codeDeliveryUncertain) ...[
+                SizedBox(height: tokens.space16),
+                WenyouFailureBanner(
+                  failure: state.failure!,
+                  action: TextButton(
+                    key: const Key('reset-password-error-dismiss'),
+                    onPressed: ref
+                        .read(
+                          passwordRecoveryControllerProvider(
+                            _providerSeed,
+                          ).notifier,
+                        )
+                        .clearFailure,
+                    child: const Text('知道了'),
+                  ),
+                ),
+              ],
+              SizedBox(height: tokens.space24),
+              WenyouAsyncPrimaryButton(
+                key: const Key('reset-password-submit'),
+                label: '重置密码',
+                loadingLabel: '正在重置密码',
+                icon: WenyouIconIds.securityPassword,
+                isLoading: state.isResetting,
+                onPressed: state.isBusy ? null : _resetPassword,
+              ),
+              SizedBox(height: tokens.space12),
+              OutlinedButton(
+                key: const Key('reset-password-login'),
+                onPressed: state.isBusy ? null : _goToLogin,
+                child: const Text('返回登录'),
+              ),
+            ],
           ),
         ),
       ),

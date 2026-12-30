@@ -1,11 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
-import 'package:wenyousite_mobile/app/app_route_locations.dart';
-import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
-import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_pagination.dart';
@@ -13,7 +9,7 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/search/application/search_controller.dart';
-import 'package:wenyousite_mobile/features/search/domain/search_models.dart';
+import 'package:wenyousite_mobile/features/search/presentation/search_post_card.dart';
 import 'package:wenyousite_mobile/features/search/presentation/search_query_bar.dart';
 import 'package:wenyousite_mobile/features/search/presentation/search_result_rows.dart';
 
@@ -66,7 +62,7 @@ class _ThreadPostSearchPageState extends ConsumerState<ThreadPostSearchPage> {
       label: '主题内搜索',
       header: SearchQueryBar(
         scope: '主题内搜索',
-        hint: '搜索全部子贴的楼层内容',
+        hint: '搜正文与楼层',
         keyPrefix: 'thread-search',
         controller: _queryController,
         focusNode: _focusNode,
@@ -96,15 +92,18 @@ class _ThreadPostSearchPageState extends ConsumerState<ThreadPostSearchPage> {
         state.items.isNotEmpty) {
       return searchResultRows(
         items: state.items,
-        buildCard: (item) =>
-            WenyouConstrainedWidth(child: _ThreadSearchResultCard(item: item)),
+        buildCard: (item) => WenyouConstrainedWidth(
+          child: SearchPostCard(
+            item: item,
+            query: search.query,
+            withinThread: true,
+          ),
+        ),
         footer: WenyouPaginationFooter(
           hasMore: state.hasMore,
           isLoading: state.isLoadingMore,
           failure: state.failure,
           onLoadMore: () => ref.read(provider.notifier).loadMore(),
-          loadMoreLabel: '加载更多结果',
-          retryLabel: '重试加载更多',
           loadMoreKey: const Key('thread-search-load-more'),
         ),
       );
@@ -118,11 +117,14 @@ class _ThreadPostSearchPageState extends ConsumerState<ThreadPostSearchPage> {
           ),
         )
       else if (!search.isQueryValid)
-        const WenyouPanel(
+        WenyouPanel(
           child: WenyouEmptyState(
             icon: WenyouIconIds.editorHeading,
             title: '主题内搜索至少需要 2 个字符',
-            message: '请补充一个字符后重新搜索。',
+            action: TextButton(
+              onPressed: _focusNode.requestFocus,
+              child: const Text('补充关键词'),
+            ),
           ),
         )
       else
@@ -148,7 +150,6 @@ class _ThreadPostSearchPageState extends ConsumerState<ThreadPostSearchPage> {
             child: WenyouEmptyState(
               icon: WenyouIconIds.statusNoResults,
               title: '当前主题没有匹配内容',
-              message: '可以换个关键词后重新搜索。',
             ),
           ),
         },
@@ -163,58 +164,6 @@ class _ThreadPostSearchPageState extends ConsumerState<ThreadPostSearchPage> {
       tokens.cardGap,
       horizontal,
       tokens.space32,
-    );
-  }
-}
-
-class _ThreadSearchResultCard extends StatelessWidget {
-  const _ThreadSearchResultCard({required this.item});
-
-  final SearchPostResult item;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.wenyouTokens;
-    return Semantics(
-      button: true,
-      label: '打开当前主题中的匹配正文',
-      child: WenyouPanel(
-        key: Key('thread-search-result-${item.id}'),
-        contentCard: true,
-        onTap: () => context.push(
-          AppRouteLocations.postTarget(
-            item.threadId,
-            item.id,
-            parentPostId: item.parentPostId,
-          ),
-          extra: WenyouCardOrigin.capture(context),
-        ),
-        padding: EdgeInsets.all(tokens.space16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              item.preview.isEmpty ? '该内容没有可显示的文字预览' : item.preview,
-              maxLines: 5,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.wenyouCompactBody,
-            ),
-            SizedBox(height: tokens.space12),
-            Text(
-              '${item.authorLabel} · '
-              '${item.floorNumber == null ? '楼中楼' : '#${item.floorNumber}'}',
-              style: Theme.of(context).textTheme.wenyouCaption,
-            ),
-            SizedBox(height: tokens.space4),
-            Text(
-              item.subthreadTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.wenyouCaption,
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

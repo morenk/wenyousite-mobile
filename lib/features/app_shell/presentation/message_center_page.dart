@@ -6,6 +6,8 @@ import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
+import 'package:wenyousite_mobile/core/network/session_controller.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_access_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_confirmation_dialog.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
@@ -43,7 +45,18 @@ class MessageCenterPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionControllerProvider);
-    if (!session.isAuthenticated) return const _MessageCenterLoginPrompt();
+    if (!session.isAuthenticated) {
+      return WenyouGuestAccess(
+        routeLabel: '消息',
+        loginKey: const Key('notification-login'),
+        restoring: session.status == SessionStatus.restoring,
+        returnTo: AppRouteLocations.messageCenter(
+          section: requestedSection == MessageCenterSections.directMessages
+              ? MessageCenterSections.directMessages
+              : null,
+        ),
+      );
+    }
     final enabled = ref.watch(directMessagesEnabledProvider);
     // 只有同一会话、相同可见栏目的切换才保留私聊筛选和已访问列表。
     return _MessageCenter(
@@ -374,54 +387,6 @@ class _MessageSectionBar extends StatelessWidget {
       ],
       selected: selected,
       onSelected: onSelected,
-    );
-  }
-}
-
-class _MessageCenterLoginPrompt extends StatelessWidget {
-  const _MessageCenterLoginPrompt();
-
-  @override
-  Widget build(BuildContext context) {
-    final canPop = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
-    final background = wenyouBrowsePageBackground(context);
-    return Scaffold(
-      backgroundColor: background,
-      appBar: canPop
-          ? AppBar(
-              backgroundColor: background,
-              toolbarHeight: context.wenyouTokens.minimumTouchTarget,
-              title: const Text('消息'),
-            )
-          : null,
-      body: Semantics(
-        container: true,
-        explicitChildNodes: true,
-        namesRoute: !canPop,
-        label: canPop ? null : '消息',
-        child: SafeArea(
-          child: WenyouContentFrame(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.symmetric(
-                vertical: context.wenyouTokens.space24,
-              ),
-              child: WenyouEmptyState(
-                icon: WenyouIconIds.metricComments,
-                title: '登录后查看消息',
-                action: FilledButton.icon(
-                  key: const Key('notification-login'),
-                  onPressed: () => context.pushNamed(
-                    'login',
-                    queryParameters: const {'returnTo': '/notifications'},
-                  ),
-                  icon: const WenyouIcon(WenyouIconIds.actionLogin),
-                  label: const Text('去登录'),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

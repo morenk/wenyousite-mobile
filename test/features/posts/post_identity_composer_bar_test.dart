@@ -93,6 +93,8 @@ void main() {
     await tester.tap(find.byKey(const Key('post-identity-option-rp-rp')));
     await tester.pumpAndSettle();
     expect(selection.mode, PostIdentityMode.rp);
+    expect(find.text('已切换'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('已切换为帖内身份「白夜」')), findsOneWidget);
     await tester.tap(find.byKey(const Key('post-composer-identity-mode')));
     await tester.pumpAndSettle();
     expect(find.text('帖内身份'), findsNothing);
@@ -101,6 +103,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(selection.mode, PostIdentityMode.account);
     expect(selection.acceptedToken, isNull);
+    expect(find.text('已切换'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('已切换为站内身份「站内用户」')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('已切换'), findsNothing);
     expect(settings, 0);
     expect(find.text('站内用户'), findsOneWidget);
     await tester.tap(find.byKey(const Key('post-composer-identity-mode')));
@@ -248,6 +254,28 @@ void main() {
   }
 
   for (final dark in [false, true]) {
+    testWidgets('切换发言角色后头像与短提示 320 $dark', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 568);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await pumpBar(tester, dark: dark);
+      await tester.tap(find.byKey(const Key('post-composer-identity-mode')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('post-identity-option-rp-rp')));
+      await tester.pumpAndSettle();
+      expect(find.text('白夜'), findsOneWidget);
+      expect(find.text('已切换'), findsOneWidget);
+      await expectLater(
+        find.byKey(const Key('identity-bar-preview')),
+        matchesGoldenFile(
+          'goldens/writing_role_320_${dark ? 'dark' : 'light'}.png',
+        ),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('已切换'), findsNothing);
+    });
+
     testWidgets('360dp身份栏视觉候选 $dark', (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(360, 800);

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -177,6 +178,64 @@ void main() {
     expect(controller.state.items.single.id, 'thread-1');
     expect(controller.state.phase, HomeFeedPhase.ready);
     expect(controller.state.transientFailure?.requestId, 'home-request-id');
+  });
+
+  test('切换账号后同一主题不沿用上一账号迟到的参与和订阅标记', () async {
+    SessionTokens tokensFor(String account) {
+      final payload = base64Url.encode(
+        utf8.encode(jsonEncode({'sub': account})),
+      );
+      return SessionTokens(
+        accessToken: 'header.$payload.signature',
+        refreshToken: account,
+      );
+    }
+
+    final pending = Completer<CursorPage<ThreadFeedCardModel>>();
+    final repository = _FakeHomeRepository();
+    final container = ProviderContainer(
+      overrides: [
+        tokenStoreProvider.overrideWithValue(_MemoryTokenStore()),
+        sessionRemoteProvider.overrideWithValue(_UnusedSessionRemote()),
+        homeRepositoryProvider.overrideWithValue(repository),
+      ],
+    );
+    addTearDown(container.dispose);
+    final session = container.read(sessionControllerProvider.notifier);
+    await session.authenticate(tokensFor('first'));
+    repository.onThreads = (_, _) => pending.future;
+    final first = container.read(homeFeedControllerProvider.notifier);
+    repository.onThreads = (_, _) async =>
+        CursorPage(items: [_firstThread], hasMore: false);
+    await session.authenticate(tokensFor('second'));
+    expect(session.currentUserId, 'second');
+    final second = container.read(homeFeedControllerProvider.notifier);
+    await pumpEventQueue();
+    expect(second, isNot(same(first)));
+    pending.complete(
+      CursorPage(
+        items: [
+          ThreadFeedCardModel(
+            id: _firstThread.id,
+            title: _firstThread.title,
+            status: _firstThread.status,
+            ownerName: _firstThread.ownerName,
+            ownerLevel: _firstThread.ownerLevel,
+            memberCount: _firstThread.memberCount,
+            postCount: _firstThread.postCount,
+            lastActivityAt: _activityAt,
+            isParticipating: true,
+            isSubscribed: true,
+          ),
+        ],
+        hasMore: false,
+      ),
+    );
+    await pumpEventQueue();
+    final item = container.read(homeFeedControllerProvider).items.single;
+    expect(item.id, _firstThread.id);
+    expect(item.isParticipating, isFalse);
+    expect(item.isSubscribed, isFalse);
   });
 
   test('会话结束后用发现列表权威结果替换长驻缓存', () async {

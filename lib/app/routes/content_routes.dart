@@ -12,6 +12,8 @@ import 'package:wenyousite_mobile/features/moments/presentation/moment_feed_page
 import 'package:wenyousite_mobile/features/posts/presentation/post_replies_page.dart';
 import 'package:wenyousite_mobile/features/reports/domain/report_models.dart';
 import 'package:wenyousite_mobile/features/reports/presentation/report_widgets.dart';
+import 'package:wenyousite_mobile/features/search/application/search_controller.dart';
+import 'package:wenyousite_mobile/features/search/domain/search_models.dart';
 import 'package:wenyousite_mobile/features/search/presentation/search_page.dart';
 import 'package:wenyousite_mobile/features/search/presentation/thread_post_search_page.dart';
 import 'package:wenyousite_mobile/features/tags/presentation/tag_threads_page.dart';
@@ -26,7 +28,16 @@ List<RouteBase> buildContentRoutes() => [
   GoRoute(
     path: AppRouteLocations.search,
     name: AppRouteNames.search,
-    builder: (context, state) => const SearchPage(),
+    builder: (context, state) => ProviderScope(
+      overrides: [
+        searchEntryTabProvider.overrideWithValue(
+          state.uri.queryParameters['tab'] == 'moments'
+              ? SearchResultTab.moments
+              : SearchResultTab.threads,
+        ),
+      ],
+      child: const SearchPage(),
+    ),
   ),
   GoRoute(
     path: AppRoutePaths.momentEdit,

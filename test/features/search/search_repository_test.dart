@@ -24,6 +24,7 @@ void main() {
     ).thenAnswer((_) async => _overviewResponse(content: source));
     when(
       () => api.searchSearchPosts(
+        includeBody: true,
         q: '中文',
         cursor: null,
         limit: 20,
@@ -32,6 +33,7 @@ void main() {
     ).thenAnswer((_) async => _postsResponse(content: source));
     when(
       () => api.threadSearchSearchPosts(
+        includeBody: true,
         threadId: 'thread-1',
         q: '中文',
         cursor: null,
@@ -74,6 +76,63 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  test('仅全站和帖内正文请求启用 BODY，末尾命中保留可见文案，拒绝无效目标', () async {
+    final source = '${'前文' * 120}**星海**';
+    final api = _MockSearchApi();
+    final repository = ApiSearchRepository(api);
+    final body = _postDto(content: source).rebuild(
+      (b) => b
+        ..kind = SearchPostResponseDtoKindEnum.BODY
+        ..floorNumber = null,
+    );
+    var result = body;
+    when(
+      () => api.searchSearchPosts(
+        q: '星海',
+        includeBody: true,
+        cursor: null,
+        limit: 20,
+        extra: const {},
+      ),
+    ).thenAnswer((_) async => _postsResponse(post: result));
+    when(
+      () => api.threadSearchSearchPosts(
+        q: '星海',
+        threadId: 'thread-1',
+        includeBody: true,
+        cursor: null,
+        limit: 20,
+      ),
+    ).thenAnswer((_) async => _threadPostsResponse(post: result));
+    for (final page in [
+      await repository.searchPosts('星海'),
+      await repository.searchThreadPosts('thread-1', '星海'),
+    ]) {
+      expect(page.items.single.isBody, isTrue);
+      expect(page.items.single.floorNumber, isNull);
+      expect(page.items.single.subthreadId, 'subthread-1');
+      expect(page.items.single.preview, endsWith('星海'));
+    }
+    for (final invalid in [
+      body.rebuild((b) => b.floorNumber = 7),
+      body.rebuild((b) => b.parentPostId = 'parent'),
+      body.rebuild((b) => b.subthread.id = ''),
+      body.rebuild(
+        (b) => b.kind = SearchPostResponseDtoKindEnum.unknownDefaultOpenApi,
+      ),
+    ]) {
+      result = invalid;
+      await expectLater(
+        repository.searchPosts('星海'),
+        throwsA(isA<ApiFailure>()),
+      );
+      await expectLater(
+        repository.searchThreadPosts('thread-1', '星海'),
+        throwsA(isA<ApiFailure>()),
+      );
+    }
+  });
+
   test('动态搜索保留后端只读互动权限', () {
     final dto = _momentsResponse().data!.data.single.rebuild(
       (b) => b.canInteract = false,
@@ -97,13 +156,19 @@ void main() {
           api.searchSearchMoments(q: '星海', cursor: 'moment-cursor-1', limit: 6),
     ).thenAnswer((_) async => _momentsResponse());
     when(
-      () => api.searchSearchThreads(q: '星海', extra: const {}),
+      () => api.searchSearchThreads(
+        q: '星海',
+        cursor: ' 上一页 ',
+        limit: 20,
+        extra: const {},
+      ),
     ).thenAnswer((_) async => _threadsResponse());
     when(
       () => api.searchSearchUsers(q: '星海', extra: const {}),
     ).thenAnswer((_) async => _usersResponse());
     when(
       () => api.searchSearchPosts(
+        includeBody: true,
         q: '星海',
         cursor: 'cursor-1',
         limit: 7,
@@ -112,6 +177,7 @@ void main() {
     ).thenAnswer((_) async => _postsResponse());
     when(
       () => api.threadSearchSearchPosts(
+        includeBody: true,
         threadId: 'thread-1',
         q: '星海',
         cursor: 'cursor-1',
@@ -126,7 +192,7 @@ void main() {
       cursor: 'moment-cursor-1',
       limit: 6,
     );
-    final threads = await repository.searchThreads('  星海  ');
+    final threads = await repository.searchThreads('  星海  ', cursor: ' 上一页 ');
     final users = await repository.searchUsers('  星海  ');
     final posts = await repository.searchPosts(
       '  星海  ',
@@ -146,22 +212,24 @@ void main() {
     expect(moments.items.single.title, '星海动态');
     expect(moments.items.single.author.level, 3);
     expect(moments.cursor, 'moment-cursor-2');
-    expect(threads.single.title, '星海旅团');
-    expect(threads.single.ownerName, '已注销用户');
-    expect(threads.single.status, ThreadFeedStatus.recruiting);
-    expect(threads.single.preview, '向星海出发');
-    expect(threads.single.tags.single.name, '太空歌剧');
-    expect(threads.single.coverImageUrls, [
+    expect(threads.cursor, '下一页');
+    expect(threads.hasMore, isTrue);
+    expect(threads.items.single.title, '星海旅团');
+    expect(threads.items.single.ownerName, '已注销用户');
+    expect(threads.items.single.status, ThreadFeedStatus.recruiting);
+    expect(threads.items.single.preview, '向星海出发');
+    expect(threads.items.single.tags.single.name, '太空歌剧');
+    expect(threads.items.single.coverImageUrls, [
       'https://cdn.example.com/cover.jpg',
     ]);
-    expect(threads.single.memberCount, 5);
-    expect(threads.single.coverMedia?.previewVariants.single.width, 480);
+    expect(threads.items.single.memberCount, 5);
+    expect(threads.items.single.coverMedia?.previewVariants.single.width, 480);
     expect(
       overview.threads.single.coverMedia?.previewVariants.single.width,
       480,
     );
     expect(
-      threads.single.coverMedia?.animationUrl,
+      threads.items.single.coverMedia?.animationUrl,
       'https://cdn.example.com/cover.jpg',
     );
     expect(
@@ -186,6 +254,7 @@ void main() {
     ).thenAnswer((_) async => _momentsResponse(unsafeCover: true));
     when(
       () => api.threadSearchSearchPosts(
+        includeBody: true,
         threadId: 'thread-1',
         q: '星海',
         cursor: null,
@@ -216,8 +285,8 @@ Response<SearchSearchThreads200Response> _threadsResponse() {
         ..message = 'ok'
         ..meta.update(
           (meta) => meta
-            ..cursor = null
-            ..hasMore = false,
+            ..cursor = '下一页'
+            ..hasMore = true,
         )
         ..data.add(_threadDto()),
     ),
@@ -236,7 +305,10 @@ Response<SearchSearchUsers200Response> _usersResponse() {
   );
 }
 
-Response<SearchSearchPosts200Response> _postsResponse({String? content}) {
+Response<SearchSearchPosts200Response> _postsResponse({
+  String? content,
+  SearchPostResponseDto? post,
+}) {
   return Response(
     requestOptions: RequestOptions(path: '/api/v1/search/posts'),
     data: SearchSearchPosts200Response(
@@ -248,7 +320,7 @@ Response<SearchSearchPosts200Response> _postsResponse({String? content}) {
             ..cursor = 'cursor-2'
             ..hasMore = true,
         )
-        ..data.add(_postDto(content: content)),
+        ..data.add(post ?? _postDto(content: content)),
     ),
   );
 }
@@ -332,6 +404,7 @@ Response<SearchSearchMoments200Response> _momentsResponse({
 }
 
 Response<ThreadSearchSearchPosts200Response> _threadPostsResponse({
+  SearchPostResponseDto? post,
   String postThreadId = 'thread-1',
   String? content,
 }) {
@@ -348,7 +421,7 @@ Response<ThreadSearchSearchPosts200Response> _threadPostsResponse({
             ..cursor = null
             ..hasMore = false,
         )
-        ..data.add(_postDto(threadId: postThreadId, content: content)),
+        ..data.add(post ?? _postDto(threadId: postThreadId, content: content)),
     ),
   );
 }

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_theme.dart';
+import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
 import 'package:wenyousite_mobile/core/models/cursor_page.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/features/direct_messages/application/direct_message_controllers.dart';
@@ -392,6 +393,7 @@ void main() {
 
 List<Override> _overrides(_FakeRepository repository) {
   return [
+    authenticatedViewerProvider.overrideWithValue(true),
     directMessagesEnabledProvider.overrideWithValue(true),
     directMessageRepositoryProvider.overrideWithValue(repository),
     directUnreadControllerProvider.overrideWith((ref) {

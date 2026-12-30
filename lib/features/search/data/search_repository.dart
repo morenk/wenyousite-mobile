@@ -71,17 +71,29 @@ class ApiSearchRepository implements SearchRepository {
   }
 
   @override
-  Future<List<SearchThreadResult>> searchThreads(String query) {
+  Future<CursorPage<SearchThreadResult>> searchThreads(
+    String query, {
+    String? cursor,
+    int limit = 20,
+  }) {
+    _validatePage(limit);
     return runApiCall(() async {
-      final response = await _api.searchSearchThreads(
+      final envelope = (await _api.searchSearchThreads(
         q: _query(query),
+        cursor: _optionalText(cursor),
+        limit: limit,
         extra: ApiRequestPolicy.standard.extra,
-      );
-      final data = response.data?.data;
-      if (data == null) {
+      )).data;
+      if (envelope == null) {
         throw const ApiFailure(userMessage: '主题搜索失败，请稍后重试。');
       }
-      return List.unmodifiable(data.map(_mapThread));
+      final items = envelope.data.map(_mapThread).toList(growable: false);
+      _validateUnique(items.map((item) => item.id), '主题搜索结果');
+      return CursorPage(
+        items: List.unmodifiable(items),
+        cursor: _pageCursor(envelope.meta.cursor, envelope.meta.hasMore),
+        hasMore: envelope.meta.hasMore,
+      );
     });
   }
 
@@ -109,6 +121,7 @@ class ApiSearchRepository implements SearchRepository {
     _validatePage(limit);
     return runApiCall(() async {
       final response = await _api.searchSearchPosts(
+        includeBody: true,
         q: _contentQuery(query),
         cursor: _optionalText(cursor),
         limit: limit,
@@ -118,7 +131,9 @@ class ApiSearchRepository implements SearchRepository {
       if (envelope == null) {
         throw const ApiFailure(userMessage: '正文搜索失败，请稍后重试。');
       }
-      final items = envelope.data.map(_mapPost).toList(growable: false);
+      final items = envelope.data
+          .map((dto) => _mapPost(dto, includeBody: true))
+          .toList(growable: false);
       _validateUnique(items.map((item) => item.id), '正文搜索结果');
       return CursorPage(
         items: List.unmodifiable(items),
@@ -139,6 +154,7 @@ class ApiSearchRepository implements SearchRepository {
     _validatePage(limit);
     return runApiCall(() async {
       final envelope = (await _api.threadSearchSearchPosts(
+        includeBody: true,
         threadId: id,
         q: _contentQuery(query),
         cursor: _optionalText(cursor),
@@ -147,7 +163,9 @@ class ApiSearchRepository implements SearchRepository {
       if (envelope == null) {
         throw const ApiFailure(userMessage: '主题内搜索失败，请稍后重试。');
       }
-      final items = envelope.data.map(_mapPost).toList(growable: false);
+      final items = envelope.data
+          .map((dto) => _mapPost(dto, includeBody: true))
+          .toList(growable: false);
       if (items.any((item) => item.threadId != id)) {
         throw const ApiFailure(userMessage: '搜索结果已经变化，请重新搜索。');
       }
@@ -227,14 +245,26 @@ class ApiSearchRepository implements SearchRepository {
     );
   }
 
-  SearchPostResult _mapPost(SearchPostResponseDto dto) {
-    if (dto.kind != SearchPostResponseDtoKindEnum.FLOOR) {
+  SearchPostResult _mapPost(
+    SearchPostResponseDto dto, {
+    bool includeBody = false,
+  }) {
+    final body = dto.kind == SearchPostResponseDtoKindEnum.BODY;
+    if ((body &&
+            (!includeBody ||
+                dto.floorNumber != null ||
+                dto.parentPostId != null)) ||
+        (!body && dto.kind != SearchPostResponseDtoKindEnum.FLOOR) ||
+        dto.id.trim().isEmpty ||
+        dto.thread.id.trim().isEmpty ||
+        dto.subthread.id.trim().isEmpty) {
       throw ApiFailure.contractViolation(
         userMessage: '搜索结果已变化，请重新搜索。',
-        diagnosticCode: 'search.unrequested_body',
+        diagnosticCode: 'search.invalid_target',
       );
     }
     return SearchPostResult(
+      isBody: body,
       id: dto.id,
       floorNumber: dto.floorNumber?.toInt(),
       parentPostId: dto.parentPostId,
@@ -243,6 +273,8 @@ class ApiSearchRepository implements SearchRepository {
       mediaAudios: mapMediaAudios(dto.mediaAudios),
       preview: MarkdownContent.toPlainTextPreview(
         dto.content,
+        // 摘要在排版时按实际宽度截取。预先截取前 180 字会漏掉后文命中。
+        maxLength: 10000,
         mentionLabels: mapMentionIdentityLabels(dto.mentionIdentities),
       ),
       authorId: dto.author.id,
@@ -288,8 +320,8 @@ class ApiSearchRepository implements SearchRepository {
   }
 
   String? _optionalText(String? value) {
-    final normalized = value?.trim();
-    return normalized == null || normalized.isEmpty ? null : normalized;
+    // 空白游标不能继续加载；有效游标必须原样交还。
+    return value == null || value.trim().isEmpty ? null : value;
   }
 
   void _validatePage(int limit) {

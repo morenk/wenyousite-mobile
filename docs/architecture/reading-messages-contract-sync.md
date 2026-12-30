@@ -4,6 +4,7 @@
 
 - Backend #76 合并提交 `6d956aaaba0ad4761208e372ea44f2d6579a0d80` 与原候选 `60a4e4e8` 的 Git 文件树相同。#77 合并后，`origin/dev` 的 `2638a8229362808acc90e0b6cb672fab3e0866eb` 相比原候选只变更 `pnpm-lock.yaml` 和 `pnpm-workspace.yaml`。契约、移动端指南和 Android 直链说明均无差异。
 - 在 Windows 通过 `tool/sync_backend_contract.ps1` 指定 `-Branch dev` 和完整 `-Revision` 同步。契约目录仅 `backendRevision` 变化，规范化后的 OpenAPI SHA-256 与初次同步一致。公网版本和完整检查见[后端合并后复核](personal-messages-candidate.md#后端合并后复核)。
+- 部署后复核公网版本和提交均匹配。通过 `git show` 读取此提交的原始 OpenAPI，两个 POST（管理端字体版本撤回和申诉处理）和一个 PATCH（管理端用户角色）各有一个重复的 `X-CSRF-Token` 参数。仅去除这三项完全重复的定义，整份 JSON 与 Mobile 严格相等。原始摘要和移动端规范化摘要均与下方初次同步记录一致。详见[部署后门禁](personal-messages-candidate.md#部署后完整门禁)。
 
 ## 初始候选
 

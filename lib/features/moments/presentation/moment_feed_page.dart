@@ -59,7 +59,10 @@ class _MomentFeedPageState extends ConsumerState<MomentFeedPage> {
           ),
           IconButton(
             key: const Key('moment-open-search'),
-            onPressed: () => context.pushNamed('search'),
+            onPressed: () => context.pushNamed(
+              AppRouteNames.search,
+              queryParameters: const {'tab': 'moments'},
+            ),
             tooltip: '搜索',
             icon: const WenyouIcon(WenyouIconIds.actionSearch),
           ),

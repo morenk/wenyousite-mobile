@@ -571,6 +571,7 @@ class _ContentTabButton<T> extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
               child: Text(
                 option.label,
+                semanticsLabel: option.semanticsLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 softWrap: false,

@@ -29,6 +29,49 @@ const _ready = UploadedEditorImage(
 );
 
 void main() {
+  testWidgets('多图首张已完成，第二张失败仅重试该项，第三张在途不重发', (tester) async {
+    final gateway = _Gateway();
+    final state = await _mount(tester, _MemoryStore(), gateway);
+    state.editor.applyExternalMarkdown('保留😀');
+    for (var i = 0; i < 3; i++) {
+      state.images.add(_input());
+    }
+    await tester.pump();
+    expect(state.images.imageCount, 3);
+    final publish = state.images.waitForReady();
+    gateway.uploads[0].complete(_ready);
+    gateway.uploads[1].fail(const ApiFailure(userMessage: '未完成'));
+    await tester.pump();
+    expect(await publish, isFalse);
+    expect(state.images.retryableImageIds, hasLength(1));
+    expect(state.images.ids, hasLength(2));
+    state.images.retryFailedImages();
+    state.images.retryFailedImages();
+    await tester.pump();
+    expect(gateway.uploads, hasLength(4));
+    gateway.uploads[3].complete(
+      const UploadedEditorImage(
+        mediaId: 'second',
+        url: 'https://cdn.example.com/second.webp',
+      ),
+    );
+    gateway.uploads[2].complete(
+      const UploadedEditorImage(
+        mediaId: 'third',
+        url: 'https://cdn.example.com/third.webp',
+      ),
+    );
+    await tester.pump();
+    expect(state.images.hasPending, isFalse);
+    expect(state.images.waitingToPublish, isFalse);
+    expect(state.editor.localMarkdown, contains('保留😀'));
+    expect(state.editor.localMarkdown, contains('ready.webp'));
+    expect(state.editor.localMarkdown, contains('second.webp'));
+    expect(state.editor.localMarkdown, contains('third.webp'));
+    expect(state.images.imageCount, 3);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('图片失败阻止公共发布，原身份重试后保留文字颜色与已完成音频', (tester) async {
     const audioUrl = 'https://cdn.example.com/recording.mp3';
     final audio = MediaAudio.parse({

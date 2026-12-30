@@ -85,6 +85,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('已参与'), signedIn ? findsOneWidget : findsNothing);
         expect(find.text('已订阅'), signedIn ? findsOneWidget : findsNothing);
+        _expectTextFits(tester, find.text('清风'));
+        _expectTextFits(tester, find.text('Lv.3'));
+        _expectTextFits(tester, find.text('2024-01-03'));
+        _expectTextFits(tester, find.text('置顶'));
         if (signedIn) {
           await _settleHomeBrandMark(tester);
           await expectLater(
@@ -259,6 +263,10 @@ void main() {
       expect(tester.takeException(), isNull);
       _expectTextFits(tester, find.text('最近活跃'));
       _expectTextFits(tester, find.text('招募中'));
+      _expectTextFits(tester, find.text('温柔测试员'));
+      _expectTextFits(tester, find.text('Lv.3'));
+      _expectTextFits(tester, find.text('置顶'));
+      _expectTextFits(tester, find.textContaining('小时前'));
       await expectLater(
         find.byKey(const Key('home-text-first-visual')),
         matchesGoldenFile(
@@ -739,7 +747,10 @@ void main() {
     );
     expect(tester.widget<Text>(time).data, matches(RegExp(r'^\d+ 分钟前$')));
     _expectTextFits(tester, time);
-    expect(tester.widget<Text>(contextLine).maxLines, 1);
+    final visibleStatus = tester.widget<Text>(contextLine);
+    expect(visibleStatus.maxLines, 1);
+    expect(visibleStatus.textSpan!.toPlainText(), contains('招募中'));
+    _expectTextFits(tester, contextLine);
     expect(preview.maxLines, 4);
   });
 
@@ -947,7 +958,11 @@ Future<void> _settleHomeBrandMark(WidgetTester tester) async {
 void _expectTextFits(WidgetTester tester, Finder finder) {
   final text = tester.widget<Text>(finder);
   final painter = TextPainter(
-    text: TextSpan(text: text.data, style: text.style),
+    text: TextSpan(
+      text: text.data,
+      style: text.style,
+      children: [?text.textSpan],
+    ),
     textDirection: Directionality.of(tester.element(finder)),
     textScaler: MediaQuery.textScalerOf(tester.element(finder)),
     maxLines: 1,

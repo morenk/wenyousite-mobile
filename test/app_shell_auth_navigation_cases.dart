@@ -133,7 +133,7 @@ void registerAppShellAuthNavigationCases() {
     expect(find.text('分享短文字或最多九张图片'), findsNothing);
     await tester.tap(find.byKey(const Key('global-publish-thread')));
     await tester.pumpAndSettle();
-    expect(find.text('欢迎回到温油站'), findsOneWidget);
+    expect(find.byKey(const Key('login-submit')), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const Key('login-account')),
@@ -190,7 +190,7 @@ void registerAppShellAuthNavigationCases() {
       router.go(protectedLocation);
       await tester.pumpAndSettle();
 
-      expect(find.text('欢迎回到温油站'), findsOneWidget);
+      expect(find.byKey(const Key('login-submit')), findsOneWidget);
       expect(
         router
             .routerDelegate
@@ -237,7 +237,7 @@ void registerAppShellAuthNavigationCases() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('login-register')));
     await tester.pumpAndSettle();
-    expect(find.text('创建温油站账号'), findsOneWidget);
+    expect(find.text('注册账号'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const Key('register-email')),
@@ -322,7 +322,8 @@ void registerAppShellAuthNavigationCases() {
 
     expect(sessionRemote.logoutCalls, 1);
     expect(tokenStore.value, isNull);
-    expect(find.text('游客'), findsOneWidget);
+    expect(find.text('注册账号'), findsOneWidget);
+    expect(find.text('温柔测试员'), findsNothing);
     expect(find.text('已安全退出当前账号。'), findsOneWidget);
   });
 
@@ -419,9 +420,18 @@ void registerAppShellAuthNavigationCases() {
         .invalidate(SessionInvalidationReason.revoked);
     await tester.pumpAndSettle();
 
-    expect(find.text('欢迎回到温油站'), findsOneWidget);
+    expect(find.byKey(const Key('login-submit')), findsOneWidget);
     expect(find.text('当前登录已被撤销，请重新登录。'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('continue-as-guest')));
+    final appeals = find.byKey(const Key('login-open-appeals'));
+    await tester.ensureVisible(appeals);
+    await tester.tap(appeals);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('appeal-account')), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    final guest = find.byKey(const Key('continue-as-guest'));
+    await tester.ensureVisible(guest);
+    await tester.tap(guest);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('home-category-menu')), findsOneWidget);
   });

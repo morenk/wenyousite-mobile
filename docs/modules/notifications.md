@@ -17,7 +17,7 @@
 
 ## 2. 用户角色与使用场景
 
-登录用户查看与自己相关的通知并进入主题、楼层或用户目标；游客看到登录引导而非错误列表。
+登录用户查看与自己相关的通知并进入主题、楼层或用户目标；游客只看到登录与注册入口。
 
 ## 3. 页面、入口和导航关系
 
@@ -25,7 +25,7 @@
 
 每条通知尾部直接显示共享删除图标按钮，不再为唯一删除操作增加更多菜单；点按后仍执行原二次确认，取消不删除、不标记已读或跳转，在途与权限禁用规则保持。分页结束不占一行提示，加载更多、失败重试、全部已读与分类行为保持。
 
-“消息”是底部主分支，规范路由使用 `/notifications`；“私聊”页签写入 `/notifications?section=directMessages`，旧 `/messages` 仅作兼容重定向。游客从底栏进入时，在安全区内居中显示“登录后查看消息”和登录按钮，读屏保留“消息”页名。从其他页面进入时保留返回，登录仍携带同一路径回跳。通知项按 `target.kind` 导航：主楼层使用 `/threads/:threadId?post=:postId`，楼中楼回复使用 `/threads/:threadId/posts/:parentPostId/replies?post=:postId`，thread 使用 `/threads/:threadId`，user 使用 `/users/:userId`，moment 使用 `/moments/:momentId`；动态评论目标附加 `?comment=:momentCommentId`，由详情重新读取权威上下文。未知类型、无目标和已删除目标只展示安全正文。
+“消息”是底部主分支，规范路由使用 `/notifications`；“私聊”页签写入 `/notifications?section=directMessages`，旧 `/messages` 仅作兼容重定向。游客从底栏进入时使用[统一登录和注册入口](../architecture/auth-guest-candidate.md)，读屏保留“消息”页名，不显示分类、筛选、已读操作、私聊和角标。从其他页面进入时保留返回。认证后恢复消息页，只有已知私聊栏目可保留，私聊能力未开放时回到通知。会话恢复和退出时不自动读取通知列表。通知项按 `target.kind` 导航：主楼层使用 `/threads/:threadId?post=:postId`，楼中楼回复使用 `/threads/:threadId/posts/:parentPostId/replies?post=:postId`，thread 使用 `/threads/:threadId`，user 使用 `/users/:userId`，moment 使用 `/moments/:momentId`；动态评论目标附加 `?comment=:momentCommentId`，由详情重新读取权威上下文。未知类型、无目标和已删除目标只展示安全正文。
 
 Foundation v7.1.0 时间呈现候选／待验收：普通内容不足 72 小时保留相对时间，满 72 小时和未来时间显示同年短日期或跨年完整日期；读屏提供完整日期，不含时分。安全、审计、账务、预约及到期时刻保留精确时间。原始时间戳不变。普通内容时间共用一个前台分钟刷新源，恢复前台立即更新，没有消费者或进入后台时停止；不为每行创建计时器。
 
@@ -157,9 +157,9 @@ V1 仅 API 拉取，不做 FCM、WebSocket、SSE、后台唤醒或后台角标�
 
 ## 13. 最近审查的契约版本和后端提交
 
-2026-12-30 对齐已合并的 Backend `2638a8229362808acc90e0b6cb672fab3e0866eb`，API `5.47.0-dev.20261229.1`。契约内容与原候选一致，部署状态待公网核验。
+2026-12-30 对齐已合并的 Backend `2638a8229362808acc90e0b6cb672fab3e0866eb`，API `5.47.0-dev.20261229.1`。公网 `/meta` 的版本与构建提交均已核对，`/threads` 兼容性检查通过。
 
-候选契约 `5.47.0-dev.20261229.1`，Backend `60a4e4e8bb443569377ca55e215c6b292bf3e5c1`，尚未部署。未读筛选可与分类并用，全部已读仍覆盖所有通知分组。见[阅读与消息契约同步](../architecture/reading-messages-contract-sync.md)。
+初次同步 5.47 候选契约时，Backend `60a4e4e8bb443569377ca55e215c6b292bf3e5c1` 尚未部署。未读筛选可与分类并用，全部已读仍覆盖所有通知分组。见[阅读与消息契约同步](../architecture/reading-messages-contract-sync.md)。
 
 2026-12-29 复核已部署 Backend `62fccd45bd12176c3bf091cb60b3233253c47c78`，API `5.46.0-dev.20261217.1`。站务标题、来源与旧通知结构不变。
 

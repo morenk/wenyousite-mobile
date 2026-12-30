@@ -121,9 +121,12 @@ final notificationUnreadControllerProvider =
 enum _FirstPageRefresh { pull, poll }
 
 class NotificationListController extends StateNotifier<NotificationListState> {
-  NotificationListController(this._repository, this._unread)
-    : super(const NotificationListState.loading()) {
-    load();
+  NotificationListController(
+    this._repository,
+    this._unread, {
+    bool autoStart = true,
+  }) : super(const NotificationListState.loading()) {
+    if (autoStart) unawaited(load());
   }
 
   final NotificationRepository _repository;
@@ -509,10 +512,12 @@ final notificationListControllerProvider =
         return NotificationListController(
           ref.watch(notificationRepositoryProvider),
           ref.watch(notificationUnreadControllerProvider.notifier),
+          autoStart: ref.watch(authenticatedViewerProvider),
         );
       },
       dependencies: [
         viewerScopeProvider,
+        authenticatedViewerProvider,
         notificationRepositoryProvider,
         notificationUnreadControllerProvider,
       ],

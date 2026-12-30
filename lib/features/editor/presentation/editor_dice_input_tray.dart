@@ -4,6 +4,7 @@ import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_dice_contract.dart';
+import 'package:wenyousite_mobile/features/editor/presentation/editor_dice_presets.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_task_tray.dart';
 
 typedef EditorDiceInputErrors = ({
@@ -92,6 +93,7 @@ class EditorDiceInputTray extends StatefulWidget {
     required this.onBack,
     required this.onConfirm,
     required this.onInputChanged,
+    this.accountId,
     super.key,
   });
 
@@ -105,6 +107,7 @@ class EditorDiceInputTray extends StatefulWidget {
   final VoidCallback onBack;
   final ValueChanged<EditorDiceInputErrors> onConfirm;
   final VoidCallback onInputChanged;
+  final String? accountId;
 
   @override
   State<EditorDiceInputTray> createState() => _EditorDiceInputTrayState();
@@ -181,6 +184,32 @@ class _EditorDiceInputTrayState extends State<EditorDiceInputTray> {
     });
   }
 
+  Future<void> _openPresets() async {
+    final account = widget.accountId;
+    if (account == null || _composing) return;
+    final notation = await showEditorDicePresets(
+      context,
+      account,
+      canonicalDiceNotation(
+        quantity: widget.quantityController.text,
+        sides: widget.sidesController.text,
+        modifier: widget.modifierController.text,
+      ),
+    );
+    if (!mounted ||
+        widget.accountId != account ||
+        !widget.editable ||
+        notation == null ||
+        MarkdownDiceContract.normalizeNotation(notation) != notation) {
+      return;
+    }
+    final fields = RegExp(r'^(\d+)d(\d+)([+-]\d+)?$').firstMatch(notation)!;
+    widget.quantityController.text = fields[1]!;
+    widget.sidesController.text = fields[2]!;
+    widget.modifierController.text = fields[3] ?? '0';
+    widget.onInputChanged();
+  }
+
   @override
   Widget build(BuildContext context) => CallbackShortcuts(
     bindings: {
@@ -231,6 +260,13 @@ class _EditorDiceInputTrayState extends State<EditorDiceInputTray> {
       listenable: _inputs,
       builder: (context, _) => EditorTaskTray(
         title: WenyouElementContract.diceInsertionTitle,
+        headerAction: widget.accountId == null
+            ? null
+            : IconButton(
+                tooltip: '常用骰子',
+                onPressed: widget.editable && !_composing ? _openPresets : null,
+                icon: const WenyouIcon(WenyouIconIds.actionBookmark),
+              ),
         headerSupport: _buildHeaderSupport(context),
         onBack: widget.onBack,
         onInsert: _confirm,

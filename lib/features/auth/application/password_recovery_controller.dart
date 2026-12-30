@@ -48,12 +48,15 @@ class PasswordRecoveryState {
     ApiFailure? failure,
     bool clearAction = false,
     bool clearFailure = false,
+    bool clearRequestedEmail = false,
     bool? codeDeliveryUncertain,
     String? codeDeliveryRequestId,
   }) {
     return PasswordRecoveryState(
       action: clearAction ? null : action ?? this.action,
-      lastRequestedEmail: lastRequestedEmail ?? this.lastRequestedEmail,
+      lastRequestedEmail: clearRequestedEmail
+          ? null
+          : lastRequestedEmail ?? this.lastRequestedEmail,
       resendSecondsRemaining:
           resendSecondsRemaining ?? this.resendSecondsRemaining,
       failure: clearFailure ? null : failure ?? this.failure,
@@ -149,6 +152,9 @@ class PasswordRecoveryController extends StateNotifier<PasswordRecoveryState> {
     state = state.copyWith(
       action: PasswordRecoveryAction.resetting,
       clearFailure: true,
+      // 投递不明时不能把旧提示变成“已发送”，也不能覆盖本次重置错误。
+      clearRequestedEmail: state.codeDeliveryUncertain,
+      codeDeliveryUncertain: false,
     );
     try {
       await _repository.resetPassword(

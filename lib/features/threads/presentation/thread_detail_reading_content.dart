@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
+import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/widgets/discussion_sliver_list.dart';
@@ -11,6 +12,8 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_content_item_divider.dart'
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/media/reading_gallery.dart';
 import 'package:wenyousite_mobile/features/posts/application/post_controllers.dart';
+import 'package:wenyousite_mobile/features/posts/application/post_discussion_author_directory_ports.dart';
+import 'package:wenyousite_mobile/features/posts/discussion.dart';
 import 'package:wenyousite_mobile/features/posts/domain/post_models.dart';
 import 'package:wenyousite_mobile/features/thread_identity/identity_widgets.dart';
 import 'package:wenyousite_mobile/features/threads/application/thread_detail_controller.dart';
@@ -37,6 +40,8 @@ List<Widget> buildThreadDetailReadingSlivers(
   Key? countKey,
   VoidCallback? onLocate,
   VoidCallback? onFilterChanged,
+  String? firstNewId,
+  required ValueChanged<String> onOriginalFloor,
   required Future<void> Function(String) onSelectSubthread,
   required ValueChanged<PostComposerTarget> onCompose,
   required ValueChanged<ThreadFloorModel> onDeleteFloor,
@@ -64,6 +69,12 @@ List<Widget> buildThreadDetailReadingSlivers(
       ? target
       : null;
   final displayedFloors = state.floors;
+  void changeAuthor(String? author) {
+    onFilterChanged?.call();
+    quickScroll.close();
+    ref.read(provider.notifier).setFloorAuthor(author);
+  }
+
   final slivers = <Widget>[
     SliverToBoxAdapter(
       child: WenyouContentFrame(
@@ -163,11 +174,7 @@ List<Widget> buildThreadDetailReadingSlivers(
             quickScroll.close();
             ref.read(provider.notifier).setFloorOrder(order);
           },
-          onAuthorChanged: (author) {
-            onFilterChanged?.call();
-            quickScroll.close();
-            ref.read(provider.notifier).setFloorAuthor(author);
-          },
+          onAuthorChanged: changeAuthor,
         ),
       ),
       if (state.isLoadingFloors)
@@ -224,7 +231,10 @@ List<Widget> buildThreadDetailReadingSlivers(
                 child: WenyouContentFrame(
                   child: Column(
                     children: [
-                      if (index > 0)
+                      if (floor.id == firstNewId &&
+                          state.floorOrder == ThreadFloorOrder.oldest)
+                        const _NewFloorsDivider(newest: false)
+                      else if (index > 0)
                         WenyouContentItemDivider(
                           key: ValueKey('thread-floor-divider-${floor.id}'),
                           variant: WenyouContentItemDividerVariant.line,
@@ -255,6 +265,24 @@ List<Widget> buildThreadDetailReadingSlivers(
                                 detail.canManageThread,
                             canPin: detail.canManageThread,
                             pending: actions.pendingPostId == floor.id,
+                            onFilterAuthor: (id) => selectDiscussionAuthor(
+                              context,
+                              directory: ref.read(
+                                postFloorDiscussionAuthorsProvider(selected.id),
+                              ),
+                              userId: id,
+                              selectedId: state.floorAuthorId,
+                              onChanged: changeAuthor,
+                            ),
+                            onOriginal: (id) => id == floor.id
+                                ? onOriginalFloor(id)
+                                : onDiscussion(
+                                    floor,
+                                    focusedReplyId: id,
+                                    origin: WenyouCardOrigin.capture(
+                                      cardContext,
+                                    ),
+                                  ),
                             onReply: authenticated
                                 ? () => onCompose(
                                     threadDetailReplyFloorTarget(
@@ -300,6 +328,9 @@ List<Widget> buildThreadDetailReadingSlivers(
                           ),
                         ),
                       ),
+                      if (floor.id == firstNewId &&
+                          state.floorOrder == ThreadFloorOrder.newest)
+                        const _NewFloorsDivider(newest: true),
                     ],
                   ),
                 ),
@@ -343,4 +374,32 @@ List<Widget> buildThreadDetailReadingSlivers(
         child: sliver,
       ),
   ];
+}
+
+class _NewFloorsDivider extends StatelessWidget {
+  const _NewFloorsDivider({required this.newest});
+  final bool newest;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.wenyouTokens.brandForeground;
+    final tokens = context.wenyouTokens;
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: tokens.space8),
+      child: Row(
+        children: [
+          Expanded(child: Divider(color: color)),
+          SizedBox(width: tokens.space8),
+          Text(
+            newest ? '新增至此' : '上次访问后新增',
+            style: Theme.of(
+              context,
+            ).textTheme.wenyouCaptionEmphasis.copyWith(color: color),
+          ),
+          SizedBox(width: tokens.space8),
+          Expanded(child: Divider(color: color)),
+        ],
+      ),
+    );
+  }
 }

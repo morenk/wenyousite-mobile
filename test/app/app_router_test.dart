@@ -95,6 +95,24 @@ void main() {
     );
   });
 
+  test('失效会话只放行公开申诉入口，不放行相似路径和私有深链', () {
+    String? redirect(String path) => resolveSessionRedirect(
+      session: const SessionState.invalidated(
+        SessionInvalidationReason.revoked,
+      ),
+      matchedLocation: path,
+      uri: Uri.parse(path),
+    );
+    expect(redirect('/appeals'), isNull);
+    for (final path in [
+      '/appeals/new',
+      '/appeals-private',
+      '/me/security/sessions',
+    ]) {
+      expect(redirect(path), startsWith('/auth/login?'));
+    }
+  });
+
   test('失效会话访问业务页会带完整目标回到登录', () {
     final redirect = resolveSessionRedirect(
       session: const SessionState.invalidated(

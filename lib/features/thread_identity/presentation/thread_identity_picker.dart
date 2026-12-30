@@ -23,12 +23,14 @@ class ThreadIdentityPicker extends StatelessWidget {
     required this.onEdit,
     required this.onCreate,
     this.accountAvatarUrl,
+    this.justSwitched = false,
     this.unconfiguredIdentityIds = const {},
     super.key,
   });
 
   final String accountName;
   final String? accountAvatarUrl;
+  final bool justSwitched;
   final List<RpIdentity> identities;
   final Set<String> unconfiguredIdentityIds;
   final String? selectedIdentityId;
@@ -59,6 +61,7 @@ class ThreadIdentityPicker extends StatelessWidget {
         ),
         child: ThreadIdentitySummary(
           name: name,
+          nameBadge: justSwitched ? '已切换' : null,
           avatarUrl: selected == null ? accountAvatarUrl : selected.avatarUrl,
           avatarSize: 28,
           maxNameLines: 1,
@@ -156,7 +159,8 @@ class ThreadIdentityPicker extends StatelessWidget {
         }
       },
       anchorBuilder: (_, isOpen) => Semantics(
-        label: '以$modeLabel「$name」发表',
+        liveRegion: justSwitched,
+        label: justSwitched ? '已切换为$modeLabel「$name」' : '以$modeLabel「$name」发表',
         child: summary(isOpen: isOpen),
       ),
     );

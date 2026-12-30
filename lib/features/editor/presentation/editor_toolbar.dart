@@ -11,6 +11,7 @@ import 'package:wenyousite_mobile/core/markdown/markdown_alignment.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_delta_codec.dart';
 import 'package:wenyousite_mobile/core/markdown/markdown_dice_contract.dart';
 import 'package:wenyousite_mobile/core/widgets/editor_tool_icon.dart';
+import 'package:wenyousite_mobile/core/widgets/writing_length_hint.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_capabilities.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_dice_input_tray.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_dice_target.dart';
@@ -101,6 +102,7 @@ class WenyouEditorToolbar extends StatefulWidget {
     this.submitLabel = '发送',
     this.characterCount,
     this.characterLimit,
+    this.accountId,
     this.draftStatusLabel,
     this.toolbarController,
     this.surface = WenyouComposerSurface.page,
@@ -129,6 +131,7 @@ class WenyouEditorToolbar extends StatefulWidget {
   final String submitLabel;
   final int? characterCount;
   final int? characterLimit;
+  final String? accountId;
   final String? draftStatusLabel;
   final WenyouEditorToolbarController? toolbarController;
   final WenyouComposerSurface surface;
@@ -237,6 +240,8 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
         _tray == _EditorTray.link ||
         _tray == _EditorTray.dice ||
         _colorPickerOpen;
+    final count = widget.characterCount;
+    final limit = widget.characterLimit;
     return Material(
       key: const Key('editor-toolbar-dock'),
       color: tokens.softPanel,
@@ -250,6 +255,18 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (_tray == _EditorTray.none &&
+                  count != null &&
+                  limit != null &&
+                  count <= limit &&
+                  WritingLengthHint.nearLimit(count, limit))
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: tokens.space12,
+                    vertical: tokens.space4,
+                  ),
+                  child: WritingLengthHint(count: count, limit: limit),
+                ),
               _trayContent(context, style),
               if (!taskTrayOpen)
                 DecoratedBox(
@@ -524,6 +541,7 @@ class _WenyouEditorToolbarState extends State<WenyouEditorToolbar> {
   Widget _buildDiceTray(BuildContext context) {
     return EditorDiceInputTray(
       key: const Key('editor-dice-tray'),
+      accountId: widget.accountId,
       quantityController: _diceQuantityController,
       sidesController: _diceSidesController,
       modifierController: _diceModifierController,

@@ -31,6 +31,7 @@ import 'package:wenyousite_mobile/features/posts/presentation/post_composer_diag
 import 'package:wenyousite_mobile/features/posts/presentation/post_composer_sheet_layout.dart';
 import 'package:wenyousite_mobile/features/posts/presentation/post_identity_composer_bar.dart';
 import 'package:wenyousite_mobile/features/posts/presentation/post_identity_submission.dart';
+import 'package:wenyousite_mobile/features/posts/presentation/post_reply_context.dart';
 import 'package:wenyousite_mobile/features/stickers/application/sticker_collection_controller.dart';
 import 'package:wenyousite_mobile/features/stickers/presentation/sticker_widgets.dart';
 import 'package:wenyousite_mobile/features/thread_identity/identity_models.dart';
@@ -154,6 +155,12 @@ class PostComposerSheetState extends ConsumerState<PostComposerSheet>
       },
     )..addListener(_onEditorSessionChanged);
     _pendingImages = EditorPendingImages(
+      caretDestination: isSharedPostComposerTarget(widget.target)
+          ? jsonEncode([
+              postComposerLegacyDraftKey(widget.target),
+              widget.target.version,
+            ])
+          : null,
       captureMetadata: () => _publishDraft().toJson(),
       restoreMetadata: (value) {
         final restored = PostPublishDraft.fromJson(value);
@@ -215,7 +222,10 @@ class PostComposerSheetState extends ConsumerState<PostComposerSheet>
         pending: state.hasAmbiguousCreate,
       );
       if (content != restoredContent) {
-        _editorSession.applyExternalMarkdown(content);
+        _editorSession.applyExternalMarkdown(
+          content,
+          selection: RichEditorSelectionPlacement.end,
+        );
         if (!_pendingImages.hasPending) {
           _editorSession.onMarkdownChanged(content);
         }
@@ -282,12 +292,14 @@ class PostComposerSheetState extends ConsumerState<PostComposerSheet>
         _pendingImages.restoring ||
         _initializingDraft;
     final showIdentityBar = _identitySelection?.showComposerBar == true;
+    final destination = PostReplyContext.of(context)?.destination;
     final hasSupportContent =
         showIdentityBar ||
         state.failure != null ||
         _editorSession.codecFailure != null ||
         _editorSession.operationFailure != null ||
         _editorSession.issues.isNotEmpty ||
+        _pendingImages.hasPending ||
         _pendingImages.waitingToPublish;
     _scheduleMinimumHeightCheck(hasSupportContent);
     _reportDismissEnabled(!state.isSubmitting && !_closing && !_preparingClose);
@@ -300,6 +312,13 @@ class PostComposerSheetState extends ConsumerState<PostComposerSheet>
         children: [
           PostComposerSheetHeader(
             label: widget.target.label,
+            replyTitle: destination == null
+                ? null
+                : ReplyTargetTitle(
+                    target: widget.target,
+                    destination: destination,
+                    focusNode: _editorSession.focusNode,
+                  ),
             identity: !showIdentityBar
                 ? null
                 : PostIdentityComposerBar(
@@ -452,7 +471,10 @@ class PostComposerSheetState extends ConsumerState<PostComposerSheet>
                   ? '重试发表'
                   : _submitLabel(widget.target.kind),
               characterCount: _editorSession.characterCount,
-              characterLimit: 10000,
+              characterLimit: _editorSession.maximumSerializedLength,
+              accountId: _pendingImages.isCurrent
+                  ? _pendingImages.accountId
+                  : null,
               toolbarController: _toolbarController,
               onInteractionChanged: _handleToolbarInteractionChanged,
             ),

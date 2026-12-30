@@ -7,6 +7,7 @@ import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
 import 'package:wenyousite_mobile/core/media/media_audio.dart';
 import 'package:wenyousite_mobile/core/media/media_display.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
+import 'package:wenyousite_mobile/features/editor/presentation/editor_draft_caret.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/editor_pending_audios.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/rich_editor_pending_document.dart';
 import 'package:wenyousite_mobile/features/editor/presentation/rich_editor_session.dart';
@@ -41,6 +42,7 @@ class EditorPendingImages extends ChangeNotifier {
     this.confirmRestore,
     this.captureMetadata,
     this.restoreMetadata,
+    this.caretDestination,
   }) : scope = ref.read(sessionScopeProvider),
        accountId = ref.read(sessionScopeProvider).accountId {
     audios = EditorPendingAudios(
@@ -52,6 +54,7 @@ class EditorPendingImages extends ChangeNotifier {
       save: save,
     )..addListener(_audioChanged);
     editor.addListener(_documentChanged);
+    if (caretDestination != null) editor.controller.addListener(_caretChanged);
   }
 
   late final EditorPendingAudios audios;
@@ -66,6 +69,24 @@ class EditorPendingImages extends ChangeNotifier {
   final WidgetRef ref;
   final RichEditorSession editor;
   final String target;
+  final String? caretDestination;
+  EditorDraftCaret? get _caret => switch ((accountId, caretDestination)) {
+    (final String owner, final String destination) => EditorDraftCaret(
+      owner: owner,
+      target: target,
+      destination: destination,
+    ),
+    _ => null,
+  };
+
+  int? _lastOffset;
+  void _caretChanged() {
+    final offset = editor.controller.selection.extentOffset;
+    if (offset == _lastOffset) return;
+    _lastOffset = offset;
+    if (!_paused && isCurrent) _scheduleSave();
+  }
+
   final Object scope;
   final String? accountId;
   final String? baseline;
@@ -122,6 +143,24 @@ class EditorPendingImages extends ChangeNotifier {
   Completer<bool>? _ready;
 
   Set<String> get ids => editor.localImageIds;
+  int get imageCount => editor.imageCount;
+  Iterable<String> get retryableImageIds => ids.where((id) {
+    final item = images[id];
+    return item != null &&
+        !item.active &&
+        item.input != null &&
+        item.result == null &&
+        (item.missing || item.state.failure != null) &&
+        item.state.failure?.canRetry != false;
+  });
+
+  void retryFailedImages() {
+    if (!isCurrent || waitingToPublish || _paused) return;
+    for (final id in retryableImageIds.toList()) {
+      unawaited(retry(id));
+    }
+  }
+
   bool get hasPending => ids.isNotEmpty || audios.hasPending;
   int get pendingCount => ids.length + audios.ids.length;
   bool get isCurrent => !_disposed && ref.read(sessionScopeProvider) == scope;
@@ -181,9 +220,13 @@ class EditorPendingImages extends ChangeNotifier {
       }
       editor.applyExternalMarkdown(
         markdown,
+        selection: caretDestination == null
+            ? RichEditorSelectionPlacement.preserve
+            : RichEditorSelectionPlacement.end,
         mediaDisplays: mediaDisplaysFromJson(payload['mediaDisplays']),
         mediaAudios: mediaAudiosFromJson(payload['mediaAudios']),
       );
+      if (payload['version'] == 1) _caret?.restore(editor, payload['caret']);
       audios.restore(payload['audios']);
       if (!hasPending) editor.onMarkdownChanged(markdown);
       for (final id in ids) {
@@ -214,7 +257,13 @@ class EditorPendingImages extends ChangeNotifier {
 
   Future<void> retry(String id) async {
     final item = images[id];
-    if (item == null || item.active || waitingToPublish) return;
+    if (item == null ||
+        item.active ||
+        waitingToPublish ||
+        item.result != null ||
+        item.state.failure?.canRetry == false) {
+      return;
+    }
     await _run(item, allowTransfer: true);
   }
 
@@ -421,6 +470,7 @@ class EditorPendingImages extends ChangeNotifier {
       'version': 1,
       if (baseline != null) 'baseline': baseline,
       'markdown': editor.localMarkdown,
+      'caret': ?_caret?.capture(editor),
       'mediaDisplays': mediaDisplaysToJson(editor.mediaDisplays),
       'mediaAudios': mediaAudiosToJson(editor.mediaAudios),
       'audios': audios.toJson(),
@@ -543,6 +593,9 @@ class EditorPendingImages extends ChangeNotifier {
     }
     _saveTimer?.cancel();
     editor.removeListener(_documentChanged);
+    if (caretDestination != null) {
+      editor.controller.removeListener(_caretChanged);
+    }
     super.dispose();
   }
 }

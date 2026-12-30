@@ -70,6 +70,8 @@
 
 ## 10. 跨模块约束
 
+`StickerPostMarkdown` 只在匹配的搜索详情中接入[阅读命中提示](search.md)。文字高亮不改写正文、图片点击、收藏表情来源或权限。
+
 正文包装组件的字体作用域候选：StickerPostMarkdown 默认关闭自定义字体，不创建字体加载作用域；完整主题／子贴／楼层／展开回复的调用点显式传入 enableTextFonts。表情行为及源 Markdown 不变。 具体边界与待验收证据见[作用域候选](../architecture/thread-fonts-mobile-scope-candidate.md)。
 
 共享 StickerPostMarkdown 正文门面透传可信 mediaAudios 给普通 Markdown 播放器；收藏、插入、拖动和表情权限本身不变。
@@ -101,9 +103,9 @@ media application 负责相册选择、格式校验、`STICKER_SOURCE` 用途和
 
 ## 13. 最近审查的契约版本和后端提交
 
-2026-12-30 对齐已合并的 Backend `2638a8229362808acc90e0b6cb672fab3e0866eb`，API `5.47.0-dev.20261229.1`。契约内容与原候选一致，部署状态待公网核验。
+2026-12-30 对齐已合并的 Backend `2638a8229362808acc90e0b6cb672fab3e0866eb`，API `5.47.0-dev.20261229.1`。公网 `/meta` 的版本与构建提交均已核对，`/threads` 兼容性检查通过。
 
-候选契约 `5.47.0-dev.20261229.1`，Backend `60a4e4e8bb443569377ca55e215c6b292bf3e5c1`，尚未部署。见[阅读与消息契约同步](../architecture/reading-messages-contract-sync.md)。
+初次同步 5.47 候选契约时，Backend `60a4e4e8bb443569377ca55e215c6b292bf3e5c1` 尚未部署。见[阅读与消息契约同步](../architecture/reading-messages-contract-sync.md)。
 
 2026-12-29 复核已部署 Backend `62fccd45bd12176c3bf091cb60b3233253c47c78`，API `5.46.0-dev.20261217.1`。本次帖子导出增量不改变本模块接口。
 

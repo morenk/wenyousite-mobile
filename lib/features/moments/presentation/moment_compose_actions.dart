@@ -79,11 +79,13 @@ class MomentComposeActions extends StatelessWidget {
 
 class MomentPublishWaitNotice extends StatelessWidget {
   const MomentPublishWaitNotice({
+    required this.total,
     required this.pendingCount,
     required this.onCancelWait,
     super.key,
   });
   final int pendingCount;
+  final int total;
   final VoidCallback onCancelWait;
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -92,19 +94,25 @@ class MomentPublishWaitNotice extends StatelessWidget {
       padding: EdgeInsets.symmetric(
         horizontal: wenyouHorizontalPagePadding(context),
       ),
-      child: DelayedPendingNotice(
-        waiting: true,
-        child: Row(
-          children: [
-            Expanded(child: Text('还有 $pendingCount 张图片未就绪')),
-            TextButton(
-              key: const Key('moment-cancel-publish'),
-              onPressed: onCancelWait,
-              child: const Text('取消发布'),
+      child: total > 1
+          ? ImageBatchStatus(
+              ready: total - pendingCount,
+              total: total,
+              cancel: onCancelWait,
+            )
+          : DelayedPendingNotice(
+              waiting: true,
+              child: Row(
+                children: [
+                  Expanded(child: Text('还有 $pendingCount 张图片未就绪')),
+                  TextButton(
+                    key: const Key('moment-cancel-publish'),
+                    onPressed: onCancelWait,
+                    child: const Text('取消发布'),
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
-      ),
     ),
   );
 }

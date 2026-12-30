@@ -12,7 +12,11 @@ abstract interface class SearchRepository {
     int limit = 20,
   });
 
-  Future<List<SearchThreadResult>> searchThreads(String query);
+  Future<CursorPage<SearchThreadResult>> searchThreads(
+    String query, {
+    String? cursor,
+    int limit = 20,
+  });
 
   Future<List<SearchUserResult>> searchUsers(String query);
 
@@ -71,7 +75,11 @@ class _UnboundSearchRepository implements SearchRepository {
   }
 
   @override
-  Future<List<SearchThreadResult>> searchThreads(String query) {
+  Future<CursorPage<SearchThreadResult>> searchThreads(
+    String query, {
+    String? cursor,
+    int limit = 20,
+  }) {
     return Future.error(_unboundError());
   }
 
