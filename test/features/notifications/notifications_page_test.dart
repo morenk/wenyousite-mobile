@@ -79,7 +79,7 @@ void main() {
     expect(tester.getRect(card), before);
   });
 
-  testWidgets('消息首行直接切栏目、筛选或全部已读，首条通知紧接操作栏', (tester) async {
+  testWidgets('消息栏窄屏分行显示筛选或全部已读，首条通知紧接操作栏', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 760);
     addTearDown(tester.view.reset);
@@ -94,17 +94,18 @@ void main() {
     addTearDown(container.dispose);
     await _pumpAuthenticated(tester, container, router);
     final tabs = find.byKey(const Key('message-section-tabs'));
+    expect(find.text('全部已读'), findsOneWidget);
     for (final key in [
       'notification-filter-menu',
       'notification-mark-all-read',
     ]) {
       final rect = tester.getRect(find.byKey(Key(key)).hitTestable());
       expect(rect.shortestSide, greaterThanOrEqualTo(48));
-      expect(rect.center.dy, closeTo(tester.getCenter(tabs).dy, 1));
+      expect(rect.top, greaterThanOrEqualTo(tester.getBottomLeft(tabs).dy));
     }
     expect(
       tester.getTopLeft(find.byKey(const ValueKey('notification-first'))).dy,
-      lessThanOrEqualTo(56),
+      lessThanOrEqualTo(104),
     );
     final position = tester.getRect(tabs);
     await tester.tap(find.text('私聊 2'));
@@ -154,7 +155,7 @@ void main() {
     addTearDown(router.dispose);
     addTearDown(container.dispose);
     await _pumpAuthenticated(tester, container, router);
-    await tester.tap(find.byKey(const ValueKey('notification-remove-only')));
+    await _openDelete(tester, 'only');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('notification-remove-confirm')));
     await tester.pumpAndSettle();
@@ -502,18 +503,18 @@ void main() {
     expect(find.text('暂无通知'), findsOneWidget);
   });
 
-  testWidgets('通知直接删除按钮打开确认，取消不已读或跳转', (tester) async {
+  testWidgets('更多菜单内删除通知打开确认，取消不已读或跳转', (tester) async {
     final repository = _FakeRepository(items: [_item('direct-delete')]);
     final router = _router();
     final container = await _authenticatedContainer(repository);
     addTearDown(router.dispose);
     addTearDown(container.dispose);
     await _pumpAuthenticated(tester, container, router);
-    final remove = find.byKey(const Key('notification-remove-direct-delete'));
-    expect(remove.hitTestable(), findsOneWidget);
-    expect(find.byTooltip('删除通知'), findsOneWidget);
-    expect(find.byTooltip('更多通知操作'), findsNothing);
-    await tester.tap(remove);
+    final more = find.byKey(const Key('notification-more-direct-delete'));
+    expect(more.hitTestable(), findsOneWidget);
+    expect(find.text('删除通知'), findsNothing);
+    expect(find.byTooltip('更多通知操作'), findsOneWidget);
+    await _openDelete(tester, 'direct-delete');
     await tester.pumpAndSettle();
     expect(find.text('删除这条通知？'), findsOneWidget);
     expect(repository.removedIds, isEmpty);
@@ -523,7 +524,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.removedIds, isEmpty);
     expect(repository.readIds, isEmpty);
-    expect(remove.hitTestable(), findsOneWidget);
+    expect(more.hitTestable(), findsOneWidget);
   });
 
   testWidgets('通知删除在途时禁用其他行删除，结算后恢复', (tester) async {
@@ -536,20 +537,20 @@ void main() {
     addTearDown(router.dispose);
     addTearDown(container.dispose);
     await _pumpAuthenticated(tester, container, router);
-    await tester.tap(find.byKey(const Key('notification-remove-pending')));
+    await _openDelete(tester, 'pending');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('notification-remove-confirm')));
     await tester.pumpAndSettle();
-    final remaining = find.byKey(const Key('notification-remove-remaining'));
-    IconButton button() => tester.widget<IconButton>(
-      find.descendant(of: remaining, matching: find.byType(IconButton)),
+    final remaining = find.byKey(const Key('notification-more-remaining'));
+    InkWell button() => tester.widget<InkWell>(
+      find.descendant(of: remaining, matching: find.byType(InkWell)),
     );
     expect(repository.removedIds, ['pending']);
-    expect(button().onPressed, isNull);
+    expect(button().onTap, isNull);
     expect(repository.readIds, isEmpty);
     removal.complete();
     await tester.pumpAndSettle();
-    expect(button().onPressed, isNotNull);
+    expect(button().onTap, isNotNull);
     expect(repository.removedIds, ['pending']);
   });
 
@@ -608,7 +609,7 @@ void main() {
       expect(container.read(notificationUnreadControllerProvider).count, 0);
     });
 
-    testWidgets('通知直接删除在窄屏两倍字号下可达 dark=$dark', (tester) async {
+    testWidgets('通知更多操作在窄屏两倍字号下可达 dark=$dark', (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 640);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -644,17 +645,20 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final remove = find.byKey(const Key('notification-remove-direct-long'));
+      final remove = find.byKey(const Key('notification-more-direct-long'));
       expect(remove.hitTestable(), findsOneWidget);
       expect(tester.getSize(remove).shortestSide, greaterThanOrEqualTo(44));
-      expect(find.byTooltip('更多通知操作'), findsNothing);
+      expect(
+        find.descendant(of: remove, matching: find.byTooltip('更多通知操作')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
       final tone = dark ? 'dark' : 'light';
       await expectLater(
         find.byKey(visualKey),
         matchesGoldenFile('goldens/notification_delete_${tone}_320_2x.png'),
       );
-      await tester.tap(remove);
+      await _openDelete(tester, 'direct-long');
       await tester.pumpAndSettle();
       expect(
         find.byKey(const Key('notification-remove-confirm')).hitTestable(),
@@ -716,9 +720,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.markAllCalls, 1);
 
-    await tester.tap(
-      find.byKey(const Key('notification-remove-notification-1')),
-    );
+    await _openDelete(tester, 'notification-1');
     await tester.pumpAndSettle();
     expect(find.text('删除这条通知？'), findsOneWidget);
     expect(find.text('删除后无法恢复。'), findsOneWidget);
@@ -727,6 +729,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(repository.removedIds, ['notification-1']);
   });
+}
+
+Future<void> _openDelete(WidgetTester tester, String id) async {
+  await tester.tap(find.byKey(Key('notification-more-$id')));
+  await tester.pumpAndSettle();
+  expect(find.text('删除通知').hitTestable(), findsOneWidget);
+  await tester.tap(find.byKey(Key('notification-remove-$id')));
 }
 
 Future<void> _pumpAuthenticated(

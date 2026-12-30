@@ -8,6 +8,8 @@ class WenyouPasswordField extends StatefulWidget {
     required this.label,
     required this.enabled,
     this.helperText,
+    this.helper,
+    this.focusNode,
     this.autofillHints,
     this.textInputAction,
     this.validator,
@@ -21,6 +23,8 @@ class WenyouPasswordField extends StatefulWidget {
   final String label;
   final bool enabled;
   final String? helperText;
+  final Widget? helper;
+  final FocusNode? focusNode;
   final Iterable<String>? autofillHints;
   final TextInputAction? textInputAction;
   final String? Function(String? value)? validator;
@@ -39,6 +43,7 @@ class _WenyouPasswordFieldState extends State<WenyouPasswordField> {
     return TextFormField(
       key: widget.textFieldKey,
       controller: widget.controller,
+      focusNode: widget.focusNode,
       enabled: widget.enabled,
       autofillHints: widget.autofillHints,
       obscureText: _obscureText,
@@ -48,6 +53,7 @@ class _WenyouPasswordFieldState extends State<WenyouPasswordField> {
       decoration: InputDecoration(
         labelText: widget.label,
         helperText: widget.helperText,
+        helper: widget.helper,
         prefixIcon: WenyouIcon(widget.prefixIcon),
         suffixIcon: IconButton(
           onPressed: widget.enabled

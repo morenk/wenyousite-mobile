@@ -6,6 +6,7 @@ import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/application/appearance_preference.dart';
 import 'package:wenyousite_mobile/core/application/data_saver_preference.dart';
+import 'package:wenyousite_mobile/core/storage/interaction_feedback.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_selection_menu.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_settings_body.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
@@ -57,6 +58,39 @@ class AppearanceSettingsPage extends ConsumerWidget {
               ),
               SizedBox(height: context.wenyouTokens.cardGap),
               const _DataSaverSetting(),
+              SizedBox(height: context.wenyouTokens.cardGap),
+              WenyouSettingsGroup(
+                title: '操作反馈',
+                children: [
+                  ListenableBuilder(
+                    listenable: InteractionFeedback.device,
+                    builder: (context, _) {
+                      final feedback = InteractionFeedback.device;
+                      return WenyouSettingsToggle(
+                        toggleKey: const Key('interaction-haptics'),
+                        title: '点赞和收藏触感',
+                        icon: WenyouIconIds.securityDeviceMobile,
+                        value: feedback.enabled,
+                        onChanged: feedback.saving
+                            ? null
+                            : (next) async {
+                                final saved = await feedback.change(next);
+                                if (!context.mounted) return;
+                                if (!saved) {
+                                  showWenyouSnackBar(
+                                    context,
+                                    '未能保存，请重试。',
+                                    tone: WenyouSnackBarTone.error,
+                                  );
+                                } else if (next) {
+                                  await feedback.pulse();
+                                }
+                              },
+                      );
+                    },
+                  ),
+                ],
+              ),
             ],
           ),
         ],

@@ -13,6 +13,7 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_access_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_password_field.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/auth/application/login_controller.dart';
+import 'package:wenyousite_mobile/features/auth/presentation/access_form.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({
@@ -33,15 +34,18 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final _accountController = TextEditingController();
   final _passwordController = TextEditingController();
 
+  final _guide = AccessFormGuide();
+
   @override
   void dispose() {
+    _guide.dispose();
     _accountController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!_guide.validate(_formKey)) return;
     FocusScope.of(context).unfocus();
     final succeeded = await ref
         .read(loginControllerProvider.notifier)
@@ -51,6 +55,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         );
     if (succeeded && mounted) {
       context.go(sanitizeReturnLocation(widget.returnTo));
+    } else if (mounted) {
+      final failure = ref.read(loginControllerProvider).failure;
+      if (failure != null) {
+        _guide.revealFailure(
+          failure.businessCode == 40110 ? const Key('login-password') : null,
+        );
+      }
     }
   }
 
@@ -68,38 +79,42 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     );
     return WenyouAccessScaffold(
       title: '登录账号',
-      footer: Wrap(
-        alignment: WrapAlignment.center,
-        spacing: tokens.space12,
-        runSpacing: tokens.space8,
-        children: [
-          OutlinedButton.icon(
-            style: auxiliaryStyle,
-            key: const Key('login-forgot-password'),
-            onPressed: state.isSubmitting
-                ? null
-                : () => context.pushNamed(
-                    AppRouteNames.forgotPassword,
-                    queryParameters: widget.returnTo == null
-                        ? const {}
-                        : {'returnTo': widget.returnTo!},
-                  ),
-            icon: const WenyouIcon(WenyouIconIds.actionResetPassword, size: 18),
-            label: const Text('找回密码'),
+      headingAction: OutlinedButton.icon(
+        style: auxiliaryStyle.copyWith(
+          backgroundColor: WidgetStatePropertyAll(tokens.accentedBackground),
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled)
+                ? tokens.mutedText
+                : tokens.brandForeground,
           ),
-          OutlinedButton.icon(
-            style: auxiliaryStyle,
-            key: const Key('login-open-appeals'),
-            onPressed: state.isSubmitting
-                ? null
-                : () => context.push(AppRouteLocations.moderationAppeals),
-            icon: const WenyouIcon(WenyouIconIds.moderationDecision, size: 18),
-            label: const Text('账号申诉'),
-          ),
-        ],
+          side: const WidgetStatePropertyAll(BorderSide.none),
+        ),
+        key: const Key('login-forgot-password'),
+        onPressed: state.isSubmitting
+            ? null
+            : () => context.pushNamed(
+                AppRouteNames.forgotPassword,
+                queryParameters: widget.returnTo == null
+                    ? const {}
+                    : {'returnTo': widget.returnTo!},
+              ),
+        icon: const WenyouIcon(WenyouIconIds.actionResetPassword, size: 18),
+        label: const Text('找回密码'),
+      ),
+      footer: Center(
+        child: OutlinedButton.icon(
+          style: auxiliaryStyle,
+          key: const Key('login-open-appeals'),
+          onPressed: state.isSubmitting
+              ? null
+              : () => context.push(AppRouteLocations.moderationAppeals),
+          icon: const WenyouIcon(WenyouIconIds.moderationDecision, size: 18),
+          label: const Text('账号申诉'),
+        ),
       ),
       child: Form(
         key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
         child: AutofillGroup(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -128,16 +143,17 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 ),
                 SizedBox(height: tokens.space20),
               ],
-              if (widget.passwordResetSucceeded) ...[
+              if (widget.passwordResetSucceeded && state.failure == null) ...[
                 const WenyouStatusBanner(
                   key: Key('login-password-reset-success'),
                   message: '密码已重置，所有旧登录终端均已退出。请使用新密码重新登录。',
-                  tone: WenyouStatusTone.accent,
+                  tone: WenyouStatusTone.success,
                 ),
                 SizedBox(height: tokens.space20),
               ],
               TextFormField(
                 key: const Key('login-account'),
+                focusNode: _guide.node(const Key('login-account')),
                 controller: _accountController,
                 enabled: !state.isSubmitting,
                 autofillHints: const [
@@ -155,6 +171,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               SizedBox(height: tokens.space16),
               WenyouPasswordField(
                 textFieldKey: const Key('login-password'),
+                focusNode: _guide.node(const Key('login-password')),
                 controller: _passwordController,
                 enabled: !state.isSubmitting,
                 autofillHints: const [AutofillHints.password],
@@ -170,25 +187,28 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               ),
               if (state.failure != null) ...[
                 SizedBox(height: tokens.space16),
-                WenyouFailureBanner(failure: state.failure!),
+                WenyouFailureBanner(
+                  key: _guide.failureKey,
+                  failure: state.failure!,
+                ),
               ],
               SizedBox(height: tokens.space24),
               WenyouAsyncPrimaryButton(
                 key: const Key('login-submit'),
                 label: '登录',
+                icon: WenyouIconIds.actionLogin,
                 loadingLabel: '正在登录',
                 isLoading: state.isSubmitting,
                 onPressed: _submit,
               ),
               SizedBox(height: tokens.space12),
-              OutlinedButton(
+              WenyouAccessSwitch(
                 key: const Key('login-register'),
                 onPressed: state.isSubmitting
                     ? null
                     : () => context.pushReplacement(
                         AppRouteLocations.register(returnTo: widget.returnTo),
                       ),
-                child: const Text('注册账号'),
               ),
             ],
           ),

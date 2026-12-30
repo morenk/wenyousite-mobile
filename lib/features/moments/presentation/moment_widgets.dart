@@ -202,7 +202,7 @@ class MomentTextCover extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           // 文字封面沿用图片比例。先让出留白，再按完整行数省略，避免放大字号后只画出半行。
-          final horizontal = ((constraints.maxWidth - 3 * em) / 2)
+          final defaultInset = ((constraints.maxWidth - 3 * em) / 2)
               .clamp(tokens.space4, tokens.space24)
               .toDouble();
           final vertical =
@@ -214,6 +214,52 @@ class MomentTextCover extends StatelessWidget {
                     .floor()
                     .clamp(1, 3)
               : 3;
+          // 纯文字卡片按照实际字宽均衡短标题的两三行，避免独字悬空。保留手动换行、搜索高亮与字号缩放。
+          var horizontal = defaultInset;
+          var titleStyle = style;
+          if (title.isNotEmpty && !title.contains('\n') && lines > 1) {
+            final available = constraints.maxWidth - 2 * defaultInset;
+            final direction = Directionality.of(context);
+            final scale = MediaQuery.textScalerOf(context);
+            final textWidth = TextPainter.computeWidth(
+              text: TextSpan(text: title, style: style),
+              textDirection: direction,
+              textScaler: scale,
+            );
+            if (textWidth > available * lines && scale.scale(16) <= 20) {
+              titleStyle = Theme.of(
+                context,
+              ).textTheme.wenyouListTitle.copyWith(color: foreground);
+            }
+            final painter = TextPainter(
+              text: TextSpan(text: title, style: titleStyle),
+              textDirection: direction,
+              textScaler: scale,
+              maxLines: lines,
+            )..layout(maxWidth: available);
+            final metrics = painter.computeLineMetrics();
+            if (!painter.didExceedMaxLines &&
+                metrics.length > 1 &&
+                metrics.last.width < metrics.first.width * .67) {
+              final count = metrics.length;
+              final target =
+                  metrics.fold<double>(0, (sum, line) => sum + line.width) /
+                  count;
+              for (
+                var width = target.ceilToDouble();
+                width < available;
+                width += em / 3
+              ) {
+                painter.layout(maxWidth: width);
+                if (!painter.didExceedMaxLines &&
+                    painter.computeLineMetrics().length == count) {
+                  horizontal = (constraints.maxWidth - width) / 2;
+                  break;
+                }
+              }
+            }
+            painter.dispose();
+          }
           return Padding(
             padding: EdgeInsets.symmetric(
               horizontal: horizontal,
@@ -225,7 +271,7 @@ class MomentTextCover extends StatelessWidget {
                 query: searchQuery,
                 maxLines: lines,
                 textAlign: TextAlign.center,
-                style: style,
+                style: titleStyle,
               ),
             ),
           );

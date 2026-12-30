@@ -1,11 +1,14 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/core/application/bookmark_folder_catalog_controller.dart';
+import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
 import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
+import 'package:wenyousite_mobile/core/widgets/bookmark_browser.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_bookmark_folder_picker.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_bookmark_manage_sheet.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_pagination.dart';
@@ -47,15 +50,32 @@ class _MomentBookmarkFolderPageState
         .where((folder) => folder.id == widget.folderId)
         .firstOrNull
         ?.name;
-    final body = WenyouRefreshIndicator(
-      onRefresh: () => _refresh(provider),
-      child: NotificationListener<ScrollNotification>(
-        onNotification: (notification) =>
-            _loadMoreNearEnd(notification, provider),
-        child: CustomScrollView(
-          key: PageStorageKey('moment-bookmark-folder-${widget.folderId}'),
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: _slivers(context, state, provider, folderName),
+    final body = BookmarkBrowser<MomentCard>(
+      key: ValueKey((widget.folderId, ref.watch(viewerScopeProvider))),
+      items: state.items,
+      title: (item) => item.title,
+      searchText: (item) => [item.title, item.author.username].join(' '),
+      hasMore: state.hasMore,
+      busy: state.isBusy,
+      failed: state.loadMoreFailure != null || state.failure != null,
+      loadMore: () => ref.read(provider.notifier).loadMore(),
+      builder: (visible, view) => WenyouRefreshIndicator(
+        onRefresh: () => _refresh(provider),
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (notification) =>
+              !view.managedPaging && _loadMoreNearEnd(notification, provider),
+          child: CustomScrollView(
+            key: PageStorageKey('moment-bookmark-folder-${widget.folderId}'),
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: _slivers(
+              context,
+              state,
+              provider,
+              folderName,
+              visible,
+              view,
+            ),
+          ),
         ),
       ),
     );
@@ -116,6 +136,8 @@ class _MomentBookmarkFolderPageState
     >
     provider,
     String? folderName,
+    List<MomentCard> visible,
+    BookmarkView view,
   ) {
     if (state.phase == MomentBookmarkListPhase.loading) {
       return const [MomentWaterfallLoadingSliver(label: '正在加载动态收藏')];
@@ -141,6 +163,7 @@ class _MomentBookmarkFolderPageState
         ),
       ];
     }
+    if (state.items.isEmpty && view.searching) return const [];
     if (state.items.isEmpty) {
       return const [
         SliverFillRemaining(
@@ -162,28 +185,33 @@ class _MomentBookmarkFolderPageState
     return [
       MomentWaterfallSliver(
         itemKeys: [
-          for (final item in state.items)
-            Key('moment-bookmark-card-${item.id}'),
+          for (final item in visible) Key('moment-bookmark-card-${item.id}'),
         ],
         footerKey: const Key('moment-bookmark-footer'),
-        footer: _footer(context, state, provider),
+        footer: view.managedPaging && state.loadMoreFailure == null
+            ? const SizedBox.shrink()
+            : _footer(context, state, provider),
         itemBuilder: (context, index) {
-          final card = state.items[index];
-          return Builder(
-            builder: (cardContext) => MomentWaterfallCard(
-              moment: card,
-              managePending: state.pendingMomentId == card.id,
-              manageEnabled: !state.isBusy,
-              onTap: () => context.pushNamed(
-                'moment-detail',
-                pathParameters: {'momentId': card.id},
-                extra: WenyouCardOrigin.capture(cardContext),
+          final card = visible[index];
+          void manage() => _manage(card, provider, folderName);
+          return BookmarkManageGestures(
+            onManage: state.isBusy ? null : manage,
+            child: Builder(
+              builder: (cardContext) => MomentWaterfallCard(
+                moment: card,
+                managePending: state.pendingMomentId == card.id,
+                manageEnabled: !state.isBusy,
+                onTap: () => context.pushNamed(
+                  'moment-detail',
+                  pathParameters: {'momentId': card.id},
+                  extra: WenyouCardOrigin.capture(cardContext),
+                ),
+                onAuthorTap: () => context.pushNamed(
+                  'user-profile',
+                  pathParameters: {'userId': card.author.id},
+                ),
+                onManage: manage,
               ),
-              onAuthorTap: () => context.pushNamed(
-                'user-profile',
-                pathParameters: {'userId': card.author.id},
-              ),
-              onManage: () => _manage(card, provider, folderName),
             ),
           );
         },

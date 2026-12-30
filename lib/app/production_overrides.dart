@@ -78,14 +78,18 @@ import 'package:wenyousite_mobile/features/posts/data/post_repository.dart';
 import 'package:wenyousite_mobile/features/posts/data/shared_preferences_post_identity_store.dart';
 import 'package:wenyousite_mobile/features/posts/presentation/post_identity_profile_preview.dart';
 import 'package:wenyousite_mobile/features/reports/data/report_repository.dart';
+import 'package:wenyousite_mobile/features/search/application/search_history.dart';
+import 'package:wenyousite_mobile/features/search/data/search_history_store.dart';
 import 'package:wenyousite_mobile/features/search/data/search_repository.dart';
 import 'package:wenyousite_mobile/features/settings/application/settings_repository_ports.dart';
 import 'package:wenyousite_mobile/features/settings/data/account_deletion_repository.dart';
 import 'package:wenyousite_mobile/features/settings/data/credential_security_repository.dart';
 import 'package:wenyousite_mobile/features/settings/data/login_session_repository.dart';
+import 'package:wenyousite_mobile/features/social/application/bookmark_notes.dart';
 import 'package:wenyousite_mobile/features/social/application/user_relation_list_controller.dart';
 import 'package:wenyousite_mobile/features/social/data/bookmark_list_repository.dart';
 import 'package:wenyousite_mobile/features/social/data/post_bookmark_repository.dart';
+import 'package:wenyousite_mobile/features/social/data/secure_bookmark_notes.dart';
 import 'package:wenyousite_mobile/features/social/data/thread_interaction_repository.dart';
 import 'package:wenyousite_mobile/features/social/data/thread_subscription_repository.dart';
 import 'package:wenyousite_mobile/features/social/data/user_relation_list_repository.dart';
@@ -265,6 +269,9 @@ List<Override> productionProviderOverrides() => [
   reportRepositoryProvider.overrideWith(
     (ref) => ref.watch(apiReportRepositoryProvider),
   ),
+  searchHistoryStoreProvider.overrideWith(
+    (ref) => SecureSearchHistoryStore(ref.watch(secureStorageProvider)),
+  ),
   searchRepositoryProvider.overrideWith(
     (ref) => ref.watch(apiSearchRepositoryProvider),
   ),
@@ -272,6 +279,9 @@ List<Override> productionProviderOverrides() => [
     (ref) => ref.watch(apiBookmarkListRepositoryProvider),
   ),
   postBookmarkActionBuilderProvider.overrideWithValue(postBookmarkAction),
+  bookmarkNotesProvider.overrideWith(
+    (ref) => SecureBookmarkNotes(ref.watch(secureStorageProvider)),
+  ),
   postBookmarkRepositoryProvider.overrideWith(
     (ref) => ref.watch(apiPostBookmarkRepositoryProvider),
   ),

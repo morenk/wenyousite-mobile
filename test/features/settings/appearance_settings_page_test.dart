@@ -56,7 +56,8 @@ void main() {
       isTrue,
     );
     expect(find.byType(WenyouSettingsTypography), findsOneWidget);
-    expect(find.byType(WenyouPanel), findsNWidgets(2));
+    expect(find.byType(WenyouPanel), findsNWidgets(3));
+    expect(find.byKey(const Key('interaction-haptics')), findsOneWidget);
     expect(find.text('显示模式'), findsOneWidget);
     expect(find.text('浏览'), findsOneWidget);
     expect(find.byKey(const Key('cover-data-saver')), findsOneWidget);

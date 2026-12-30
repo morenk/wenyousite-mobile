@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:wenyousite_mobile/app/app_theme.dart';
 import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/widgets/discussion_target_visibility.dart';
+import 'package:wenyousite_mobile/core/widgets/reading_search_match.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_search_match.dart';
 import 'package:wenyousite_mobile/features/search/domain/search_models.dart';
 import 'package:wenyousite_mobile/features/search/presentation/search_post_card.dart';
@@ -33,7 +34,7 @@ void main() {
   });
 
   for (final isBody in [true, false]) {
-    testWidgets('${isBody ? '子贴正文' : '楼层'}只定位匹配帖子，越过长文前缀，文字与选区在高亮结束后不变', (
+    testWidgets('${isBody ? '子贴正文' : '楼层'}只定位匹配帖子，越过长文前缀，主动关闭高亮后文字与选区不变', (
       tester,
     ) async {
       tester.view.devicePixelRatio = 1;
@@ -73,6 +74,7 @@ void main() {
             builder: (_, state) {
               destination = state.uri;
               return Scaffold(
+                bottomNavigationBar: const ReadingSearchControls(),
                 body: ValueListenableBuilder<bool>(
                   valueListenable: visible,
                   builder: (_, shown, child) =>
@@ -139,6 +141,16 @@ void main() {
       }
       await tester.pump(const Duration(seconds: 4));
       await tester.pumpAndSettle();
+      expect(find.text('1 / 1'), findsOneWidget);
+      if (isBody) {
+        await expectLater(
+          target,
+          matchesGoldenFile('goldens/reading_hit_light.png'),
+        );
+      }
+      await tester.tap(find.byTooltip('关闭搜索高亮'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('关闭搜索高亮'), findsNothing);
       if (isBody) {
         await expectLater(
           target,

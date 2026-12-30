@@ -16,6 +16,45 @@ void main() {
   const earlier = (postId: 'p3', number: 3, offset: -15.0);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test('足迹首次读取异常不缓存空结果，不覆盖原记录，存储恢复后可重试', () async {
+    const storageKey = 'thread_reading_v1:me';
+    final original = jsonEncode([
+      ['topic', 'main', 15, null],
+    ]);
+    SharedPreferences.setMockInitialValues({storageKey: original});
+    var unavailable = true;
+    final history = SharedPreferencesThreadReadingHistory(
+      openStorage: () async {
+        if (unavailable) throw StateError('暂不可用');
+        return SharedPreferences.getInstance();
+      },
+    );
+    await expectLater(history.recent('me'), throwsStateError);
+    expect(await history.read(key), isNull);
+    await history.confirm(key, 8);
+    final storage = await SharedPreferences.getInstance();
+    expect(storage.getString(storageKey), original);
+    unavailable = false;
+    expect(await history.recent('me'), [key]);
+    expect((await history.read(key))?.upperBound, 15);
+  });
+
+  test('仅清空本人最近阅读和续读锚点，重开后另一账号不受影响', () async {
+    final history = SharedPreferencesThreadReadingHistory();
+    const other = (accountId: 'them', threadId: 'topic', subthreadId: 'main');
+    const side = (accountId: 'me', threadId: 'topic', subthreadId: 'side');
+    for (final entry in [key, other, side, key]) {
+      await history.confirm(entry, 100);
+      await history.save(entry, point);
+    }
+    expect(await history.recent('me'), [key, side]);
+    await history.clear('me');
+    final reopened = SharedPreferencesThreadReadingHistory();
+    expect(await reopened.recent('me'), isEmpty);
+    expect(await reopened.read(key), isNull);
+    expect((await reopened.read(other))?.point, point);
+  });
+
   test('重启后按三项隔离，倒序阅读与旧窗口不回退已确认上界，磁盘仅保留坐标', () async {
     final history = SharedPreferencesThreadReadingHistory();
     await Future.wait([

@@ -29,6 +29,7 @@ import 'package:wenyousite_mobile/core/text_fonts/text_font_scope.dart';
 import 'package:wenyousite_mobile/core/widgets/discussion_selection_scope.dart';
 import 'package:wenyousite_mobile/core/widgets/markdown_internal_reference_projection.dart';
 import 'package:wenyousite_mobile/core/widgets/markdown_text_color_builder.dart';
+import 'package:wenyousite_mobile/core/widgets/reading_layout_scope.dart';
 import 'package:wenyousite_mobile/core/widgets/reading_markdown_cache.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_body_divider.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_dice_node.dart';
@@ -220,11 +221,13 @@ class _WenyouMarkdownState extends State<WenyouMarkdown>
     final Widget body;
     if (_usesPlainTextFastPath) {
       final paragraphs = _normalizedData.split(_plainTextParagraphBreak);
+      final gap = ReadingLayoutScope.paragraphGap(context);
       body = Column(
         key: const Key('wenyou-markdown-plain-text'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (var index = 0; index < paragraphs.length; index++) ...[
+            if (index > 0 && gap > 0) SizedBox(height: gap),
             GestureDetector(
               behavior: HitTestBehavior.translucent,
               onTap: widget.onTapText == null ? null : _handleTapText,
@@ -359,7 +362,9 @@ class _WenyouMarkdownState extends State<WenyouMarkdown>
       children: [
         for (var index = 0; index < _renderSegments.length; index++) ...[
           if (_segmentSeparators[index])
-            SizedBox(height: _styleSheet?.blockSpacing ?? 0),
+            SizedBox(height: _styleSheet?.blockSpacing ?? 0)
+          else if (index > 0 && ReadingLayoutScope.paragraphGap(context) > 0)
+            SizedBox(height: ReadingLayoutScope.paragraphGap(context)),
           KeyedSubtree(
             key: ValueKey(
               'wenyou-markdown-segment-$index-'
@@ -503,7 +508,7 @@ class _WenyouMarkdownState extends State<WenyouMarkdown>
       }),
       _emptyParagraphTag: _EmptyParagraphMarkdownBuilder(
         fontSize: widget.bodyFontSize,
-        height: widget.bodyHeight,
+        height: ReadingLayoutScope.lineHeight(context, widget.bodyHeight),
       ),
       'wenyou-internal-reference': _InternalReferenceMarkdownBuilder(
         _internalReferences,
@@ -573,7 +578,7 @@ class _WenyouMarkdownState extends State<WenyouMarkdown>
     final spec = WenyouRichTextStyleSpec.resolve(
       context,
       bodyFontSize: widget.bodyFontSize,
-      bodyHeight: widget.bodyHeight,
+      bodyHeight: ReadingLayoutScope.lineHeight(context, widget.bodyHeight),
     );
     return baseStyle.copyWith(
       p: spec.body,

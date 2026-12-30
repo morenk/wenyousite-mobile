@@ -15,6 +15,7 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_page_failure_state.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_pagination.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_selection_menu.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_time_text.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_unread_indicator.dart';
@@ -176,7 +177,16 @@ class _NotificationSectionState extends ConsumerState<NotificationSection> {
       confirmKey: const Key('notification-remove-confirm'),
       tone: WenyouConfirmationTone.destructive,
     );
-    if (!confirmed || !context.mounted) return;
+    if (!confirmed ||
+        !context.mounted ||
+        !mounted ||
+        !widget.active ||
+        !identical(
+          notifier,
+          ref.read(notificationListControllerProvider.notifier),
+        )) {
+      return;
+    }
     final succeeded = await notifier.remove(id);
     if (!context.mounted || !succeeded) return;
     showWenyouSnackBar(context, '通知已删除。', tone: WenyouSnackBarTone.success);
@@ -441,23 +451,38 @@ class _NotificationCardState extends State<_NotificationCard> {
                       key: ValueKey('notification-unread-${item.id}'),
                     ),
                   ),
-                IconButtonTheme(
-                  data: IconButtonThemeData(
-                    style: IconButtonTheme.of(context).style?.copyWith(
-                      foregroundColor: WidgetStateProperty.resolveWith(
-                        (states) => states.contains(WidgetState.disabled)
-                            ? null
-                            : tokens.mutedText,
+                WenyouSelectionMenu<String>(
+                  key: ValueKey('notification-more-${item.id}'),
+                  tooltip: '更多通知操作',
+                  enabled: !widget.isPending && !widget.actionsDisabled,
+                  selected: null,
+                  optionKeyPrefix: 'notification-remove',
+                  options: [
+                    WenyouFilterOption(
+                      value: item.id,
+                      label: '删除通知',
+                      keyValue: item.id,
+                    ),
+                  ],
+                  optionLeadingBuilder: (context, _) => WenyouIcon(
+                    WenyouIconIds.actionDelete,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  onSelected: (id) {
+                    if (!widget.isPending &&
+                        !widget.actionsDisabled &&
+                        id == item.id) {
+                      widget.onRemove();
+                    }
+                  },
+                  anchorBuilder: (context, open) => SizedBox.square(
+                    dimension: tokens.minimumTouchTarget,
+                    child: Center(
+                      child: WenyouIcon(
+                        WenyouIconIds.actionMore,
+                        color: open ? tokens.brandForeground : tokens.mutedText,
                       ),
                     ),
-                  ),
-                  child: WenyouAsyncIconButton(
-                    key: ValueKey('notification-remove-${item.id}'),
-                    label: '删除通知',
-                    onPressed: widget.isPending || widget.actionsDisabled
-                        ? null
-                        : widget.onRemove,
-                    icon: WenyouIconIds.actionDelete,
                   ),
                 ),
               ],

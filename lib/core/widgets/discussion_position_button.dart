@@ -82,16 +82,32 @@ class _DiscussionPositionButtonState extends State<DiscussionPositionButton> {
       button: true,
       onTap: widget.onPressed,
       excludeSemantics: true,
-      child: TextButton(
-        key: const Key('discussion-position-button'),
-        onPressed: widget.onPressed,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label, maxLines: 1),
-            SizedBox(width: tokens.space4),
-            const WenyouIcon(WenyouIconIds.navigationExpand, size: 16),
-          ],
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: widget.replies
+              ? 92
+              : (MediaQuery.sizeOf(context).width - 248).clamp(48, 128),
+        ),
+        child: TextButton(
+          key: const Key('discussion-position-button'),
+          style: TextButton.styleFrom(
+            padding: EdgeInsets.symmetric(horizontal: tokens.space4),
+          ),
+          onPressed: widget.onPressed,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              SizedBox(width: tokens.space4),
+              const WenyouIcon(WenyouIconIds.navigationExpand, size: 16),
+            ],
+          ),
         ),
       ),
     );

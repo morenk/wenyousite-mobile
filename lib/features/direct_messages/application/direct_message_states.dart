@@ -4,6 +4,8 @@ import 'package:wenyousite_mobile/features/direct_messages/domain/direct_message
 
 enum DirectConversationListPhase { loading, ready, failed }
 
+enum DirectQuoteLocation { found, inaccessible, earlier, retry }
+
 class DirectConversationListState {
   const DirectConversationListState({
     required this.phase,

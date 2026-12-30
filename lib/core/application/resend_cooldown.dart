@@ -11,13 +11,13 @@ class ResendCooldown {
   void start(int seconds) {
     cancel();
     if (seconds <= 0) return;
-    var remaining = seconds;
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!isActive()) {
         cancel();
         return;
       }
-      remaining--;
+      // 应用回到前台时周期回调可能合并，按已过去的周期计算。
+      final remaining = (seconds - timer.tick).clamp(0, seconds);
       if (remaining == 0) cancel();
       onTick(remaining);
     });

@@ -302,6 +302,32 @@ void main() {
     expect(find.text('已移动到“灵感”。'), findsOneWidget);
   });
 
+  testWidgets('长按和左滑与更多按钮提供相同操作，关闭不会直接取消收藏', (tester) async {
+    final router = _router();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      _app(_FakeRepository(items: [_item('bookmark-1')]), router),
+    );
+    await tester.pumpAndSettle();
+    final card = find.byKey(const ValueKey('bookmark-thread-thread-1'));
+    for (final gesture in <Future<void> Function()>[
+      () => tester.longPress(card),
+      () => tester.drag(card, const Offset(-115, 0)),
+      () => tester.tap(find.byKey(const Key('bookmark-manage-bookmark-1'))),
+    ]) {
+      await gesture();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('bookmark-move-bookmark-1')), findsOneWidget);
+      expect(
+        find.byKey(const Key('bookmark-remove-bookmark-1')),
+        findsOneWidget,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(card.hitTestable(), findsOneWidget);
+    }
+  });
+
   testWidgets('目录、打开主题、移动和取消保持独立语义节点', (tester) async {
     final semantics = tester.ensureSemantics();
     final router = _router();
@@ -496,7 +522,19 @@ void main() {
           );
           expect(filter.left, card.left);
           expect(filter.width, card.width);
-          expect(card.top - filter.bottom, 8);
+          final tools = tester.getRect(
+            find.byKey(const Key('bookmark-browse-tools')),
+          );
+          expect(tools.top, filter.bottom);
+          expect(
+            tester.getRect(find.byKey(const Key('bookmark-search'))).left,
+            greaterThanOrEqualTo(tools.left),
+          );
+          expect(
+            tester.getRect(find.byKey(const Key('bookmark-order'))).right,
+            lessThanOrEqualTo(tools.right),
+          );
+          expect(card.top - tools.bottom, 8);
           final count = tester.getRect(
             find.byKey(const Key('bookmark-folder-count')),
           );

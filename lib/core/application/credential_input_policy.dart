@@ -9,13 +9,19 @@ abstract final class CredentialInputPolicy {
     return null;
   }
 
+  static List<String> missingPasswordRequirements(String password) => [
+    if (password.runes.length < 8) '至少 8 位',
+    if (password.runes.length > 100) '缩短至 100 位以内',
+    if (!RegExp(r'[A-Za-z]').hasMatch(password)) '字母',
+    if (!RegExp(r'[0-9]').hasMatch(password)) '数字',
+  ];
+
   static String? validateNewPassword(String? value) {
     final password = value ?? '';
     if (password.runes.length < 8 || password.runes.length > 100) {
       return '密码需要 8–100 位';
     }
-    if (!RegExp(r'[A-Za-z]').hasMatch(password) ||
-        !RegExp(r'[0-9]').hasMatch(password)) {
+    if (missingPasswordRequirements(password).isNotEmpty) {
       return '密码必须同时包含字母和数字';
     }
     return null;

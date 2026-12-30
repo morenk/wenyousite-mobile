@@ -29,6 +29,7 @@ abstract final class AppRouteAccessPolicy {
     AppRoutePaths.composeThread,
     AppRoutePaths.composeMoment,
     AppRoutePaths.momentBookmarks,
+    AppRoutePaths.recentReading,
     AppRoutePaths.meEdit,
     AppRoutePaths.meSettings,
     AppRoutePaths.meFollowing,

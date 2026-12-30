@@ -41,14 +41,17 @@ class WenyouRetryFailure extends StatelessWidget {
     );
     if (!presentation.shouldDisplay) return const SizedBox.shrink();
     // 文案与重试回调显式配对，不能借用登录、复核等业务恢复动作的标签。
-    final action = inline
-        ? TextButton(key: retryKey, onPressed: onRetry, child: Text(retryLabel))
-        : OutlinedButton.icon(
-            key: retryKey,
-            onPressed: onRetry,
-            icon: const WenyouIcon(WenyouIconIds.actionRefresh),
-            label: Text(retryLabel),
-          );
+    final action = OutlinedButton.icon(
+      key: retryKey,
+      style: inline
+          ? OutlinedButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.surface,
+            )
+          : null,
+      onPressed: onRetry,
+      icon: const WenyouIcon(WenyouIconIds.actionRefresh),
+      label: Text(retryLabel),
+    );
     final content = WenyouFailureView(
       failure: presentation,
       icon: icon,

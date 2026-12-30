@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
+import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/features/users/domain/me_profile_models.dart';
 import 'package:wenyousite_mobile/features/users/presentation/user_profile_header.dart';
 import 'package:wenyousite_mobile/features/wallet/domain/wallet_models.dart';
@@ -17,6 +20,7 @@ class MeProfileSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) => UserProfileHeader(
     key: const Key('me-profile-header'),
+    onEdit: () => context.pushNamed(AppRouteNames.meEdit),
     username: profile.username,
     avatarUrl: profile.avatarUrl,
     profileCover: profile.profileCover,
@@ -25,7 +29,7 @@ class MeProfileSummary extends StatelessWidget {
     levelProgress: profile.levelProgress,
     levelProgressLabel: profile.nextLevelExperience == null
         ? '已达到当前最高等级'
-        : '${profile.experience} / ${profile.nextLevelExperience} 经验',
+        : '升级还差 ${math.max(0, profile.nextLevelExperience! - profile.experience)} 经验',
     stats: [
       UserProfileStatItem(
         key: const Key('me-open-following'),

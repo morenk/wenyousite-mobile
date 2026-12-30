@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,14 +12,18 @@ import 'package:wenyousite_mobile/core/application/failure_mapping.dart';
 import 'package:wenyousite_mobile/core/application/user_facing_failure.dart';
 import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
+import 'package:wenyousite_mobile/core/storage/interaction_feedback.dart';
+import 'package:wenyousite_mobile/core/widgets/bookmark_browser.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_confirmation_dialog.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_page_failure_state.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_pagination.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
+import 'package:wenyousite_mobile/features/social/application/bookmark_notes.dart';
 import 'package:wenyousite_mobile/features/social/application/post_bookmark_repository_ports.dart';
 import 'package:wenyousite_mobile/features/social/application/post_bookmarks_controller.dart';
 import 'package:wenyousite_mobile/features/social/domain/post_bookmark.dart';
+import 'package:wenyousite_mobile/features/social/presentation/bookmark_note_field.dart';
 
 VoidCallback? postBookmarkAction(
   BuildContext context,
@@ -67,6 +73,13 @@ class _PostBookmarkDialog extends ConsumerStatefulWidget {
 }
 
 class _PostBookmarkDialogState extends ConsumerState<_PostBookmarkDialog> {
+  final _note = TextEditingController();
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
   bool? _saved;
   bool _busy = false;
   ApiFailure? _failure;
@@ -110,12 +123,26 @@ class _PostBookmarkDialogState extends ConsumerState<_PostBookmarkDialog> {
       _busy = true;
       _failure = null;
     });
+    final user = widget.viewer.session.accountId;
+    final notes = user == null ? null : ref.read(bookmarkNotesProvider);
+    final noteText = target ? _note.text : '';
     try {
       await ref
           .read(postBookmarkRepositoryProvider)
           .setSaved(widget.id, saved: target);
+      final noteSaved = await _saveNote(notes, user, widget.id, noteText);
       if (!mounted || !_current) return;
       ref.invalidate(postBookmarksControllerProvider);
+      if (!noteSaved) {
+        showWenyouSnackBar(
+          context,
+          target ? '已收藏，备注未保存。请在收藏夹中补填。' : '已取消收藏，未能清除本机备注。',
+          tone: WenyouSnackBarTone.error,
+        );
+        Navigator.of(context).pop();
+        return;
+      }
+      unawaited(InteractionFeedback.device.pulse());
       Navigator.of(context).pop(target);
     } on Object catch (error) {
       if (!_current) return;
@@ -154,6 +181,9 @@ class _PostBookmarkDialogState extends ConsumerState<_PostBookmarkDialog> {
           : remove
           ? '取消收藏'
           : '收藏',
+      feedback: _saved == false && widget.viewer.session.accountId != null
+          ? BookmarkNoteField(controller: _note, enabled: !_busy)
+          : null,
       confirmKey: const Key('post-bookmark-confirm'),
       onConfirm: unavailable || _busy
           ? null
@@ -163,6 +193,22 @@ class _PostBookmarkDialogState extends ConsumerState<_PostBookmarkDialog> {
       pending: _busy && _saved != null,
       onCancel: () => Navigator.of(context).pop(),
     );
+  }
+}
+
+// 本机写入失败不能重放已成功的服务端收藏。
+Future<bool> _saveNote(
+  BookmarkNotes? notes,
+  String? user,
+  String id,
+  String text,
+) async {
+  if (notes == null || user == null) return true;
+  try {
+    await notes.set((accountId: user, postId: id), text);
+    return true;
+  } on Object {
+    return false;
   }
 }
 
@@ -197,97 +243,114 @@ class PostBookmarksView extends ConsumerWidget {
               onRetry: notifier.load,
             );
     }
-    final count = state.unavailable.length + page.items.length;
+    final viewer = ref.watch(viewerScopeProvider);
     final tokens = context.wenyouTokens;
     final text = Theme.of(context).textTheme;
-    return WenyouRefreshIndicator(
-      onRefresh: notifier.load,
-      child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.all(tokens.space12),
-        itemCount: count + 2,
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return Column(
-              children: [
-                if (state.failure != null && !state.more)
-                  WenyouRetryFailure(
-                    message: '楼层收藏刷新失败',
-                    failure: state.failure!,
-                    onRetry: notifier.load,
-                    inline: true,
-                  ),
-                if (count == 0 && !page.hasMore)
-                  const WenyouEmptyState(
-                    icon: WenyouIconIds.actionBookmark,
-                    title: '暂无楼层收藏',
-                  ),
-              ],
-            );
-          }
-          if (index > count) {
-            return WenyouLoadMoreControl(
-              hasMore: page.hasMore,
-              isLoading: state.more && state.loading,
-              onLoadMore: state.busy ? null : () => notifier.load(more: true),
-              failure: state.more ? state.failure : null,
-              loadMoreKey: const Key('post-bookmarks-more'),
-            );
-          }
-          final item = index <= page.items.length
-              ? page.items[index - 1]
-              : null;
-          final id =
-              item?.postId ??
-              state.unavailable.elementAt(index - page.items.length - 1);
-          return WenyouConstrainedWidth(
-            child: Card(
-              margin: EdgeInsets.only(bottom: tokens.cardGap),
-              key: ValueKey('post-bookmark-$id'),
-              child: ListTile(
-                onTap: item == null || state.busy
-                    ? null
-                    : () => _open(context, ref, item),
-                title: Text(
-                  item?.threadTitle ?? '内容已不可查看',
-                  style: text.wenyouCompactTitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: item == null
-                    ? null
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.locationLabel,
-                            style: text.wenyouCaption.copyWith(
-                              color: tokens.mutedText,
-                            ),
-                          ),
-                          if (item.preview.isNotEmpty)
-                            Text(
-                              item.preview,
-                              style: text.wenyouCompactBody,
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                        ],
+    return BookmarkBrowser<PostBookmark>(
+      key: ValueKey(viewer),
+      items: page.items,
+      title: (item) => item.threadTitle,
+      searchText: (item) =>
+          [item.threadTitle, item.locationLabel, item.preview].join(' '),
+      hasMore: page.hasMore,
+      busy: state.busy,
+      failed: state.failure != null,
+      loadMore: () => notifier.load(more: true),
+      builder: (visible, view) {
+        final count =
+            visible.length + (view.searching ? 0 : state.unavailable.length);
+        return WenyouRefreshIndicator(
+          onRefresh: notifier.load,
+          child: ListView.builder(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.all(tokens.space12),
+            itemCount: count + 2,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return Column(
+                  children: [
+                    if (state.failure != null && !state.more)
+                      WenyouRetryFailure(
+                        message: '楼层收藏刷新失败',
+                        failure: state.failure!,
+                        onRetry: notifier.load,
+                        inline: true,
                       ),
-                trailing: WenyouAsyncIconButton(
-                  key: ValueKey('post-bookmark-remove-$id'),
-                  label: '取消收藏',
-                  icon: WenyouIconIds.actionBookmark,
-                  isLoading: state.pending == id,
-                  onPressed: state.busy
+                    if (!view.searching && count == 0 && !page.hasMore)
+                      const WenyouEmptyState(
+                        icon: WenyouIconIds.actionBookmark,
+                        title: '暂无楼层收藏',
+                      ),
+                  ],
+                );
+              }
+              if (index > count) {
+                return WenyouLoadMoreControl(
+                  hasMore: !view.managedPaging && page.hasMore,
+                  isLoading: !view.managedPaging && state.more && state.loading,
+                  onLoadMore: state.busy
                       ? null
-                      : () => _remove(context, ref, id),
+                      : () => notifier.load(more: true),
+                  failure: state.more ? state.failure : null,
+                  loadMoreKey: const Key('post-bookmarks-more'),
+                );
+              }
+              final item = index <= visible.length ? visible[index - 1] : null;
+              final id =
+                  item?.postId ??
+                  state.unavailable.elementAt(index - visible.length - 1);
+              return WenyouConstrainedWidth(
+                child: Card(
+                  margin: EdgeInsets.only(bottom: tokens.cardGap),
+                  key: ValueKey('post-bookmark-$id'),
+                  child: ListTile(
+                    onTap: item == null || state.busy
+                        ? null
+                        : () => _open(context, ref, item),
+                    title: Text(
+                      item?.threadTitle ?? '内容已不可查看',
+                      style: text.wenyouCompactTitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: item == null
+                        ? null
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.locationLabel,
+                                style: text.wenyouCaption.copyWith(
+                                  color: tokens.mutedText,
+                                ),
+                              ),
+                              if (item.preview.isNotEmpty)
+                                Text(
+                                  item.preview,
+                                  style: text.wenyouCompactBody,
+                                  maxLines: 3,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              BookmarkNoteLink(id: id, enabled: !state.busy),
+                            ],
+                          ),
+                    trailing: WenyouAsyncIconButton(
+                      key: ValueKey('post-bookmark-remove-$id'),
+                      label: '取消收藏',
+                      filled: true,
+                      icon: WenyouIconIds.actionBookmark,
+                      isLoading: state.pending == id,
+                      onPressed: state.busy
+                          ? null
+                          : () => _remove(context, ref, id),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          );
-        },
-      ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 
@@ -335,13 +398,28 @@ class PostBookmarksView extends ConsumerWidget {
       return;
     }
     try {
+      final user = viewer.session.accountId;
+      final notes = user == null ? null : ref.read(bookmarkNotesProvider);
       final removed = await ref
           .read(postBookmarksControllerProvider.notifier)
           .remove(id);
-      if (removed &&
-          context.mounted &&
-          viewer == ref.read(viewerScopeProvider)) {
-        showWenyouSnackBar(context, '已取消收藏');
+      if (!removed) return;
+      final cleared = await _saveNote(notes, user, id, '');
+      if (context.mounted && viewer == ref.read(viewerScopeProvider)) {
+        if (!cleared) {
+          showWenyouSnackBar(
+            context,
+            '已取消收藏，未能清除本机备注。',
+            tone: WenyouSnackBarTone.error,
+          );
+        } else {
+          unawaited(InteractionFeedback.device.pulse());
+          showWenyouSnackBar(
+            context,
+            '已取消收藏',
+            pacing: WenyouSnackBarPacing.quick,
+          );
+        }
       }
     } on ApiFailure catch (error) {
       if (context.mounted && viewer == ref.read(viewerScopeProvider)) {

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wenyousite_mobile/core/application/failure_mapping.dart';
 import 'package:wenyousite_mobile/core/application/resend_cooldown.dart';
@@ -10,12 +12,14 @@ class PasswordRecoverySeed {
   const PasswordRecoverySeed({
     this.initialEmail,
     this.codeRecentlySent = false,
+    this.resendSecondsRemaining,
     this.codeDeliveryUncertain = false,
     this.codeDeliveryRequestId,
   });
 
   final String? initialEmail;
   final bool codeRecentlySent;
+  final int? resendSecondsRemaining;
   final bool codeDeliveryUncertain;
   final String? codeDeliveryRequestId;
 }
@@ -77,14 +81,14 @@ class PasswordRecoveryController extends StateNotifier<PasswordRecoveryState> {
               ? _normalizeEmail(seed.initialEmail ?? '')
               : null,
           resendSecondsRemaining: seed.codeRecentlySent
-              ? resendCooldown.inSeconds
+              ? seed.resendSecondsRemaining ?? resendCooldown.inSeconds
               : 0,
           codeDeliveryUncertain: seed.codeDeliveryUncertain,
           codeDeliveryRequestId: seed.codeDeliveryRequestId,
         ),
       ) {
     if (seed.codeRecentlySent) {
-      _startCooldown(resendCooldown.inSeconds);
+      _startCooldown(state.resendSecondsRemaining);
     }
   }
 
@@ -123,12 +127,18 @@ class PasswordRecoveryController extends StateNotifier<PasswordRecoveryState> {
         state = state.copyWith(
           clearAction: true,
           lastRequestedEmail: normalizedEmail,
-          resendSecondsRemaining: resendCooldown.inSeconds,
+          resendSecondsRemaining: max(
+            resendCooldown.inSeconds,
+            failure.retryAfter?.inSeconds ?? 0,
+          ),
           codeDeliveryUncertain: true,
-          codeDeliveryRequestId: failure.requestId,
+          codeDeliveryRequestId:
+              failure.shouldExposeRequestId(treatAsWrite: true)
+              ? failure.requestId
+              : null,
           failure: failure,
         );
-        _startCooldown(resendCooldown.inSeconds);
+        _startCooldown(state.resendSecondsRemaining);
         return true;
       }
       final retrySeconds = failure.retryAfter?.inSeconds ?? 0;

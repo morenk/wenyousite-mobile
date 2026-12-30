@@ -68,6 +68,9 @@ class SearchQueryBar extends StatelessWidget {
                           icon: const WenyouIcon(WenyouIconIds.actionClose),
                         ),
                 ),
+                onChanged: (text) {
+                  if (text.isEmpty) onClear();
+                },
                 onSubmitted: (_) => onSubmitted(),
               ),
             ),

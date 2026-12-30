@@ -10,8 +10,8 @@ import 'package:wenyousite_mobile/core/application/credential_input_policy.dart'
 import 'package:wenyousite_mobile/core/widgets/wenyou_access_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_password_field.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
-import 'package:wenyousite_mobile/core/widgets/wenyou_verification_code_field.dart';
 import 'package:wenyousite_mobile/features/auth/application/registration_controller.dart';
+import 'package:wenyousite_mobile/features/auth/presentation/access_form.dart';
 
 class RegistrationPage extends ConsumerStatefulWidget {
   const RegistrationPage({this.returnTo, super.key});
@@ -31,8 +31,11 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
+  final _guide = AccessFormGuide();
+
   @override
   void dispose() {
+    _guide.dispose();
     _emailController.dispose();
     _codeController.dispose();
     _usernameController.dispose();
@@ -42,15 +45,32 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
   }
 
   Future<void> _requestCode() async {
-    if (!(_emailFormKey.currentState?.validate() ?? false)) return;
+    if (!_guide.validate(_emailFormKey)) return;
     FocusScope.of(context).unfocus();
-    await ref
+    final sent = await ref
         .read(registrationControllerProvider.notifier)
         .requestCode(_emailController.text);
+    if (mounted && !sent) _guide.revealFailure();
+  }
+
+  Future<void> _resend() async {
+    final sent = await ref
+        .read(registrationControllerProvider.notifier)
+        .resendCode();
+    if (!mounted) return;
+    if (sent) {
+      // 不明投递时旧码仍可能可用。
+      if (!ref.read(registrationControllerProvider).codeDeliveryUncertain) {
+        _codeController.clear();
+      }
+      _guide.revealField(const Key('register-code'));
+    } else {
+      _guide.revealFailure();
+    }
   }
 
   Future<void> _complete() async {
-    if (!(_detailsFormKey.currentState?.validate() ?? false)) return;
+    if (!_guide.validate(_detailsFormKey)) return;
     FocusScope.of(context).unfocus();
     final succeeded = await ref
         .read(registrationControllerProvider.notifier)
@@ -61,6 +81,17 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
         );
     if (succeeded && mounted) {
       context.go(sanitizeReturnLocation(widget.returnTo));
+    } else if (mounted) {
+      final failure = ref.read(registrationControllerProvider).failure;
+      if (failure != null) {
+        _guide.revealFailure(
+          isVerificationFailure(failure)
+              ? const Key('register-code')
+              : failure.businessCode == 40902
+              ? const Key('register-username')
+              : null,
+        );
+      }
     }
   }
 
@@ -70,6 +101,7 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
     final enteringEmail = state.step == RegistrationStep.email;
     return WenyouAccessScaffold(
       title: enteringEmail ? '注册账号' : '验证邮箱',
+      step: enteringEmail ? 1 : 2,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -78,14 +110,14 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
           else
             _buildVerifyStep(context, state),
           SizedBox(height: context.wenyouTokens.space12),
-          OutlinedButton(
+          WenyouAccessSwitch(
+            back: true,
             key: const Key('register-login'),
             onPressed: state.isBusy
                 ? null
                 : () => context.pushReplacement(
                     AppRouteLocations.login(returnTo: widget.returnTo),
                   ),
-            child: const Text('返回登录'),
           ),
         ],
       ),
@@ -99,11 +131,13 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
         : '发送验证码';
     return Form(
       key: _emailFormKey,
+      autovalidateMode: AutovalidateMode.onUserInteractionIfError,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           TextFormField(
             key: const Key('register-email'),
+            focusNode: _guide.node(const Key('register-email')),
             controller: _emailController,
             enabled: !state.isBusy,
             autofillHints: const [AutofillHints.email],
@@ -114,6 +148,10 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
             textInputAction: TextInputAction.done,
             onFieldSubmitted: state.isBusy || state.resendSecondsRemaining > 0
                 ? null
+                : state.canResumeVerification
+                ? (_) => ref
+                      .read(registrationControllerProvider.notifier)
+                      .resumeVerification()
                 : (_) => _requestCode(),
             decoration: const InputDecoration(
               labelText: '邮箱',
@@ -123,7 +161,10 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
           ),
           if (state.failure != null && !state.codeDeliveryUncertain) ...[
             SizedBox(height: tokens.space16),
-            WenyouFailureBanner(failure: state.failure!),
+            WenyouFailureBanner(
+              key: _guide.failureKey,
+              failure: state.failure!,
+            ),
           ],
           SizedBox(height: tokens.space24),
           if (state.canResumeVerification)
@@ -154,70 +195,94 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
     final tokens = context.wenyouTokens;
     final expiry = state.codeExpiresInSeconds;
     final remaining = state.resendSecondsRemaining;
+    final failure = state.failure;
+    final codeError = isVerificationFailure(failure);
+    final usernameError = failure?.businessCode == 40902;
+    final error = failure != null && !state.codeDeliveryUncertain
+        ? WenyouFailureBanner(key: _guide.failureKey, failure: failure)
+        : null;
     return Form(
       key: _detailsFormKey,
+      autovalidateMode: AutovalidateMode.onUserInteractionIfError,
       child: AutofillGroup(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (state.codeDeliveryUncertain)
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: tokens.space4,
+              runSpacing: tokens.space8,
+              children: [
+                Text(
+                  expiry != null && expiry > 0 && failure == null
+                      ? '验证码已发送至 ${state.email}'
+                      : state.email ?? '',
+                  style: Theme.of(context).textTheme.wenyouCompactBody,
+                ),
+                OutlinedButton(
+                  key: const Key('register-edit-email'),
+                  style: OutlinedButton.styleFrom(
+                    textStyle: Theme.of(
+                      context,
+                    ).textTheme.wenyouCaptionEmphasis,
+                    padding: EdgeInsets.symmetric(horizontal: tokens.space8),
+                  ),
+                  onPressed: state.isBusy
+                      ? null
+                      : () {
+                          ref
+                              .read(registrationControllerProvider.notifier)
+                              .editEmail();
+                          _codeController.clear();
+                          _passwordController.clear();
+                          _confirmPasswordController.clear();
+                        },
+                  child: const Text('修改邮箱'),
+                ),
+              ],
+            ),
+            if (state.codeDeliveryUncertain) ...[
+              SizedBox(height: tokens.space8),
               WenyouStatusBanner(
                 key: const Key('register-code-delivery-uncertain'),
                 message: '邮件可能已经发出',
                 detail: [
-                  '请检查 ${state.email} 的收件箱和垃圾邮件。',
+                  '请检查收件箱和垃圾邮件。',
                   ?wenyouFailureDetail(state.failure, treatAsWrite: true),
                 ].join('\n'),
-              )
-            else
-              Text(
-                expiry == null
-                    ? '邮箱 ${state.email}'
-                    : '验证码已发送至 ${state.email}，有效期约 ${(expiry / 60).ceil()} 分钟。',
-                style: Theme.of(context).textTheme.wenyouCompactBody,
               ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: const Key('register-edit-email'),
-                onPressed: state.isBusy
-                    ? null
-                    : () {
-                        ref
-                            .read(registrationControllerProvider.notifier)
-                            .editEmail();
-                        _codeController.clear();
-                        _passwordController.clear();
-                        _confirmPasswordController.clear();
-                      },
-                icon: const WenyouIcon(WenyouIconIds.actionEdit),
-                label: const Text('修改邮箱'),
-              ),
-            ),
-            SizedBox(height: tokens.space8),
-            WenyouVerificationCodeField(
-              textFieldKey: const Key('register-code'),
+            ],
+            SizedBox(height: tokens.space12),
+            AccessVerificationRow(
+              codeKey: const Key('register-code'),
+              sendKey: const Key('register-resend-code'),
+              focusNode: _guide.node(const Key('register-code')),
               controller: _codeController,
-              enabled: !state.isBusy,
-              textInputAction: TextInputAction.next,
+              busy: state.isBusy,
+              sending: state.status == RegistrationStatus.requestingCode,
+              remaining: remaining,
+              onSend: _resend,
             ),
-            SizedBox(height: tokens.space8),
-            WenyouAsyncButton(
-              key: const Key('register-resend-code'),
-              label: remaining > 0 ? '$remaining 秒后可重发' : '重新发送验证码',
-              loadingLabel: '正在发送验证码',
-              icon: WenyouIconIds.actionSend,
-              variant: WenyouAsyncButtonVariant.outlined,
-              isLoading: state.status == RegistrationStatus.requestingCode,
-              onPressed: state.isBusy || remaining > 0
-                  ? null
-                  : () => ref
-                        .read(registrationControllerProvider.notifier)
-                        .resendCode(),
-            ),
+            if (codeError && error != null) ...[
+              SizedBox(height: tokens.space8),
+              error,
+            ] else if (expiry != null) ...[
+              SizedBox(height: tokens.space8),
+              Text(
+                expiry == 0
+                    ? '验证码已过期，请重新发送'
+                    : '验证码有效期剩余 ${expiry ~/ 60}:${(expiry % 60).toString().padLeft(2, '0')}',
+                key: const Key('register-expiry'),
+                style: Theme.of(context).textTheme.wenyouCaption.copyWith(
+                  color: expiry == 0 ? tokens.destructive : tokens.mutedText,
+                ),
+              ),
+            ],
             SizedBox(height: tokens.space16),
             TextFormField(
               key: const Key('register-username'),
+              focusNode: _guide.node(const Key('register-username')),
               controller: _usernameController,
               enabled: !state.isBusy,
               autofillHints: const [AutofillHints.newUsername],
@@ -229,32 +294,40 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
               textInputAction: TextInputAction.next,
               validator: _validateUsername,
             ),
+            if (usernameError && error != null) ...[
+              SizedBox(height: tokens.space8),
+              error,
+            ],
             SizedBox(height: tokens.space16),
             WenyouPasswordField(
               textFieldKey: const Key('register-password'),
+              focusNode: _guide.node(const Key('register-password')),
               controller: _passwordController,
               enabled: !state.isBusy,
               autofillHints: const [AutofillHints.newPassword],
               label: '密码',
-              helperText: '8–100 位，至少包含一个字母和一个数字',
+              helper: AccessPasswordHint(_passwordController),
               textInputAction: TextInputAction.next,
               validator: CredentialInputPolicy.validateNewPassword,
             ),
             SizedBox(height: tokens.space16),
             WenyouPasswordField(
               textFieldKey: const Key('register-confirm-password'),
+              focusNode: _guide.node(const Key('register-confirm-password')),
               controller: _confirmPasswordController,
               enabled: !state.isBusy,
               label: '确认密码',
               prefixIcon: WenyouIconIds.actionResetPassword,
               textInputAction: TextInputAction.done,
-              onFieldSubmitted: state.isBusy ? null : (_) => _complete(),
+              onFieldSubmitted: state.isBusy || expiry == 0
+                  ? null
+                  : (_) => _complete(),
               validator: (value) =>
                   value == _passwordController.text ? null : '两次输入的密码不一致',
             ),
-            if (state.failure != null && !state.codeDeliveryUncertain) ...[
+            if (!codeError && !usernameError && error != null) ...[
               SizedBox(height: tokens.space16),
-              WenyouFailureBanner(failure: state.failure!),
+              error,
             ],
             SizedBox(height: tokens.space20),
             WenyouAsyncPrimaryButton(
@@ -262,7 +335,8 @@ class _RegistrationPageState extends ConsumerState<RegistrationPage> {
               label: '完成注册并登录',
               loadingLabel: '正在完成注册',
               isLoading: state.status == RegistrationStatus.completing,
-              onPressed: state.isBusy ? null : _complete,
+              icon: WenyouIconIds.actionConfirm,
+              onPressed: state.isBusy || expiry == 0 ? null : _complete,
             ),
           ],
         ),

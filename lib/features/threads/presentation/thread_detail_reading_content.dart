@@ -59,6 +59,13 @@ List<Widget> buildThreadDetailReadingSlivers(
 }) {
   final detail = state.detail!;
   final selected = state.selectedSubthread;
+  final selectedIndex = detail.subthreads.indexWhere(
+    (s) => s.id == selected?.id,
+  );
+  final next =
+      selectedIndex >= 0 && selectedIndex + 1 < detail.subthreads.length
+      ? detail.subthreads[selectedIndex + 1]
+      : null;
   final target = resolvedThreadPostTarget(targetState);
   final usableTarget =
       target != null &&
@@ -357,10 +364,33 @@ List<Widget> buildThreadDetailReadingSlivers(
               context.wenyouTokens.minimumTouchTarget +
               context.wenyouTokens.space32 +
               context.wenyouTokens.space16,
-          child: ThreadFloorsFooter(
-            state: state,
-            onLoadMore: () => ref.read(provider.notifier).loadMore(),
-          ),
+          child:
+              next != null &&
+                  !state.hasMore &&
+                  !state.isLoadingFloors &&
+                  state.transientFailure == null &&
+                  state.floorAuthorId == null
+              ? OutlinedButton.icon(
+                  key: const Key('thread-next-subthread'),
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: context.wenyouTokens.softPanel,
+                    foregroundColor: context.wenyouTokens.brandForeground,
+                  ),
+                  onPressed: () => subthreadScroll.selectSubthread(
+                    () => onSelectSubthread(next.id),
+                    fromEnd: true,
+                  ),
+                  icon: const WenyouIcon(WenyouIconIds.navigationNext),
+                  label: Text(
+                    '下一子贴 · ${next.title}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                )
+              : ThreadFloorsFooter(
+                  state: state,
+                  onLoadMore: () => ref.read(provider.notifier).loadMore(),
+                ),
         ),
       ),
     ],

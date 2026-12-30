@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_mobile/app/app_theme.dart';
@@ -10,9 +11,12 @@ import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation
 import 'package:wenyousite_mobile/core/models/bookmark_folder_models.dart';
 import 'package:wenyousite_mobile/core/models/cursor_page.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
+import 'package:wenyousite_mobile/core/network/session_controller.dart';
 import 'package:wenyousite_mobile/features/app_shell/presentation/bookmark_folder_catalog_page.dart';
+import 'package:wenyousite_mobile/features/social/application/bookmark_notes.dart';
 import 'package:wenyousite_mobile/features/social/application/post_bookmark_repository_ports.dart';
 import 'package:wenyousite_mobile/features/social/application/post_bookmarks_controller.dart';
+import 'package:wenyousite_mobile/features/social/data/secure_bookmark_notes.dart';
 import 'package:wenyousite_mobile/features/social/domain/post_bookmark.dart';
 import 'package:wenyousite_mobile/features/social/presentation/post_bookmarks.dart';
 
@@ -91,6 +95,10 @@ void main() {
       tester.view.physicalSize = Size(dark ? 320 : 360, 800);
       addTearDown(tester.view.reset);
       final repo = _Repository();
+      FlutterSecureStorage.setMockInitialValues({});
+      const notes = SecureBookmarkNotes(FlutterSecureStorage());
+      const noteKey = (accountId: 'reader', postId: 'floor');
+      await notes.set(noteKey, '故事开头');
       final router = GoRouter(
         routes: [
           GoRoute(
@@ -117,6 +125,11 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            viewerScopeProvider.overrideWithValue((
+              session: const SessionScope(accountId: 'reader', generation: 1),
+              visibilityRevision: 0,
+            )),
+            bookmarkNotesProvider.overrideWithValue(notes),
             bookmarkFolderCatalogProvider.overrideWith(
               (ref, kind) => _Catalog(),
             ),
@@ -153,6 +166,17 @@ void main() {
         find.byKey(const Key('bookmark-surface')),
         matchesGoldenFile('goldens/post_bookmarks_$suffix.png'),
       );
+      expect(find.text('故事开头'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('post-note-floor')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('post-bookmark-note-field')),
+        '再次出发',
+      );
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+      expect(await notes.read(noteKey), '再次出发');
+      expect(await notes.read((accountId: 'another', postId: 'floor')), isNull);
       await tester.tap(find.text('雾海远航'));
       await tester.pumpAndSettle();
       expect(
@@ -181,6 +205,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(repo.writes, [('floor', false)]);
       expect(find.text('内容已不可查看'), findsNothing);
+      expect(await notes.read(noteKey), isNull);
     });
   }
 

@@ -3,12 +3,10 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:wenyousite_mobile/app/app_capabilities.dart';
-import 'package:wenyousite_mobile/core/application/cursor_page_request.dart';
 import 'package:wenyousite_mobile/core/application/failure_mapping.dart';
 import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
 import 'package:wenyousite_mobile/core/application/write_reconciler.dart';
 import 'package:wenyousite_mobile/core/models/cursor_page.dart';
-import 'package:wenyousite_mobile/core/models/paging.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/features/direct_messages/application/direct_message_pending_media.dart';
 import 'package:wenyousite_mobile/features/direct_messages/application/direct_message_repository_ports.dart';
@@ -22,185 +20,12 @@ import 'direct_message_states.dart';
 import 'direct_message_windows.dart';
 import 'direct_unread_controller.dart';
 
+export 'direct_conversation_list_controller.dart';
 export 'direct_conversation_target_controller.dart';
 export 'direct_message_states.dart';
 export 'direct_unread_controller.dart';
 
 typedef DirectMessageRequestIdFactory = String Function();
-
-class DirectConversationListController
-    extends StateNotifier<DirectConversationListState> {
-  DirectConversationListController(
-    this._view,
-    this._repository, {
-    bool autoStart = true,
-  }) : super(DirectConversationListState.loading(_view)) {
-    if (autoStart) unawaited(load());
-  }
-
-  final DirectConversationView _view;
-  final DirectMessageRepository _repository;
-  DirectUnreadState? _pairedUnread;
-  bool _hasLoadedMore = false;
-  var _epoch = 0;
-
-  Future<void> load() async {
-    if (!mounted) return;
-    _hasLoadedMore = false;
-    final epoch = ++_epoch;
-    state = DirectConversationListState.loading(_view);
-    try {
-      final page = await _repository.fetchConversations(view: _view);
-      if (!mounted || epoch != _epoch) return;
-      state = DirectConversationListState(
-        phase: DirectConversationListPhase.ready,
-        view: _view,
-        items: page.items,
-        cursor: page.cursor,
-        hasMore: page.hasMore,
-      );
-    } on Object catch (error) {
-      if (!mounted || epoch != _epoch) return;
-      state = DirectConversationListState(
-        phase: DirectConversationListPhase.failed,
-        view: _view,
-        failure: mapApplicationFailure(error, '私聊会话列表加载失败。'),
-      );
-    }
-  }
-
-  /// 切栏、回前台、下拉或返回会话时已经同步列表。只合并同轮角标，
-  /// 不让迟到的回调重拉首屏，或抢占用户正在进行的分页。
-  Future<void> refreshAfterUnread(
-    DirectUnreadState request, {
-    bool Function()? isVisibleAtTop,
-  }) async {
-    if (identical(_pairedUnread, request) ||
-        !_canAutoRefresh ||
-        state.phase != DirectConversationListPhase.ready ||
-        isVisibleAtTop?.call() == false) {
-      return;
-    }
-    await refresh(canApply: isVisibleAtTop);
-  }
-
-  bool get _canAutoRefresh =>
-      mounted &&
-      !_hasLoadedMore &&
-      !state.isLoadingMore &&
-      !state.isRefreshing &&
-      state.phase != DirectConversationListPhase.loading &&
-      state.refreshFailure == null &&
-      state.loadMoreFailure == null;
-
-  Future<void> refreshOnReturn({
-    required DirectUnreadState pairedUnread,
-  }) async {
-    if (!_canAutoRefresh) return;
-    await refresh(pairedUnread: pairedUnread);
-  }
-
-  Future<void> refresh({
-    DirectUnreadState? pairedUnread,
-    bool Function()? canApply,
-  }) async {
-    if (!mounted) return;
-    _pairedUnread = pairedUnread?.isLoading == true ? pairedUnread : null;
-    final epoch = ++_epoch;
-    final before = state.copyWith(isLoadingMore: false);
-    if (before.phase != DirectConversationListPhase.ready) {
-      await load();
-      return;
-    }
-    state = before.copyWith(isRefreshing: true, refreshFailure: null);
-    try {
-      final page = await _repository.fetchConversations(view: _view);
-      if (!mounted || epoch != _epoch) return;
-      if (canApply?.call() == false) {
-        state = before;
-        return;
-      }
-      _hasLoadedMore = false;
-      state = DirectConversationListState(
-        phase: DirectConversationListPhase.ready,
-        view: _view,
-        items: page.items,
-        cursor: page.cursor,
-        hasMore: page.hasMore,
-      );
-    } on Object catch (error) {
-      if (!mounted || epoch != _epoch) return;
-      if (canApply?.call() == false) {
-        state = before;
-        return;
-      }
-      state = before.copyWith(
-        isRefreshing: false,
-        refreshFailure: mapApplicationFailure(error, '私聊会话刷新失败，请重试。'),
-      );
-    }
-  }
-
-  Future<void> loadMore() async {
-    if (state.phase != DirectConversationListPhase.ready ||
-        state.isLoadingMore ||
-        state.isRefreshing ||
-        !state.hasMore) {
-      return;
-    }
-    final epoch = _epoch;
-    final before = state;
-    state = before.copyWith(isLoadingMore: true, loadMoreFailure: null);
-    await loadCursorPage(
-      fetch: () =>
-          _repository.fetchConversations(view: _view, cursor: before.cursor),
-      isCurrent: () => mounted && epoch == _epoch,
-      onPage: (page) {
-        _hasLoadedMore = true;
-        state = DirectConversationListState(
-          phase: DirectConversationListPhase.ready,
-          view: _view,
-          items: mergeUniqueBy(
-            before.items,
-            page.items,
-            keyOf: (item) => item.id,
-          ),
-          cursor: page.cursor,
-          hasMore: page.hasMore,
-        );
-      },
-      onInvalidCursor: () async {
-        await refresh();
-      },
-      mapFailure: (error) => mapApplicationFailure(error, '更多私聊会话加载失败。'),
-      onFailure: (failure) {
-        state = before.copyWith(isLoadingMore: false, loadMoreFailure: failure);
-      },
-    );
-  }
-}
-
-final directConversationListControllerProvider = StateNotifierProvider
-    .autoDispose
-    .family<
-      DirectConversationListController,
-      DirectConversationListState,
-      DirectConversationView
-    >(
-      (ref, view) {
-        ref.watch(viewerScopeProvider);
-        return DirectConversationListController(
-          view,
-          ref.watch(directMessageRepositoryProvider),
-          autoStart: ref.watch(authenticatedViewerProvider),
-        );
-      },
-      dependencies: [
-        viewerScopeProvider,
-        authenticatedViewerProvider,
-        directMessageRepositoryProvider,
-      ],
-    );
 
 class DirectConversationController
     extends StateNotifier<DirectConversationState> {
@@ -371,7 +196,88 @@ class DirectConversationController
     }
   }
 
-  Future<void> loadOlder() async {
+  /// 只沿会话已有的历史游标补页，禁止把任意引用窗口直接拼进列表。
+  /// 定位前复核原消息，防止缓存中的正文在撤回或撤权后再次高亮。
+  Future<DirectQuoteLocation> locateQuote(
+    String replyId,
+    String sourceId,
+  ) async {
+    final epoch = _epoch;
+    DirectMessage? message(String id) =>
+        state.messages.where((item) => item.id == id).firstOrNull;
+    bool current() {
+      if (!mounted ||
+          epoch != _epoch ||
+          !readingAndMessages ||
+          state.phase != DirectConversationPhase.ready ||
+          state.conversation?.id != _conversationId) {
+        return false;
+      }
+      final reply = message(replyId);
+      return reply != null &&
+          reply.conversationId == _conversationId &&
+          !reply.isRecalled &&
+          !reply.isOptimistic &&
+          reply.replyTo?.id == sourceId &&
+          reply.replyTo?.isRecalled == false;
+    }
+
+    if (!current()) return DirectQuoteLocation.inaccessible;
+    for (var i = 0; message(sourceId) == null && i < 3; i++) {
+      if (!state.hasMore) return DirectQuoteLocation.inaccessible;
+      if (state.isLoadingOlder || state.isRefreshing || state.isMutating) {
+        return DirectQuoteLocation.retry;
+      }
+      await _loadOlder(singlePage: true);
+      if (!current()) return DirectQuoteLocation.inaccessible;
+      if (state.transientFailure != null) return DirectQuoteLocation.retry;
+    }
+    final original = message(sourceId);
+    if (original == null) {
+      return state.hasMore
+          ? DirectQuoteLocation.earlier
+          : DirectQuoteLocation.inaccessible;
+    }
+    if (original.isRecalled ||
+        original.isOptimistic ||
+        original.conversationId != _conversationId ||
+        original.senderId != message(replyId)?.replyTo?.senderId) {
+      return DirectQuoteLocation.inaccessible;
+    }
+    try {
+      final verified = await fetchDirectQuoteWindow(
+        _repository,
+        state,
+        sourceId,
+        limit: 1,
+      );
+      if (!current()) return DirectQuoteLocation.inaccessible;
+      if (verified.firstOrNull?.senderId != original.senderId ||
+          verified.first.conversationId != _conversationId ||
+          verified.first.recipientId != original.recipientId) {
+        return DirectQuoteLocation.inaccessible;
+      }
+      state = state.copyWith(
+        messages: mergeDirectMessages(state.messages, verified),
+      );
+      return current() && message(sourceId)?.isRecalled == false
+          ? DirectQuoteLocation.found
+          : DirectQuoteLocation.inaccessible;
+    } on ApiFailure catch (failure) {
+      if (!current()) return DirectQuoteLocation.inaccessible;
+      if (isDirectConversationInaccessible(failure)) {
+        state = directConversationReadFailure(state, failure);
+        return DirectQuoteLocation.inaccessible;
+      }
+      return DirectQuoteLocation.retry;
+    } on Object {
+      return DirectQuoteLocation.retry;
+    }
+  }
+
+  Future<void> loadOlder() => _loadOlder(singlePage: false);
+
+  Future<void> _loadOlder({required bool singlePage}) async {
     if (state.phase != DirectConversationPhase.ready ||
         state.isLoadingOlder ||
         state.isMutating ||
@@ -389,6 +295,7 @@ class DirectConversationController
             mounted &&
             epoch == _epoch &&
             state.phase == DirectConversationPhase.ready,
+        singlePage: singlePage,
       );
       if (page == null || !mounted || epoch != _epoch) return;
       state = state.copyWith(

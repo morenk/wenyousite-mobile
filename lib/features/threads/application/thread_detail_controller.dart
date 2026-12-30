@@ -140,6 +140,48 @@ class ThreadDetailController extends StateNotifier<ThreadDetailState> {
   bool Function()? canApplyPage;
   void Function()? beforeWindowApply;
 
+  /// 只探测本子贴最新可见楼号。不能把探测页并入当前窗口，尤其是倒序阅读。
+  Future<({String id, int number})?> checkNewFloor() async {
+    final subthread = state.selectedSubthreadId;
+    if (subthread == null ||
+        state.window == null ||
+        state.floorAuthorId != null ||
+        state.isLoadingFloors ||
+        state.isPrefetchingFloors ||
+        state.isRefreshing ||
+        _locatingEpoch != null ||
+        state.transientFailure != null) {
+      return null;
+    }
+    final epoch = _requestEpoch;
+    try {
+      final page = await _repository.fetchFloorWindow(
+        subthreadId: subthread,
+        order: ThreadFloorOrder.newest,
+        limit: 1,
+      );
+      if (!_isCurrent(epoch) || state.selectedSubthreadId != subthread) {
+        return null;
+      }
+      var received = state.maxNumber;
+      String? id;
+      for (final item in [...page.pinnedItems, ...page.items]) {
+        final number = item.floorNumber;
+        if (number != null && number > received && !item.isDeleted) {
+          id = item.id;
+          received = number;
+        }
+      }
+      return id == null ? null : (id: id, number: received);
+    } on Object catch (error) {
+      if (!_isCurrent(epoch)) return null;
+      final failure = _asFailure(error, '楼层更新检查失败。');
+      if (_isRestricted(failure)) _hideRestrictedContent(failure);
+      // 可恢复的后台读失败不弹窗，下一次前台检查或主动刷新时再读。
+      return null;
+    }
+  }
+
   /// 只接收本页同会话确认的保存结果；旧刷新／分页不得覆盖新版正文。
   bool applySavedFloor(PostItem post) {
     final window = state.window;

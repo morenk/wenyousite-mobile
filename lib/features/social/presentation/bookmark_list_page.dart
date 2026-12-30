@@ -1,11 +1,14 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
 import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
+import 'package:wenyousite_mobile/core/widgets/bookmark_browser.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_bookmark_folder_picker.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_bookmark_manage_sheet.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_pagination.dart';
@@ -82,67 +85,86 @@ class BookmarkListView extends ConsumerWidget {
           retryLabel: '重试',
         ),
       ),
-      BookmarkListPhase.ready => _ReadyBookmarkList(
-        state: state,
-        categoryCatalog: categoryCatalog,
-        onRefresh: () => Future.wait([
-          notifier.refresh(),
-          ref.read(threadCategoryCatalogControllerProvider.notifier).refresh(),
-          if (additionalRefresh case final refresh?) refresh(),
-        ]),
-        onRetryFolders: () async {
-          await Future.wait([
-            notifier.reloadFolders(),
+      BookmarkListPhase.ready => BookmarkBrowser<BookmarkListItem>(
+        key: ValueKey((folderId, ref.watch(viewerScopeProvider))),
+        items: state.items,
+        title: (item) => item.title,
+        searchText: (item) => [
+          item.title,
+          item.ownerName,
+          ?item.preview,
+          for (final tag in item.tags) tag.name,
+        ].join(' '),
+        hasMore: state.hasMore,
+        loadMore: notifier.loadMore,
+        busy: state.isBusy,
+        failed: state.loadMoreFailure != null || state.failure != null,
+        builder: (visible, view) => _ReadyBookmarkList(
+          view: view,
+          visible: visible,
+          state: state,
+          categoryCatalog: categoryCatalog,
+          onRefresh: () => Future.wait([
+            notifier.refresh(),
             ref
                 .read(threadCategoryCatalogControllerProvider.notifier)
                 .refresh(),
-          ]);
-        },
-        onRetryList: () async {
-          await Future.wait([
-            notifier.retrySelectedFolder(),
-            ref
-                .read(threadCategoryCatalogControllerProvider.notifier)
-                .refresh(),
-          ]);
-        },
-        onMove: (item) async {
-          final folder = await showBookmarkFolderPicker(
-            closeBeforeWrite: true,
-            context: context,
-            catalog: ref.read(bookmarkListRepositoryProvider),
-            mode: BookmarkFolderPickerMode.move,
-            currentFolderId: item.folderId,
-            onConfirm: (targetFolderId) async {
-              final succeeded = await notifier.moveBookmark(
-                item.bookmarkId,
-                targetFolderId,
-              );
-              if (succeeded) return;
-              throw ref.read(provider).actionFailure ??
-                  const ApiFailure(userMessage: '移动收藏失败，请稍后重试。');
-            },
-          );
-          if (!context.mounted || folder == null) return;
-          if (onCatalogChanged case final refresh?) unawaited(refresh());
-          showWenyouSnackBar(
-            context,
-            '已移动到“${folder.name}”。',
-            tone: WenyouSnackBarTone.success,
-          );
-        },
-        onLoadMore: notifier.loadMore,
-        onRemove: (bookmarkId) async {
-          final succeeded = await notifier.removeBookmark(bookmarkId);
-          if (!context.mounted || !succeeded) return;
-          if (onCatalogChanged case final refresh?) unawaited(refresh());
-          showWenyouSnackBar(
-            context,
-            '已取消收藏。',
-            tone: WenyouSnackBarTone.success,
-          );
-        },
-        onDismissFailure: notifier.clearActionFailure,
+            if (additionalRefresh case final refresh?) refresh(),
+          ]),
+          onRetryFolders: () async {
+            await Future.wait([
+              notifier.reloadFolders(),
+              ref
+                  .read(threadCategoryCatalogControllerProvider.notifier)
+                  .refresh(),
+            ]);
+          },
+          onRetryList: () async {
+            await Future.wait([
+              notifier.retrySelectedFolder(),
+              ref
+                  .read(threadCategoryCatalogControllerProvider.notifier)
+                  .refresh(),
+            ]);
+          },
+          onMove: (item) async {
+            final folder = await showBookmarkFolderPicker(
+              closeBeforeWrite: true,
+              context: context,
+              catalog: ref.read(bookmarkListRepositoryProvider),
+              mode: BookmarkFolderPickerMode.move,
+              currentFolderId: item.folderId,
+              onConfirm: (targetFolderId) async {
+                final succeeded = await notifier.moveBookmark(
+                  item.bookmarkId,
+                  targetFolderId,
+                );
+                if (succeeded) return;
+                throw ref.read(provider).actionFailure ??
+                    const ApiFailure(userMessage: '移动收藏失败，请稍后重试。');
+              },
+            );
+            if (!context.mounted || folder == null) return;
+            if (onCatalogChanged case final refresh?) unawaited(refresh());
+            showWenyouSnackBar(
+              context,
+              '已移动到“${folder.name}”。',
+              tone: WenyouSnackBarTone.success,
+            );
+          },
+          onLoadMore: notifier.loadMore,
+          onRemove: (bookmarkId) async {
+            final succeeded = await notifier.removeBookmark(bookmarkId);
+            if (!context.mounted || !succeeded) return;
+            if (onCatalogChanged case final refresh?) unawaited(refresh());
+            showWenyouSnackBar(
+              context,
+              '已取消收藏。',
+              tone: WenyouSnackBarTone.success,
+            );
+          },
+          onDismissFailure: notifier.clearActionFailure,
+        ),
       ),
     };
   }
@@ -151,6 +173,8 @@ class BookmarkListView extends ConsumerWidget {
 class _ReadyBookmarkList extends StatelessWidget {
   const _ReadyBookmarkList({
     required this.state,
+    required this.visible,
+    required this.view,
     required this.categoryCatalog,
     required this.onRefresh,
     required this.onRetryFolders,
@@ -161,6 +185,8 @@ class _ReadyBookmarkList extends StatelessWidget {
     required this.onDismissFailure,
   });
 
+  final List<BookmarkListItem> visible;
+  final BookmarkView view;
   final BookmarkListState state;
   final ThreadCategoryCatalogState categoryCatalog;
   final Future<void> Function() onRefresh;
@@ -188,7 +214,7 @@ class _ReadyBookmarkList extends StatelessWidget {
           horizontal,
           tokens.space32,
         ),
-        items: state.items,
+        items: visible,
         gap: tokens.cardGap,
         leading: [
           if (state.folderFailure != null) ...[
@@ -255,7 +281,7 @@ class _ReadyBookmarkList extends StatelessWidget {
               ),
               SizedBox(height: tokens.space12),
             ],
-            if (state.items.isEmpty)
+            if (state.items.isEmpty && !view.searching)
               _CenteredContent(
                 child: WenyouPanel(
                   child: WenyouEmptyState(
@@ -284,8 +310,8 @@ class _ReadyBookmarkList extends StatelessWidget {
         },
         footer: _CenteredContent(
           child: WenyouPaginationFooter(
-            hasMore: state.hasMore,
-            isLoading: state.isLoadingMore,
+            hasMore: !view.managedPaging && state.hasMore,
+            isLoading: !view.managedPaging && state.isLoadingMore,
             failure: state.loadMoreFailure,
             onLoadMore: state.isBusy ? null : onLoadMore,
             showEndLabel: false,
@@ -326,27 +352,30 @@ class _BookmarkThreadListItem extends StatelessWidget {
     final onManage = disableActions || isMoving || isRemoving
         ? null
         : () => _manage(context);
-    return ThreadFeedCard(
-      key: ValueKey('bookmark-thread-${item.threadId}'),
-      thread: _threadModel(item),
-      category: category,
-      onTap: () => context.pushNamed(
-        'thread-detail',
-        pathParameters: {'threadId': item.threadId},
-        extra: WenyouCardOrigin.capture(context),
-      ),
-      onTagTap: (tag) =>
-          context.pushNamed('tag-threads', pathParameters: {'tagId': tag.id}),
-      trailing: WenyouAsyncIconButton(
-        key: ValueKey('bookmark-manage-${item.bookmarkId}'),
-        label: '管理收藏',
-        semanticLabel: '管理收藏：${item.title}',
-        loadingLabel: isMoving
-            ? '正在移动收藏：${item.title}'
-            : '正在取消收藏：${item.title}',
-        isLoading: isMoving || isRemoving,
-        onPressed: onManage,
-        icon: WenyouIconIds.actionMore,
+    return BookmarkManageGestures(
+      onManage: onManage,
+      child: ThreadFeedCard(
+        key: ValueKey('bookmark-thread-${item.threadId}'),
+        thread: _threadModel(item),
+        category: category,
+        onTap: () => context.pushNamed(
+          'thread-detail',
+          pathParameters: {'threadId': item.threadId},
+          extra: WenyouCardOrigin.capture(context),
+        ),
+        onTagTap: (tag) =>
+            context.pushNamed('tag-threads', pathParameters: {'tagId': tag.id}),
+        trailing: WenyouAsyncIconButton(
+          key: ValueKey('bookmark-manage-${item.bookmarkId}'),
+          label: '管理收藏',
+          semanticLabel: '管理收藏：${item.title}',
+          loadingLabel: isMoving
+              ? '正在移动收藏：${item.title}'
+              : '正在取消收藏：${item.title}',
+          isLoading: isMoving || isRemoving,
+          onPressed: onManage,
+          icon: WenyouIconIds.actionMore,
+        ),
       ),
     );
   }

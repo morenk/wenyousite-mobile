@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_theme.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
+import 'package:wenyousite_mobile/core/application/home_reselect.dart';
 import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
 import 'package:wenyousite_mobile/core/models/cursor_page.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
@@ -193,6 +194,23 @@ void main() {
     await tester.pumpAndSettle();
     final first = find.byKey(const Key('home-thread-thread-1'));
     final top = tester.getTopLeft(first).dy;
+    final home = tester.element(find.byType(HomePage));
+    final container = ProviderScope.containerOf(home, listen: false);
+    final scroll = tester
+        .widget<CustomScrollView>(find.byType(CustomScrollView))
+        .controller!;
+    scroll.jumpTo(900);
+    await tester.pumpAndSettle();
+    final previous = scroll.offset;
+    expect(previous, greaterThan(scroll.position.viewportDimension));
+    container.read(homeReselectProvider.notifier).state++;
+    await tester.pumpAndSettle();
+    expect(scroll.offset, 0);
+    await tester.tap(find.text('回到刚才'));
+    await tester.pumpAndSettle();
+    expect(scroll.offset, closeTo(previous, 1));
+    scroll.jumpTo(0);
+    await tester.pumpAndSettle();
     for (final (key, label) in [
       ('home-sort-newest', null),
       ('home-status-menu', '已停招'),
@@ -219,6 +237,11 @@ void main() {
     }
     expect(repository.lastQuery?.sort, HomeFeedSort.newest);
     expect(repository.lastQuery?.status, HomeThreadStatusFilter.closed);
+    await tester.tap(find.byKey(const Key('home-reset-filters')));
+    await tester.pumpAndSettle();
+    expect(repository.lastQuery?.sort, HomeFeedSort.recommended);
+    expect(repository.lastQuery?.status, HomeThreadStatusFilter.all);
+    expect(find.byKey(const Key('home-reset-filters')), findsNothing);
   });
 
   for (final (width, scale, dark) in [

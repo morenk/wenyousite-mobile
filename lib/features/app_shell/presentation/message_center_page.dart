@@ -47,7 +47,7 @@ class MessageCenterPage extends ConsumerWidget {
     final session = ref.watch(sessionControllerProvider);
     if (!session.isAuthenticated) {
       return WenyouGuestAccess(
-        routeLabel: '消息',
+        destination: WenyouGuestDestination.messages,
         loginKey: const Key('notification-login'),
         restoring: session.status == SessionStatus.restoring,
         returnTo: AppRouteLocations.messageCenter(
@@ -272,29 +272,24 @@ class _MessageToolbar extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     const actionKey = Key('notification-mark-all-read');
     const label = '全部已读';
+    final markRead = WenyouAsyncButton(
+      key: actionKey,
+      label: label,
+      isLoading: markingRead,
+      onPressed: onMarkRead,
+      variant: WenyouAsyncButtonVariant.text,
+      compact: true,
+      icon: WenyouIconIds.actionMarkRead,
+    );
     final actions = Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        Flexible(child: menu),
-        if (showMarkRead)
-          WenyouAsyncIconButton(
-            key: actionKey,
-            label: label,
-            isLoading: markingRead,
-            onPressed: onMarkRead,
-            icon: WenyouIconIds.actionMarkRead,
-          ),
+        Flexible(flex: 2, child: menu),
+        if (showMarkRead) Flexible(flex: 3, child: markRead),
       ],
     );
     final sections = tabs;
-    if (sections == null) {
-      return Row(
-        children: [
-          Text('消息', style: text.wenyouSectionTitle),
-          Expanded(child: actions),
-        ],
-      );
-    }
+    final heading = sections ?? Text('消息', style: text.wenyouSectionTitle);
     return LayoutBuilder(
       builder: (context, constraints) {
         // 两个栏目的位置不随未读归零、私聊请求或列表忙态变化。
@@ -312,30 +307,20 @@ class _MessageToolbar extends StatelessWidget {
             ) +
             tokens.space16;
         final actionWidth =
-            tokens.minimumTouchTarget +
-            tokens.space8 * 4 +
-            tokens.space16 +
-            scaler.scale(text.wenyouCaption.fontSize!) * 2;
+            tokens.minimumTouchTarget * 2 +
+            tokens.space16 * 2 +
+            scaler.scale(text.wenyouCaption.fontSize!) * 2 +
+            scaler.scale(text.wenyouLabel.fontSize!) * 4;
         if (constraints.maxWidth < tabWidth * 2 + actionWidth) {
           return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              sections,
+              heading,
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  if (showMarkRead) menu else Flexible(child: menu),
-                  if (showMarkRead)
-                    Flexible(
-                      child: WenyouAsyncButton(
-                        key: actionKey,
-                        label: label,
-                        isLoading: markingRead,
-                        onPressed: onMarkRead,
-                        variant: WenyouAsyncButtonVariant.text,
-                        compact: true,
-                        icon: WenyouIconIds.actionMarkRead,
-                      ),
-                    ),
+                  Flexible(child: menu),
+                  if (showMarkRead) Flexible(flex: 2, child: markRead),
                 ],
               ),
             ],
@@ -343,7 +328,7 @@ class _MessageToolbar extends StatelessWidget {
         }
         return Row(
           children: [
-            Expanded(child: sections),
+            Expanded(child: heading),
             SizedBox(width: actionWidth, child: actions),
           ],
         );

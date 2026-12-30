@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
@@ -21,6 +23,7 @@ class DirectMessageTimeline extends StatefulWidget {
     this.onReportMessage,
     this.onVisible,
     this.onVisibleQuote,
+    this.onLocateQuote,
     this.onReply,
     this.onLoadNewer,
     super.key,
@@ -36,6 +39,8 @@ class DirectMessageTimeline extends StatefulWidget {
   final DirectMessageReportCallback? onReportMessage;
   final ValueChanged<String>? onVisible;
   final ValueChanged<String?>? onVisibleQuote;
+  final Future<DirectQuoteLocation> Function(String replyId, String sourceId)?
+  onLocateQuote;
   final ValueChanged<String>? onReply;
   final VoidCallback? onLoadNewer;
 
@@ -52,6 +57,84 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
   final _incoming = <String, GlobalKey>{};
   bool _awayFromAnchor = false;
   bool _readScheduled = false;
+  String? _locating;
+  String? _jumpAnchor;
+  String? _highlight;
+  Timer? _highlightTimer;
+  Key _scrollKey = const PageStorageKey('direct-message-timeline');
+
+  String? get _center => _jumpAnchor ?? state.unreadAnchor;
+
+  Future<void> _locate(DirectMessage reply) async {
+    final source = reply.replyTo;
+    final locate = widget.onLocateQuote;
+    if (source == null ||
+        source.isRecalled ||
+        reply.isRecalled ||
+        _locating != null ||
+        locate == null) {
+      return;
+    }
+    setState(() => _locating = reply.id);
+    final result = await locate(reply.id, source.id);
+    if (!mounted) return;
+    setState(() => _locating = null);
+    // 先让撤回、切换身份和分页后的新状态抵达组件。
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
+    if (result != DirectQuoteLocation.found) {
+      showWenyouSnackBar(context, switch (result) {
+        DirectQuoteLocation.earlier => '消息较早，点引用继续查找。',
+        DirectQuoteLocation.retry => '暂时无法定位，点引用重试。',
+        _ => '原消息已不可用。',
+      });
+      return;
+    }
+    if (!state.messages.any(
+          (item) => item.id == source.id && !item.isRecalled,
+        ) ||
+        !state.messages.any(
+          (item) =>
+              item.id == reply.id &&
+              !item.isRecalled &&
+              item.replyTo?.id == source.id &&
+              item.replyTo?.isRecalled == false,
+        )) {
+      return;
+    }
+    _highlightTimer?.cancel();
+    final target = _incoming[source.id]?.currentContext;
+    setState(() {
+      _highlight = source.id;
+      if (target == null) {
+        // 跨越惰性列表时直接用目标消息作为 Sliver 中心，不逐屏滚过未读内容。
+        _jumpAnchor = source.id;
+        _scrollKey = UniqueKey();
+        _isNearBottom = false;
+        _awayFromAnchor = state.unreadAnchor != source.id;
+      }
+    });
+    if (target != null && target.mounted) {
+      await Scrollable.ensureVisible(target, alignment: 0.5);
+    }
+    if (!mounted) return;
+    _highlightTimer = Timer(const Duration(milliseconds: 1700), () {
+      if (mounted) setState(() => _highlight = null);
+    });
+  }
+
+  void _resetAnchor() {
+    if (_jumpAnchor == null) {
+      controller.jumpTo(0);
+      return;
+    }
+    setState(() {
+      _jumpAnchor = null;
+      _scrollKey = UniqueKey();
+      _awayFromAnchor = false;
+      _isNearBottom = state.unreadAnchor == null;
+    });
+  }
 
   // Sliver 也构建屏幕外的缓存项，不能把 build 当作已读。
   void _scheduleVisibleRead() {
@@ -116,6 +199,7 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
   @override
   void dispose() {
     controller.removeListener(_handleScroll);
+    _highlightTimer?.cancel();
     super.dispose();
   }
 
@@ -123,8 +207,9 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
     if (!controller.hasClients) return;
     _scheduleVisibleRead();
     final away =
-        state.unreadAnchor != null &&
-        controller.offset.abs() > _followThreshold;
+        _center != null &&
+        (_jumpAnchor != null && _jumpAnchor != state.unreadAnchor ||
+            controller.offset.abs() > _followThreshold);
     final nearBottom = _isAtLatestEdge();
     if (away == _awayFromAnchor &&
         nearBottom == _isNearBottom &&
@@ -225,8 +310,12 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
 
   void _jumpToBottom() {
     if (!controller.hasClients) return;
+    if (_jumpAnchor != null && state.unreadAnchor == null) {
+      _resetAnchor();
+      return;
+    }
     controller.jumpTo(
-      state.unreadAnchor != null
+      _center != null
           ? controller.position.maxScrollExtent
           : controller.position.minScrollExtent,
     );
@@ -234,11 +323,19 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
 
   bool _isAtLatestEdge() {
     final position = controller.position;
-    if (state.unreadAnchor != null) {
+    if (_center != null) {
       return position.extentAfter <= _followThreshold;
     }
     return position.pixels - position.minScrollExtent <= _followThreshold;
   }
+
+  bool _timeBreak(DirectMessage before, DirectMessage after) =>
+      !DateUtils.isSameDay(
+        before.createdAt.toLocal(),
+        after.createdAt.toLocal(),
+      ) ||
+      after.createdAt.difference(before.createdAt) >=
+          const Duration(minutes: 5);
 
   @override
   Widget build(BuildContext context) {
@@ -290,15 +387,12 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
           !message.isRecalled &&
           widget.now.difference(message.createdAt.toLocal()) <=
               const Duration(minutes: 10);
-      final showTime =
-          previous == null ||
-          message.createdAt.difference(previous.createdAt) >=
-              const Duration(minutes: 5);
+      final showTime = previous == null || _timeBreak(previous, message);
       final groupEnds =
           next == null ||
           next.senderId != message.senderId ||
-          next.createdAt.difference(message.createdAt) >=
-              const Duration(minutes: 5);
+          next.id == state.unreadAnchor ||
+          _timeBreak(message, next);
       final bottomSpacing = next == null
           ? tokens.space12
           : groupEnds
@@ -312,11 +406,19 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
             if (message.id == state.unreadAnchor)
               Padding(
                 padding: EdgeInsets.symmetric(vertical: tokens.space8),
-                child: Text(
-                  '以下为未读消息',
-                  style: Theme.of(context).textTheme.wenyouCaption.copyWith(
-                    color: tokens.brandForeground,
-                  ),
+                child: Row(
+                  children: [
+                    const Expanded(child: Divider()),
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: tokens.space8),
+                      child: Text(
+                        '以下为未读消息',
+                        style: Theme.of(context).textTheme.wenyouCaptionEmphasis
+                            .copyWith(color: tokens.brandForeground),
+                      ),
+                    ),
+                    const Expanded(child: Divider()),
+                  ],
                 ),
               ),
             if (showTime) ...[
@@ -331,13 +433,20 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
             KeyedSubtree(
               key:
                   !message.isOptimistic &&
-                      (!mine || message.replyTo != null) &&
-                      widget.onVisible != null
+                      (widget.onVisible != null || widget.onLocateQuote != null)
                   ? _incoming.putIfAbsent(message.id, () => GlobalKey())
                   : null,
               child: DirectMessageBubble(
                 key: ValueKey('direct-message-${message.id}'),
                 message: message,
+                highlighted: _highlight == message.id && !message.isRecalled,
+                locating: _locating == message.id,
+                onLocateQuote:
+                    widget.onLocateQuote != null &&
+                        !message.isOptimistic &&
+                        message.replyTo?.isRecalled == false
+                    ? () => _locate(message)
+                    : null,
                 mine: mine,
                 hideIncomingRequestImage:
                     conversation.isIncomingRequest && !mine,
@@ -370,11 +479,9 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
     }
 
     final count = state.messages.length;
-    final anchorIndex = state.unreadAnchor == null
+    final anchorIndex = _center == null
         ? -1
-        : state.messages.indexWhere(
-            (message) => message.id == state.unreadAnchor,
-          );
+        : state.messages.indexWhere((message) => message.id == _center);
     final padding = EdgeInsets.symmetric(horizontal: tokens.space12);
     _scheduleVisibleRead();
     return Stack(
@@ -386,7 +493,7 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
           },
           child: anchorIndex < 0
               ? ListView.builder(
-                  key: const PageStorageKey('direct-message-timeline'),
+                  key: _scrollKey,
                   controller: controller,
                   addAutomaticKeepAlives: false,
                   reverse: true,
@@ -401,7 +508,7 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
                   itemBuilder: reverseItem,
                 )
               : CustomScrollView(
-                  key: const PageStorageKey('direct-message-timeline'),
+                  key: _scrollKey,
                   controller: controller,
                   physics: const AlwaysScrollableScrollPhysics(),
                   center: _anchorKey,
@@ -443,17 +550,18 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
                   ],
                 ),
         ),
-        if (_awayFromAnchor && anchorIndex >= 0)
+        if (_awayFromAnchor && anchorIndex >= 0 && state.unreadAnchor != null)
           Positioned(
             top: tokens.space4,
             right: tokens.space12,
             child: FilledButton.tonal(
               key: const Key('direct-conversation-back-unread'),
-              onPressed: () => controller.jumpTo(0),
+              onPressed: _resetAnchor,
               child: const Text('回到首条未读'),
             ),
           ),
-        if (_unseenIncomingCount > 0)
+        if (_unseenIncomingCount > 0 ||
+            _jumpAnchor != null && state.unreadAnchor == null && !_isNearBottom)
           Positioned(
             right: tokens.space12,
             bottom: tokens.space8,
@@ -461,7 +569,11 @@ class _DirectMessageTimelineState extends State<DirectMessageTimeline> {
               key: const Key('direct-conversation-new-messages'),
               onPressed: _jumpToBottom,
               icon: const WenyouIcon(WenyouIconIds.navigationDown, size: 18),
-              label: Text('$_unseenIncomingCount 条新消息'),
+              label: Text(
+                _unseenIncomingCount == 0
+                    ? '回到最新'
+                    : '$_unseenIncomingCount 条新消息',
+              ),
               style: FilledButton.styleFrom(
                 visualDensity: VisualDensity.compact,
                 elevation: 2,

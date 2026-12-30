@@ -10,6 +10,55 @@ import 'package:wenyousite_mobile/features/auth/application/registration_control
 import 'package:wenyousite_mobile/features/auth/data/auth_repository.dart';
 
 void main() {
+  test('验证码的有效期独立于重发冷却，切换邮箱不延长投递', () {
+    fakeAsync((time) {
+      final repository = _FakeAuthRepository(
+        onRequestCode: (_) async =>
+            const RegistrationCodeInfo(expiresIn: Duration(seconds: 90)),
+      );
+      final controller = _controller(repository);
+      unawaited(controller.requestCode('reader@example.com'));
+      time.flushMicrotasks();
+      time.elapse(const Duration(seconds: 60));
+      expect(controller.state.resendSecondsRemaining, 0);
+      expect(controller.state.codeExpiresInSeconds, 30);
+      controller.editEmail();
+      controller.emailChanged('other@example.com');
+      time.elapse(const Duration(seconds: 7));
+      controller.emailChanged('READER@EXAMPLE.COM');
+      expect(controller.state.canResumeVerification, isTrue);
+      controller.resumeVerification();
+      expect(controller.state.codeExpiresInSeconds, 23);
+      time.elapse(const Duration(seconds: 23));
+      expect(controller.state.codeExpiresInSeconds, 0);
+      expect(repository.requestCodeCalls, 1);
+      controller.dispose();
+      expect(time.periodicTimerCount, 0);
+    });
+  });
+
+  test('不明投递不猜测有效期且保留更长的 Retry-After', () {
+    fakeAsync((time) {
+      final repository = _FakeAuthRepository(
+        onRequestCode: (_) async => throw const ApiFailure(
+          userMessage: '投递不明',
+          businessCode: 42900,
+          retryAfter: Duration(seconds: 90),
+        ),
+      );
+      final controller = _controller(repository);
+      unawaited(controller.requestCode('reader@example.com'));
+      time.flushMicrotasks();
+      time.elapse(const Duration(seconds: 61));
+      expect(controller.state.resendSecondsRemaining, 29);
+      expect(controller.state.codeExpiresInSeconds, isNull);
+      controller.editEmail();
+      unawaited(controller.requestCode('reader@example.com'));
+      time.flushMicrotasks();
+      expect(repository.requestCodeCalls, 1);
+      controller.dispose();
+    });
+  });
   for (final uncertain in [false, true]) {
     test('修改邮箱保留原地址冷却，切换后再回来也不会重发，投递不明=$uncertain', () {
       fakeAsync((time) {

@@ -4,9 +4,11 @@ import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/application/credential_input_policy.dart';
+import 'package:wenyousite_mobile/core/application/user_facing_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_access_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/auth/application/password_recovery_controller.dart';
+import 'package:wenyousite_mobile/features/auth/presentation/access_form.dart';
 import 'package:wenyousite_mobile/features/auth/presentation/reset_password_page.dart';
 
 class ForgotPasswordPage extends ConsumerStatefulWidget {
@@ -24,19 +26,27 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
 
+  final _guide = AccessFormGuide();
+
   @override
   void dispose() {
+    _guide.dispose();
     _emailController.dispose();
     super.dispose();
   }
 
   Future<void> _requestCode() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!_guide.validate(_formKey)) return;
     FocusScope.of(context).unfocus();
     final succeeded = await ref
         .read(passwordRecoveryControllerProvider(_providerSeed).notifier)
         .requestCode(_emailController.text);
-    if (!succeeded || !mounted) return;
+    if (!mounted) return;
+    if (!succeeded) {
+      _guide.revealFailure();
+      return;
+    }
+    final state = ref.read(passwordRecoveryControllerProvider(_providerSeed));
     final normalizedEmail = _emailController.text.trim().toLowerCase();
     context.pushReplacementNamed(
       'reset-password',
@@ -46,12 +56,11 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
       extra: PasswordResetRouteData(
         initialEmail: normalizedEmail,
         codeRecentlySent: true,
-        codeDeliveryUncertain: ref
-            .read(passwordRecoveryControllerProvider(_providerSeed))
-            .codeDeliveryUncertain,
-        codeDeliveryRequestId: ref
-            .read(passwordRecoveryControllerProvider(_providerSeed))
-            .codeDeliveryRequestId,
+        codeDeliveryUncertain: state.codeDeliveryUncertain,
+        deliveryNotice: state.codeDeliveryUncertain
+            ? UserFacingFailure.fromApi(state.failure, treatAsWrite: true)
+            : null,
+        resendSecondsRemaining: state.resendSecondsRemaining,
       ),
     );
   }
@@ -62,13 +71,16 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
     final state = ref.watch(passwordRecoveryControllerProvider(_providerSeed));
     return WenyouAccessScaffold(
       title: '找回密码',
+      step: 1,
       child: Form(
         key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TextFormField(
               key: const Key('forgot-password-email'),
+              focusNode: _guide.node(const Key('forgot-password-email')),
               controller: _emailController,
               enabled: !state.isBusy,
               autofillHints: const [AutofillHints.email],
@@ -89,6 +101,7 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
             if (state.failure != null) ...[
               SizedBox(height: tokens.space16),
               WenyouFailureBanner(
+                key: _guide.failureKey,
                 failure: state.failure!,
                 action: TextButton(
                   onPressed: ref
@@ -116,10 +129,10 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
                   : _requestCode,
             ),
             SizedBox(height: tokens.space12),
-            OutlinedButton(
+            WenyouAccessSwitch(
+              back: true,
               key: const Key('forgot-password-login'),
               onPressed: state.isBusy ? null : _goToLogin,
-              child: const Text('返回登录'),
             ),
           ],
         ),

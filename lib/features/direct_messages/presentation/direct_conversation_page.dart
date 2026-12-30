@@ -348,6 +348,9 @@ class _ReadyConversation extends StatelessWidget {
           child: WenyouRefreshIndicator(
             onRefresh: onRefresh,
             child: DirectMessageTimeline(
+              onLocateQuote: notifier.readingAndMessages
+                  ? notifier.locateQuote
+                  : null,
               onVisibleQuote: notifier.observeQuote,
               onVisible: notifier.readingAndMessages
                   ? notifier.markVisible

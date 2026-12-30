@@ -6,8 +6,11 @@ import 'package:wenyousite_mobile/app/app_theme.dart';
 import 'package:wenyousite_mobile/app/routes/content_routes.dart';
 import 'package:wenyousite_mobile/core/models/cursor_page.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
+import 'package:wenyousite_mobile/core/network/network_providers.dart';
+import 'package:wenyousite_mobile/core/network/session_controller.dart';
 import 'package:wenyousite_mobile/features/moments/domain/moment_models.dart';
 import 'package:wenyousite_mobile/features/search/application/search_controller.dart';
+import 'package:wenyousite_mobile/features/search/application/search_history.dart';
 import 'package:wenyousite_mobile/features/search/data/search_repository.dart';
 import 'package:wenyousite_mobile/features/search/domain/search_models.dart';
 import 'package:wenyousite_mobile/features/search/presentation/search_page.dart';
@@ -18,7 +21,119 @@ import '../../support/deterministic_test_fonts.dart';
 import '../../support/fake_thread_category_catalog.dart';
 
 void main() {
+  testWidgets('手动删空搜索后切换分类也不回填上一次结果', (tester) async {
+    final repository = _FakeSearchRepository();
+    await tester.pumpWidget(_searchApp(repository));
+    final input = find.byKey(const Key('search-query-input'));
+    await tester.enterText(input, '星海');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('星海旅团'), findsOneWidget);
+    await tester.enterText(input, '');
+    await tester.pumpAndSettle();
+    expect(find.text('星海旅团'), findsNothing);
+    await tester.tap(find.text('用户'));
+    await tester.pumpAndSettle();
+    expect(repository.userCalls, 0);
+    expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+  });
+
   setUpAll(loadDeterministicTestFonts);
+
+  testWidgets('切号清空未提交内容，旧历史确认不能误删新账号记录', (tester) async {
+    final scope = StateProvider(
+      (_) => const SessionScope(accountId: 'A', generation: 1),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        sessionScopeProvider.overrideWith((ref) => ref.watch(scope)),
+        searchRepositoryProvider.overrideWithValue(_FakeSearchRepository()),
+        threadCategoryCatalogRepositoryProvider.overrideWithValue(
+          FakeThreadCategoryCatalogRepository(),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(searchHistoryProvider.notifier).remember('旧账号');
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(theme: AppTheme.light, home: const SearchPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final input = find.byKey(const Key('search-query-input'));
+    await tester.enterText(input, '尚未提交');
+    await tester.tap(find.byKey(const Key('search-history-clear')));
+    await tester.pumpAndSettle();
+    container.read(scope.notifier).state = const SessionScope(
+      accountId: 'B',
+      generation: 2,
+    );
+    await tester.pump();
+    await container.read(searchHistoryProvider.notifier).remember('新账号');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('search-history-confirm-clear')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+    expect(find.text('旧账号'), findsNothing);
+    expect(find.text('新账号'), findsOneWidget);
+  });
+
+  testWidgets('无匹配可沿用已提交关键词直接换分类', (tester) async {
+    final repository = _FakeSearchRepository(threadCount: 0);
+    await tester.pumpWidget(_searchApp(repository));
+    await tester.enterText(find.byKey(const Key('search-query-input')), '星海');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('search-empty-users')));
+    await tester.pumpAndSettle();
+    expect(repository.userCalls, 1);
+    expect(repository.threadCalls, 1);
+    expect(find.text('温柔测试员'), findsOneWidget);
+  });
+
+  for (final dark in [false, true]) {
+    testWidgets('最近搜索回填、删除单项和清空确认 320dp dark=$dark', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 740);
+      tester.platformDispatcher.textScaleFactorTestValue = dark ? 2 : 1;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final repository = _FakeSearchRepository();
+      await tester.pumpWidget(_searchApp(repository, dark: dark));
+      final input = find.byKey(const Key('search-query-input'));
+      for (final query in ['星海旅团', '星海旅团的港口地图', '温柔测试员']) {
+        await tester.enterText(input, query);
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('search-clear')));
+        await tester.pumpAndSettle();
+      }
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      expect(find.text('最近搜索'), findsOneWidget);
+      final tone = dark ? 'dark_2x' : 'light';
+      await expectLater(
+        find.byType(SearchPage),
+        matchesGoldenFile('goldens/search_history_320_$tone.png'),
+      );
+      await tester.tap(find.byKey(const Key('search-history-remove-0')));
+      await tester.pumpAndSettle();
+      expect(find.text('温柔测试员'), findsNothing);
+      await tester.tap(find.byKey(const Key('search-history-use-1')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(input).controller!.text, '星海旅团');
+      expect(repository.threadCalls, 4);
+      await tester.tap(find.byKey(const Key('search-clear')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('search-history-clear')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('search-history-confirm-clear')));
+      await tester.pumpAndSettle();
+      expect(find.text('最近搜索'), findsNothing);
+    });
+  }
 
   for (final moments in [false, true]) {
     testWidgets('实际搜索路由按入口选择默认分类（动态入口 $moments），可按单字改搜用户', (tester) async {
@@ -517,6 +632,7 @@ void main() {
 
 Widget _searchApp(
   SearchRepository repository, {
+  bool dark = false,
   ThreadCategoryCatalogRepository? categoryRepository,
 }) {
   return ProviderScope(
@@ -528,7 +644,10 @@ Widget _searchApp(
         categoryRepository ?? FakeThreadCategoryCatalogRepository(),
       ),
     ],
-    child: MaterialApp(theme: AppTheme.light, home: const SearchPage()),
+    child: MaterialApp(
+      theme: dark ? AppTheme.dark : AppTheme.light,
+      home: const SearchPage(),
+    ),
   );
 }
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/widgets/reading_layout_scope.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_card_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
 
@@ -128,7 +129,10 @@ class WenyouContentFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final horizontal = wenyouHorizontalPagePadding(context);
+    final horizontal = ReadingLayoutScope.horizontal(
+      context,
+      wenyouHorizontalPagePadding(context),
+    );
     return Padding(
       padding: EdgeInsets.fromLTRB(horizontal, top, horizontal, bottom),
       child: WenyouConstrainedWidth(maxWidth: maxWidth, child: child),

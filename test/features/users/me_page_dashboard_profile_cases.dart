@@ -51,7 +51,7 @@ void registerMePageDashboardProfileCases() {
     expect(repository.fetchCalls, 0);
   });
 
-  testWidgets('本人中心展示身份摘要并将资料编辑保留在设置', (tester) async {
+  testWidgets('本人中心展示身份摘要和直接编辑入口，设置仍可访问', (tester) async {
     final repository = MePageTestFakeMeProfileRepository();
     final container = await mePageTestAuthenticatedContainer(repository);
     addTearDown(container.dispose);
@@ -73,11 +73,14 @@ void registerMePageDashboardProfileCases() {
       ),
       findsOneWidget,
     );
-    expect(find.text('150 / 200 经验'), findsOneWidget);
+    expect(find.text('升级还差 50 经验'), findsOneWidget);
     expect(find.byKey(const Key('me-profile-header')), findsOneWidget);
     expect(find.byKey(const Key('me-open-following')), findsOneWidget);
     expect(find.byKey(const Key('me-open-followers')), findsOneWidget);
     expect(find.byKey(const Key('me-open-wallet')), findsOneWidget);
+    expect(find.byKey(const Key('me-recent-reading')), findsOneWidget);
+    expect(find.byKey(const Key('me-edit-identity')), findsOneWidget);
+    expect(find.byKey(const Key('me-edit-avatar')), findsOneWidget);
     expect(find.byKey(const Key('me-open-bookmarks')), findsOneWidget);
     expect(find.text('油卡'), findsOneWidget);
     expect(find.text('温油'), findsOneWidget);

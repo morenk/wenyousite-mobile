@@ -24,6 +24,12 @@ class MePersonalTools extends StatelessWidget {
         label: '收藏夹',
         onPressed: () => context.pushNamed('me-bookmarks'),
       ),
+      _ToolEntry(
+        key: const Key('me-recent-reading'),
+        icon: WenyouIconIds.statusHistory,
+        label: '足迹',
+        onPressed: () => context.pushNamed(AppRouteNames.recentReading),
+      ),
       if (stickersEnabled)
         _ToolEntry(
           key: const Key('me-open-stickers'),
@@ -78,7 +84,7 @@ class MePersonalTools extends StatelessWidget {
               final capacity = (constraints.maxWidth / minimumWidth)
                   .floor()
                   .clamp(1, entries.length);
-              // 四项放不下时平分成两排，避免设置独占末行。
+              // 根据真实可用宽度平衡每行入口，兼容大字和表情功能关闭。
               final rows = (entries.length / capacity).ceil();
               final columns = (entries.length / rows).ceil();
               final cellWidth = constraints.maxWidth / columns;

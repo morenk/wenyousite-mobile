@@ -11,6 +11,8 @@ typedef ThreadReadingRecord = ({int upperBound, ThreadReadingPoint? point});
 /// 楼号上界取自可见的未筛选窗口，阅读位置只能来自停稳的视口。
 abstract interface class ThreadReadingHistory {
   Future<ThreadReadingRecord?> read(ThreadReadingKey key);
+  Future<List<ThreadReadingKey>> recent(String accountId);
+  Future<void> clear(String accountId);
   Future<void> confirm(ThreadReadingKey key, int upperBound);
   Future<void> save(ThreadReadingKey key, ThreadReadingPoint point);
   Future<void> forget(ThreadReadingKey key, String postId);
@@ -25,8 +27,21 @@ class MemoryThreadReadingHistory implements ThreadReadingHistory {
       _records[key];
 
   @override
+  Future<List<ThreadReadingKey>> recent(String accountId) async => _records.keys
+      .where((key) => key.accountId == accountId)
+      .toList()
+      .reversed
+      .toList();
+
+  @override
+  Future<void> clear(String accountId) async {
+    _records.removeWhere((key, _) => key.accountId == accountId);
+  }
+
+  @override
   Future<void> confirm(ThreadReadingKey key, int upperBound) async {
-    _records[key] = confirmReadingBound(_records[key], upperBound);
+    final current = _records.remove(key);
+    _records[key] = confirmReadingBound(current, upperBound);
   }
 
   @override

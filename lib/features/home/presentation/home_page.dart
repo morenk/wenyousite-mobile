@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
+import 'package:wenyousite_mobile/core/application/home_reselect.dart';
 import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
@@ -42,6 +44,53 @@ class _HomePageState extends ConsumerState<HomePage> {
     super.dispose();
   }
 
+  int _returnEpoch = 0;
+
+  Future<void> _backToTop() async {
+    if (!_scrollController.hasClients || _scrollController.offset <= 0) return;
+    final before = _scrollController.offset;
+    final epoch = ++_returnEpoch;
+    final position = _scrollController.position;
+    final offerReturn = before > position.viewportDimension;
+    final duration = wenyouMotionDuration(
+      context,
+      WenyouFoundationMotion.standard,
+    );
+    if (duration == Duration.zero || before > position.viewportDimension * 3) {
+      _scrollController.jumpTo(0);
+    } else {
+      await _scrollController.animateTo(
+        0,
+        duration: duration,
+        curve: Curves.easeOut,
+      );
+    }
+    if (!mounted ||
+        !offerReturn ||
+        epoch != _returnEpoch ||
+        !_scrollController.hasClients ||
+        _scrollController.offset > 1 ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+    showWenyouSnackBar(
+      context,
+      '已回到顶部',
+      pacing: WenyouSnackBarPacing.extended,
+      actionLabel: '回到刚才',
+      onAction: () {
+        if (!mounted ||
+            epoch != _returnEpoch ||
+            !_scrollController.hasClients) {
+          return;
+        }
+        _scrollController.jumpTo(
+          before.clamp(0.0, _scrollController.position.maxScrollExtent),
+        );
+      },
+    );
+  }
+
   void _loadMoreNearEnd() {
     if (!_scrollController.hasClients ||
         !wenyouShouldPrefetch(_scrollController.position)) {
@@ -52,10 +101,12 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(homeReselectProvider, (_, _) => _backToTop());
     ref.listen(homeFeedControllerProvider.select((state) => state.query), (
       previous,
       next,
     ) {
+      _returnEpoch++;
       // 仅更改分类、排序或状态时回顶，详情返回和普通刷新保留位置。
       if (_scrollController.hasClients && _scrollController.offset > 0) {
         _scrollController.jumpTo(0);
@@ -67,7 +118,21 @@ class _HomePageState extends ConsumerState<HomePage> {
     final controller = ref.read(homeFeedControllerProvider.notifier);
     return WenyouBrowseScaffold(
       label: '首页',
-      header: const HomeSearchHeader(),
+      header: Row(
+        children: [
+          const Expanded(child: HomeSearchHeader()),
+          if (state.query.categorySlug != null ||
+              state.query.status != HomeThreadStatusFilter.all ||
+              state.query.sort != HomeFeedSort.recommended ||
+              state.query.tagId != null)
+            TextButton.icon(
+              key: const Key('home-reset-filters'),
+              onPressed: controller.clearFilters,
+              icon: const WenyouIcon(WenyouIconIds.actionClearFilter, size: 18),
+              label: const Text('重置'),
+            ),
+        ],
+      ),
       body: Column(
         children: [
           if (hasFilters)

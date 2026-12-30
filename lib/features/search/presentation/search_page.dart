@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +8,7 @@ import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/navigation/wenyou_page_transitions.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
+import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_avatar_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
@@ -16,7 +19,9 @@ import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/moments/domain/moment_models.dart';
 import 'package:wenyousite_mobile/features/moments/presentation/moment_widgets.dart';
 import 'package:wenyousite_mobile/features/search/application/search_controller.dart';
+import 'package:wenyousite_mobile/features/search/application/search_history.dart';
 import 'package:wenyousite_mobile/features/search/domain/search_models.dart';
+import 'package:wenyousite_mobile/features/search/presentation/recent_searches.dart';
 import 'package:wenyousite_mobile/features/search/presentation/search_post_card.dart';
 import 'package:wenyousite_mobile/features/search/presentation/search_query_bar.dart';
 import 'package:wenyousite_mobile/features/search/presentation/search_result_rows.dart';
@@ -49,16 +54,29 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit([String? recent]) async {
+    if (recent != null) _queryController.text = recent;
+    final term = _queryController.text.trim();
+    if (term.isEmpty) {
+      _queryController.clear();
+      ref.read(searchControllerProvider.notifier).clear();
+      _focusNode.requestFocus();
+      return;
+    }
     _focusNode.unfocus();
-    await ref
-        .read(searchControllerProvider.notifier)
-        .submit(_queryController.text);
+    final tab = ref.read(searchControllerProvider).activeTab;
+    if (term.runes.length >= 2 ||
+        tab == SearchResultTab.threads ||
+        tab == SearchResultTab.users) {
+      unawaited(ref.read(searchHistoryProvider.notifier).remember(term));
+    }
+    await ref.read(searchControllerProvider.notifier).submit(term);
   }
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(searchControllerProvider);
+    ref.listen(sessionScopeProvider, (_, _) => _queryController.clear());
     ref.listen(searchControllerProvider.select((value) => value.query), (
       previous,
       next,
@@ -112,7 +130,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: _pagePadding(context),
-                childrenDelegate: _searchResults(state, ref),
+                childrenDelegate: state.hasQuery
+                    ? _searchResults(state, ref)
+                    : _singleResult(RecentSearches(onSelected: _submit)),
               ),
             ),
           ),
@@ -171,7 +191,6 @@ SliverChildDelegate _singleResult(Widget child) =>
     SliverChildListDelegate([WenyouConstrainedWidth(child: child)]);
 
 SliverChildDelegate _searchResults(SearchState state, WidgetRef ref) {
-  if (!state.hasQuery) return SliverChildListDelegate(const []);
   if ((state.activeTab == SearchResultTab.moments ||
           state.activeTab == SearchResultTab.posts) &&
       !state.isContentQueryValid) {
@@ -275,7 +294,7 @@ SliverChildDelegate _section<T>(
         child: WenyouEmptyState(
           icon: WenyouIconIds.statusNoResults,
           title: emptyTitle,
-          message: '',
+          action: const _OtherSections(),
         ),
       ),
     ),
@@ -285,6 +304,31 @@ SliverChildDelegate _section<T>(
       footer: footer == null ? null : WenyouConstrainedWidth(child: footer),
     ),
   };
+}
+
+class _OtherSections extends ConsumerWidget {
+  const _OtherSections();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(searchControllerProvider);
+    return Wrap(
+      alignment: WrapAlignment.center,
+      children: [
+        for (final tab in _SearchTabs._visibleTabs)
+          if (tab != state.activeTab &&
+              (state.isContentQueryValid ||
+                  tab == SearchResultTab.threads ||
+                  tab == SearchResultTab.users))
+            TextButton(
+              key: ValueKey('search-empty-${tab.name}'),
+              onPressed: () =>
+                  ref.read(searchControllerProvider.notifier).selectTab(tab),
+              child: Text('搜${tab.label}'),
+            ),
+      ],
+    );
+  }
 }
 
 class _OverviewSectionBody extends ConsumerWidget {

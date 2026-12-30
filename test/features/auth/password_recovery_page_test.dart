@@ -16,6 +16,45 @@ import 'package:wenyousite_mobile/features/auth/presentation/reset_password_page
 import '../../support/button_finder.dart';
 
 void main() {
+  testWidgets('找回密码投递不明确，跨页保留安全问题编号和服务器限制', (tester) async {
+    final repository = _FakePasswordRecoveryRepository(
+      requestFailure: const ApiFailure(
+        userMessage: '请稍后再试',
+        businessCode: 42900,
+        requestId: 'recovery-uncertain',
+        retryAfter: Duration(seconds: 100),
+      ),
+    );
+    final container = await _pumpFlow(
+      tester,
+      repository,
+      initialLocation: '/auth/forgot-password',
+    );
+    await tester.enterText(
+      find.byKey(const Key('forgot-password-email')),
+      'reader@example.com',
+    );
+    await tester.tap(find.byKey(const Key('forgot-password-submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('邮件可能已经发出'), findsOneWidget);
+    expect(find.text('验证码已发送'), findsNothing);
+    expect(find.textContaining('问题编号：recovery-uncertain'), findsOneWidget);
+    expect(find.textContaining('有效期'), findsNothing);
+    await tester.pump(const Duration(seconds: 65));
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            findButtonControl(
+              find.byKey(const Key('reset-password-request-code')),
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(repository.codeRequests, hasLength(1));
+    await _disposeFlow(tester, container);
+  });
+
   testWidgets('从登录找回密码、保留目标并完成重置后显示重新登录提示', (tester) async {
     final repository = _FakePasswordRecoveryRepository();
     final container = await _pumpFlow(
@@ -303,6 +342,15 @@ Future<ProviderContainer> _pumpFlow(
             codeRecentlySent:
                 routeData is PasswordResetRouteData &&
                 routeData.codeRecentlySent,
+            resendSecondsRemaining: routeData is PasswordResetRouteData
+                ? routeData.resendSecondsRemaining
+                : null,
+            codeDeliveryUncertain:
+                routeData is PasswordResetRouteData &&
+                routeData.codeDeliveryUncertain,
+            deliveryNotice: routeData is PasswordResetRouteData
+                ? routeData.deliveryNotice
+                : null,
           );
         },
       ),

@@ -1,6 +1,7 @@
 abstract final class AppRouteLocations {
   static const home = AppRoutePaths.home;
   static const me = AppRoutePaths.me;
+  static const recentReading = AppRoutePaths.recentReading;
   static const meEdit = AppRoutePaths.meEdit;
   static const meSettings = AppRoutePaths.meSettings;
   static const meBookmarks = AppRoutePaths.meBookmarks;
@@ -148,6 +149,7 @@ abstract final class AppRoutePaths {
   static const userProfile = '/users/:userId';
   static const userFollowing = '/users/:userId/following';
   static const userFollowers = '/users/:userId/followers';
+  static const recentReading = '/me/recent-reading';
   static const meEdit = '/me/edit';
   static const meSettings = '/me/settings';
   static const wallet = '/me/wallet';
@@ -207,6 +209,7 @@ abstract final class AppRouteNames {
   static const userProfile = 'user-profile';
   static const userFollowing = 'user-following';
   static const userFollowers = 'user-followers';
+  static const recentReading = 'me-recent-reading';
   static const meEdit = 'me-edit';
   static const meSettings = 'me-settings';
   static const wallet = 'wallet';

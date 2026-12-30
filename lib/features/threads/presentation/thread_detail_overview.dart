@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/widgets/reading_layout_scope.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_tag_link.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/threads/domain/thread_detail_models.dart';
@@ -172,7 +173,9 @@ class ThreadDetailSubthreadHeaderSliver extends StatelessWidget {
     }
 
     final navigatorExtent = _navigatorExtent(context, tokens);
-    final pinned = subthreads.length > 1;
+    final pinned =
+        subthreads.length > 1 &&
+        ReadingLayoutScope.maybeOf(context)?.immersive != true;
     final maxExtent = navigatorExtent + tokens.space4 * 2;
     final minExtent = pinned ? navigatorExtent : maxExtent;
     return SliverPersistentHeader(
@@ -220,9 +223,12 @@ class ThreadDetailSubthreadScrollCoordinator {
   final bodyKey = GlobalKey();
   var _disposed = false;
 
-  void selectSubthread(Future<void> Function() select) {
-    final revealBody = _isHeaderPinned();
+  void selectSubthread(Future<void> Function() select, {bool fromEnd = false}) {
+    final revealBody = fromEnd || _isHeaderPinned();
     unawaited(select());
+    if (fromEnd && controller.hasClients) {
+      controller.jumpTo(controller.position.minScrollExtent);
+    }
     if (revealBody) _scheduleBodyReveal();
   }
 
