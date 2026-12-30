@@ -412,6 +412,11 @@ class ThreadFloorCard extends ConsumerWidget {
     final tokens = context.wenyouTokens;
     return PostCardActionMenu(
       canCopyText: !floor.isDeleted,
+      onBookmark: floor.isDeleted
+          ? null
+          : ref
+                .watch(postBookmarkActionBuilderProvider)
+                ?.call(context, ref, floor.id, isReply: false),
       canEdit: !floor.isDeleted && canEdit,
       canDelete: !floor.isDeleted && canDelete,
       canPin: !floor.isDeleted && canPin,
@@ -656,6 +661,11 @@ class _FloorInlineReplyCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.wenyouTokens;
+    final bookmark = reply.isDeleted
+        ? null
+        : ref
+              .watch(postBookmarkActionBuilderProvider)
+              ?.call(context, ref, reply.id, isReply: true);
     final author = ThreadPostAuthorLine(
       author: reply.author,
       time: reply.createdAt,
@@ -671,7 +681,8 @@ class _FloorInlineReplyCard extends ConsumerWidget {
       semanticsLabel: '${reply.author.displayName} 的楼中楼回复',
       enabled: enabled,
       onTap: onReply,
-      tapHint: '点击回复这条回复',
+      onLongPress: bookmark,
+      tapHint: bookmark == null ? '点击回复这条回复' : '点击回复，长按收藏这条回复',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -718,6 +729,7 @@ class _FloorInlineReplyCard extends ConsumerWidget {
               diceDetails: threadDiceDetails(reply.body.diceRolls),
               onInternalLink: (uri) => _showInternalLinkNotice(context, uri),
               onTapText: enabled ? onReply : null,
+              onLongPressNonText: bookmark,
               bodyFontSize: ref.watch(threadBodyFontSizeProvider),
               bodyHeight: 1.8,
             ),

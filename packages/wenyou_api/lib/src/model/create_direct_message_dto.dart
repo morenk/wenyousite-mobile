@@ -11,12 +11,17 @@ part 'create_direct_message_dto.g.dart';
 /// CreateDirectMessageDto
 ///
 /// Properties:
+/// * [replyToMessageId] - 当前已接受会话中未撤回的原消息 ID；不计为消息正文
 /// * [content] - 纯文字正文，保留换行；与 mediaId 至少提供一项；不能和 stickerAssetId 同时提供
 /// * [mediaId] - 已完成处理且属于发送者的图片 ID；每条最多一张
 /// * [stickerAssetId] - 当前收藏夹中的表情资产 ID；必须作为独立消息发送
 /// * [clientRequestId] - 客户端幂等键；重试同一次发送时必须复用
 @BuiltValue()
 abstract class CreateDirectMessageDto implements Built<CreateDirectMessageDto, CreateDirectMessageDtoBuilder> {
+  /// 当前已接受会话中未撤回的原消息 ID；不计为消息正文
+  @BuiltValueField(wireName: r'replyToMessageId')
+  String? get replyToMessageId;
+
   /// 纯文字正文，保留换行；与 mediaId 至少提供一项；不能和 stickerAssetId 同时提供
   @BuiltValueField(wireName: r'content')
   String? get content;
@@ -56,6 +61,13 @@ class _$CreateDirectMessageDtoSerializer implements PrimitiveSerializer<CreateDi
     CreateDirectMessageDto object, {
     FullType specifiedType = FullType.unspecified,
   }) sync* {
+    if (object.replyToMessageId != null) {
+      yield r'replyToMessageId';
+      yield serializers.serialize(
+        object.replyToMessageId,
+        specifiedType: const FullType(String),
+      );
+    }
     if (object.content != null) {
       yield r'content';
       yield serializers.serialize(
@@ -105,6 +117,13 @@ class _$CreateDirectMessageDtoSerializer implements PrimitiveSerializer<CreateDi
       final key = serializedList[i] as String;
       final value = serializedList[i + 1];
       switch (key) {
+        case r'replyToMessageId':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(String),
+          ) as String;
+          result.replyToMessageId = valueDes;
+          break;
         case r'content':
           final valueDes = serializers.deserialize(
             value,

@@ -25,6 +25,7 @@ List<Override> directConversationPageTestOverrides(
   DirectConversationPageTestFakeRepository repository, {
   MediaUploadGateway? mediaUploadGateway,
   bool stickersEnabled = false,
+  bool readingAndMessages = false,
 }) {
   return [
     directMessagesEnabledProvider.overrideWithValue(true),
@@ -35,6 +36,7 @@ List<Override> directConversationPageTestOverrides(
         conversationId,
         repository,
         mediaUploadGateway: mediaUploadGateway,
+        readingAndMessages: readingAndMessages,
         pollInterval: Duration.zero,
       );
     }),
@@ -48,6 +50,10 @@ GoRouter directConversationPageTestRouter() {
   return GoRouter(
     initialLocation: '/messages/conversation-1',
     routes: [
+      GoRoute(
+        path: '/messages',
+        builder: (_, _) => const Scaffold(body: Text('私聊列表')),
+      ),
       GoRoute(
         path: '/messages/:conversationId',
         builder: (_, state) => Consumer(
@@ -94,6 +100,7 @@ class DirectConversationPageTestFakeRepository
   bool failSendOnce;
   final List<DirectMessageDraft> sentDrafts = [];
   final List<String> recalledIds = [];
+  final List<String> readThrough = [];
   final List<bool> archiveValues = [];
   final List<bool> requestActions = [];
 
@@ -107,6 +114,7 @@ class DirectConversationPageTestFakeRepository
     required String conversationId,
     String? cursor,
     String? after,
+    String? fromMessageId,
     int limit = 30,
   }) async {
     if (after != null) {
@@ -167,7 +175,9 @@ class DirectConversationPageTestFakeRepository
   @override
   Future<DirectRecallResult> recall(String messageId) async {
     recalledIds.add(messageId);
-    return const DirectRecallResult(conversationCanceled: false);
+    return DirectRecallResult(
+      conversationCanceled: conversation.isOutgoingRequest,
+    );
   }
 
   @override
@@ -179,7 +189,9 @@ class DirectConversationPageTestFakeRepository
   Future<void> markRead({
     required String conversationId,
     required String throughMessageId,
-  }) async {}
+  }) async {
+    readThrough.add(throughMessageId);
+  }
 
   @override
   Future<CursorPage<DirectConversation>> fetchConversations({
@@ -366,13 +378,16 @@ DirectMessageUser directConversationPageTestUser() {
   );
 }
 
-DirectConversation directConversationPageTestAcceptedConversation() {
+DirectConversation directConversationPageTestAcceptedConversation({
+  String? anchor,
+}) {
   return DirectConversation(
     id: 'conversation-1',
     status: DirectConversationStatus.accepted,
     requestDirection: DirectRequestDirection.none,
     otherUser: directConversationPageTestUser(),
-    unreadCount: 0,
+    unreadCount: anchor == null ? 0 : 20,
+    firstUnreadMessageId: anchor,
     createdAt: DateTime.now().subtract(const Duration(days: 1)),
     canSend: true,
     canAccept: false,

@@ -66,6 +66,18 @@ void main() {
     final api = _MockNotificationsApi();
     when(
       () => api.notificationsFindAll(
+        cursor: 'opaque',
+        type: 'reply,mention,follow,like',
+        unreadOnly: true,
+      ),
+    ).thenAnswer((_) async => _listResponse());
+    final unread = await ApiNotificationRepository(api).fetchPage(
+      filter: NotificationFilters.byId('interaction').withUnreadOnly(true),
+      cursor: 'opaque',
+    );
+    expect(unread.items.single.kind, NotificationKind.reply);
+    when(
+      () => api.notificationsFindAll(
         cursor: 'notification-cursor',
         type: 'reply,mention,follow,like',
       ),

@@ -57,6 +57,7 @@ class _Repository extends Fake implements DirectMessageRepository {
     required String conversationId,
     String? cursor,
     String? after,
+    String? fromMessageId,
     int limit = 30,
   }) async {
     if (blocked) {

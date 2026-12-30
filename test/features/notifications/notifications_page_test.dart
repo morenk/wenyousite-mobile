@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
+import 'package:wenyousite_mobile/app/app_capabilities.dart';
 import 'package:wenyousite_mobile/app/app_theme.dart';
 import 'package:wenyousite_mobile/core/models/cursor_page.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
@@ -23,6 +24,28 @@ import '../../support/deterministic_test_fonts.dart';
 
 void main() {
   setUpAll(loadDeterministicTestFonts);
+  testWidgets('未读筛选沿用当前分类并能恢复查看已读', (tester) async {
+    final repository = _FakeRepository(items: [_item('first')]);
+    final container = await _authenticatedContainer(
+      repository,
+      readingAndMessages: true,
+    );
+    final router = _router();
+    addTearDown(container.dispose);
+    addTearDown(router.dispose);
+    await _pumpAuthenticated(tester, container, router);
+    for (final selection in ['unread-only', 'subscription', 'unread-only']) {
+      await tester.tap(find.byKey(const Key('notification-filter-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key('notification-filter-$selection')));
+      await tester.pumpAndSettle();
+    }
+    expect(repository.filters.sublist(repository.filters.length - 3), [
+      NotificationFilters.all.withUnreadOnly(true),
+      NotificationFilters.byId('subscription').withUnreadOnly(true),
+      NotificationFilters.byId('subscription'),
+    ]);
+  });
 
   testWidgets('下拉刷新期间保留通知卡、滚动位置和刷新指示器', (tester) async {
     final repository = _FakeRepository(items: [_item('stable')]);
@@ -531,6 +554,60 @@ void main() {
   });
 
   for (final dark in [false, true]) {
+    final suffix = dark ? 'dark_320_2x' : 'light_360';
+    testWidgets('消息候选画面 全部已读先确认全分组范围，私聊计数不变 $suffix', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(dark ? 320 : 360, 800);
+      addTearDown(tester.view.reset);
+      final repository = _FakeRepository(items: [_item('notice')]);
+      final container = await _authenticatedContainer(
+        repository,
+        directMessagesEnabled: true,
+        directUnread: 3,
+      );
+      addTearDown(container.dispose);
+      const surface = Key('confirm-read-surface');
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: RepaintBoundary(
+            key: surface,
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: dark ? AppTheme.dark : AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(dark ? 2 : 1),
+                  disableAnimations: dark,
+                ),
+                child: child!,
+              ),
+              home: const MessageCenterPage(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('notification-mark-all-read')));
+      await tester.pumpAndSettle();
+      expect(repository.markAllCalls, 0);
+      expect(tester.takeException(), isNull);
+      await expectLater(
+        find.byKey(surface),
+        matchesGoldenFile('goldens/notification_read_$suffix.png'),
+      );
+      await tester.tap(
+        find.byKey(const Key('notification-mark-all-confirm')).hitTestable(),
+      );
+      await tester.pumpAndSettle();
+      expect(repository.markAllCalls, 1);
+      expect(
+        container.read(directUnreadControllerProvider).counts.unreadMessages,
+        3,
+      );
+      expect(container.read(notificationUnreadControllerProvider).count, 0);
+    });
+
     testWidgets('通知直接删除在窄屏两倍字号下可达 dark=$dark', (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 640);
@@ -588,6 +665,25 @@ void main() {
     });
   }
 
+  testWidgets('确认全部已读时登录会话改变，旧对话框不能写入新账号', (tester) async {
+    final repository = _FakeRepository(items: [_item('notice')]);
+    final container = await _authenticatedContainer(repository);
+    final router = _router();
+    addTearDown(router.dispose);
+    addTearDown(container.dispose);
+    await _pumpAuthenticated(tester, container, router);
+    await tester.tap(find.byKey(const Key('notification-mark-all-read')));
+    await tester.pumpAndSettle();
+    await container
+        .read(sessionControllerProvider.notifier)
+        .authenticate(_tokens);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('notification-mark-all-confirm')));
+    await tester.pumpAndSettle();
+    expect(repository.markAllCalls, 0);
+    expect(container.read(notificationUnreadControllerProvider).count, 1);
+  });
+
   testWidgets('分类切换、全局全部已读和删除确认均可操作', (tester) async {
     final repository = _FakeRepository(
       items: [_item('notification-1', isRead: true)],
@@ -607,6 +703,16 @@ void main() {
 
     expect(find.byKey(const Key('notification-mark-all-read')), findsOneWidget);
     await tester.tap(find.byKey(const Key('notification-mark-all-read')));
+    await tester.pumpAndSettle();
+    expect(repository.markAllCalls, 0);
+    expect(find.text('所有通知标为已读？'), findsOneWidget);
+    expect(find.text('含所有分组，不影响私聊和消息请求。'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(repository.markAllCalls, 0);
+    await tester.tap(find.byKey(const Key('notification-mark-all-read')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('notification-mark-all-confirm')));
     await tester.pumpAndSettle();
     expect(repository.markAllCalls, 1);
 
@@ -681,11 +787,15 @@ GoRouter _router({String initialLocation = '/notifications'}) {
 Future<ProviderContainer> _authenticatedContainer(
   NotificationRepository repository, {
   bool directMessagesEnabled = false,
+  bool readingAndMessages = false,
   int directUnread = 0,
 }) async {
   final directRepository = _FakeDirectMessageRepository(directUnread);
   final container = ProviderContainer(
     overrides: [
+      appCapabilitiesProvider.overrideWithValue(
+        AppCapabilities(readingAndMessages: readingAndMessages),
+      ),
       directMessagesEnabledProvider.overrideWithValue(directMessagesEnabled),
       directMessageRepositoryProvider.overrideWithValue(directRepository),
       directUnreadControllerProvider.overrideWith((ref) {
@@ -846,6 +956,7 @@ class _FakeDirectMessageRepository implements DirectMessageRepository {
     required String conversationId,
     String? cursor,
     String? after,
+    String? fromMessageId,
     int limit = 30,
   }) => throw UnimplementedError();
 

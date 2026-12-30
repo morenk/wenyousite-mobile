@@ -8,6 +8,8 @@ part of 'create_direct_message_dto.dart';
 
 class _$CreateDirectMessageDto extends CreateDirectMessageDto {
   @override
+  final String? replyToMessageId;
+  @override
   final String? content;
   @override
   final String? mediaId;
@@ -21,6 +23,7 @@ class _$CreateDirectMessageDto extends CreateDirectMessageDto {
   ]) => (CreateDirectMessageDtoBuilder()..update(updates))._build();
 
   _$CreateDirectMessageDto._({
+    this.replyToMessageId,
     this.content,
     this.mediaId,
     this.stickerAssetId,
@@ -39,6 +42,7 @@ class _$CreateDirectMessageDto extends CreateDirectMessageDto {
   bool operator ==(Object other) {
     if (identical(other, this)) return true;
     return other is CreateDirectMessageDto &&
+        replyToMessageId == other.replyToMessageId &&
         content == other.content &&
         mediaId == other.mediaId &&
         stickerAssetId == other.stickerAssetId &&
@@ -48,6 +52,7 @@ class _$CreateDirectMessageDto extends CreateDirectMessageDto {
   @override
   int get hashCode {
     var _$hash = 0;
+    _$hash = $jc(_$hash, replyToMessageId.hashCode);
     _$hash = $jc(_$hash, content.hashCode);
     _$hash = $jc(_$hash, mediaId.hashCode);
     _$hash = $jc(_$hash, stickerAssetId.hashCode);
@@ -59,6 +64,7 @@ class _$CreateDirectMessageDto extends CreateDirectMessageDto {
   @override
   String toString() {
     return (newBuiltValueToStringHelper(r'CreateDirectMessageDto')
+          ..add('replyToMessageId', replyToMessageId)
           ..add('content', content)
           ..add('mediaId', mediaId)
           ..add('stickerAssetId', stickerAssetId)
@@ -70,6 +76,11 @@ class _$CreateDirectMessageDto extends CreateDirectMessageDto {
 class CreateDirectMessageDtoBuilder
     implements Builder<CreateDirectMessageDto, CreateDirectMessageDtoBuilder> {
   _$CreateDirectMessageDto? _$v;
+
+  String? _replyToMessageId;
+  String? get replyToMessageId => _$this._replyToMessageId;
+  set replyToMessageId(String? replyToMessageId) =>
+      _$this._replyToMessageId = replyToMessageId;
 
   String? _content;
   String? get content => _$this._content;
@@ -96,6 +107,7 @@ class CreateDirectMessageDtoBuilder
   CreateDirectMessageDtoBuilder get _$this {
     final $v = _$v;
     if ($v != null) {
+      _replyToMessageId = $v.replyToMessageId;
       _content = $v.content;
       _mediaId = $v.mediaId;
       _stickerAssetId = $v.stickerAssetId;
@@ -122,6 +134,7 @@ class CreateDirectMessageDtoBuilder
     final _$result =
         _$v ??
         _$CreateDirectMessageDto._(
+          replyToMessageId: replyToMessageId,
           content: content,
           mediaId: mediaId,
           stickerAssetId: stickerAssetId,

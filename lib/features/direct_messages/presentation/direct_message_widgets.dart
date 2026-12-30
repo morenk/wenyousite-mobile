@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
@@ -9,13 +8,12 @@ import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/application/atomic_editor_clipboard.dart';
 import 'package:wenyousite_mobile/core/application/failure_mapping.dart';
-import 'package:wenyousite_mobile/core/markdown/markdown_clipboard_text.dart';
+import 'package:wenyousite_mobile/core/navigation/internal_reference.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_anchored_popover.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_atomic_text_editor.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_inline_composer_dock.dart';
-import 'package:wenyousite_mobile/core/widgets/wenyou_internal_reference_text.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/direct_messages/application/direct_message_pending_media.dart';
@@ -24,6 +22,7 @@ import 'package:wenyousite_mobile/features/direct_messages/presentation/direct_m
 import 'package:wenyousite_mobile/features/direct_messages/presentation/direct_message_media.dart';
 import 'package:wenyousite_mobile/features/direct_messages/presentation/direct_message_notice.dart';
 import 'package:wenyousite_mobile/features/direct_messages/presentation/direct_message_sticker_feedback.dart';
+import 'package:wenyousite_mobile/features/direct_messages/presentation/direct_message_text.dart';
 import 'package:wenyousite_mobile/features/media/application/media_upload_task_controller.dart';
 import 'package:wenyousite_mobile/features/media/domain/media_upload_models.dart';
 import 'package:wenyousite_mobile/features/media/media_ui.dart';
@@ -154,7 +153,7 @@ class _DirectMessageComposerState extends ConsumerState<DirectMessageComposer> {
         DirectMessageComposerStatusLine(
           key: const Key('direct-message-composer-failure'),
           icon: WenyouIconIds.statusError,
-          message: failure.userMessage,
+          message: directMessageFailureText(failure),
           error: true,
           onRetry: widget.failedDraft == null || _busy
               ? null
@@ -480,7 +479,16 @@ class _DirectMessageComposerState extends ConsumerState<DirectMessageComposer> {
   }
 }
 
-enum _DirectMessageAction { copy, saveSticker, recall, report, retry, abandon }
+enum _DirectMessageAction {
+  reply,
+  copy,
+  select,
+  saveSticker,
+  recall,
+  report,
+  retry,
+  abandon,
+}
 
 class DirectMessageBubble extends ConsumerStatefulWidget {
   const DirectMessageBubble({
@@ -488,6 +496,7 @@ class DirectMessageBubble extends ConsumerStatefulWidget {
     required this.mine,
     required this.canRecall,
     required this.onRecall,
+    this.onReply,
     this.hideIncomingRequestImage = false,
     this.isRecalling = false,
     this.isGroupEnd = true,
@@ -508,6 +517,7 @@ class DirectMessageBubble extends ConsumerStatefulWidget {
   final ApiFailure? failure;
   final PendingDirectMessageMedia? pendingMedia;
   final VoidCallback onRecall;
+  final VoidCallback? onReply;
   final VoidCallback? onRetry;
   final VoidCallback? onAbandon;
   final DirectMessageReportCallback? onReport;
@@ -556,7 +566,9 @@ class _DirectMessageBubbleState extends ConsumerState<DirectMessageBubble> {
     final sending =
         widget.message.deliveryState == DirectMessageDeliveryState.sending;
     final failed = widget.message.canRetryDelivery;
-    final failureTip = widget.failure?.userMessage ?? '发送失败，点按处理';
+    final failureText = widget.failure == null
+        ? null
+        : directMessageFailureText(widget.failure!);
     final processing =
         widget.message.deliveryState ==
         DirectMessageDeliveryState.processingPending;
@@ -568,8 +580,11 @@ class _DirectMessageBubbleState extends ConsumerState<DirectMessageBubble> {
         !widget.message.isRecalled &&
         widget.message.deliveryState == DirectMessageDeliveryState.sent;
     final semanticActions = <CustomSemanticsAction, VoidCallback>{
-      if (!widget.message.isRecalled && widget.message.content != null)
+      const CustomSemanticsAction(label: '引用回复'): ?widget.onReply,
+      if (!widget.message.isRecalled && widget.message.content != null) ...{
         const CustomSemanticsAction(label: '复制消息'): _copyMessage,
+        const CustomSemanticsAction(label: '展开并选择文字'): _expandMessage,
+      },
       if (!widget.message.isRecalled && canSaveSticker && !stickerBusy)
         const CustomSemanticsAction(label: '收藏表情'): _saveSticker,
       if (!widget.message.isRecalled && widget.canRecall && !widget.isRecalling)
@@ -582,7 +597,15 @@ class _DirectMessageBubbleState extends ConsumerState<DirectMessageBubble> {
         const CustomSemanticsAction(label: '删除失败消息'): widget.onAbandon!,
     };
     final popoverActions = <WenyouPopoverAction<_DirectMessageAction>>[
-      if (!widget.message.isRecalled && widget.message.content != null)
+      if (widget.onReply != null)
+        WenyouPopoverAction(
+          value: _DirectMessageAction.reply,
+          icon: WenyouIconIds.actionReply,
+          label: '引用',
+          semanticsLabel: '引用回复',
+          key: ValueKey('direct-message-reply-${widget.message.id}'),
+        ),
+      if (!widget.message.isRecalled && widget.message.content != null) ...[
         WenyouPopoverAction(
           value: _DirectMessageAction.copy,
           icon: WenyouIconIds.actionCopy,
@@ -590,6 +613,14 @@ class _DirectMessageBubbleState extends ConsumerState<DirectMessageBubble> {
           semanticsLabel: '复制消息',
           key: ValueKey('direct-message-copy-${widget.message.id}'),
         ),
+        WenyouPopoverAction(
+          value: _DirectMessageAction.select,
+          icon: WenyouIconIds.actionFullscreen,
+          label: '选字',
+          semanticsLabel: '展开并选择文字',
+          key: ValueKey('direct-message-select-${widget.message.id}'),
+        ),
+      ],
       if (!widget.message.isRecalled && canSaveSticker)
         WenyouPopoverAction(
           value: _DirectMessageAction.saveSticker,
@@ -677,7 +708,9 @@ class _DirectMessageBubbleState extends ConsumerState<DirectMessageBubble> {
                       'direct-message-delivery-failed-${widget.message.id}',
                     ),
                     onPressed: openActions,
-                    tooltip: processing ? '图片处理中，点按继续查询' : failureTip,
+                    tooltip: processing
+                        ? '图片处理中，点按继续查询'
+                        : failureText ?? '发送失败，点按处理',
                     visualDensity: VisualDensity.compact,
                     icon: WenyouIcon(
                       processing
@@ -749,8 +782,30 @@ class _DirectMessageBubbleState extends ConsumerState<DirectMessageBubble> {
                               mainAxisSize: MainAxisSize.min,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                if (widget.message.replyTo
+                                    case final quote?) ...[
+                                  Text(
+                                    quote.isRecalled
+                                        ? '原消息已撤回'
+                                        : '引用 · ${quote.contentPreview == null ? '消息' : formatInternalReferencePreview(quote.contentPreview!)}',
+                                    key: ValueKey(
+                                      'direct-message-quote-${widget.message.id}',
+                                    ),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .wenyouCaption
+                                        .copyWith(
+                                          color: widget.mine
+                                              ? tokens.onBrandSurface
+                                              : tokens.mutedText,
+                                        ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  SizedBox(height: tokens.space4),
+                                ],
                                 if (widget.message.content != null)
-                                  WenyouInternalReferenceText(
+                                  DirectMessageText(
                                     content: widget.message.content!,
                                     style: Theme.of(context)
                                         .textTheme
@@ -760,7 +815,8 @@ class _DirectMessageBubbleState extends ConsumerState<DirectMessageBubble> {
                                               ? tokens.onBrandSurface
                                               : tokens.text,
                                         ),
-                                    onLongPressNonText: openActions,
+                                    onLongPress: openActions,
+                                    onExpand: _expandMessage,
                                   ),
                                 if (media != null) ...[
                                   if (widget.message.content != null)
@@ -803,7 +859,7 @@ class _DirectMessageBubbleState extends ConsumerState<DirectMessageBubble> {
                                                 ? '继续等待'
                                                 : '重试发送',
                                             removeLabel: '删除这条未发出的消息',
-                                            detail: widget.failure?.userMessage,
+                                            detail: failureText,
                                             canRetry: widget.onRetry != null,
                                           );
                                       if (!context.mounted) return;
@@ -849,14 +905,19 @@ class _DirectMessageBubbleState extends ConsumerState<DirectMessageBubble> {
           : WenyouPopoverAlignment.start,
       semanticLabel: '消息操作',
       onSelected: _handleAction,
-      anchorBuilder: (context, handle) => buildBubble(handle.open),
+      anchorBuilder: (context, handle) =>
+          buildBubble(Feedback.wrapForLongPress(handle.open, context)),
     );
   }
 
   void _handleAction(_DirectMessageAction action) {
     switch (action) {
+      case _DirectMessageAction.reply:
+        widget.onReply?.call();
       case _DirectMessageAction.copy:
         unawaited(_copyMessage());
+      case _DirectMessageAction.select:
+        _expandMessage();
       case _DirectMessageAction.saveSticker:
         unawaited(_saveSticker());
       case _DirectMessageAction.recall:
@@ -870,14 +931,25 @@ class _DirectMessageBubbleState extends ConsumerState<DirectMessageBubble> {
     }
   }
 
+  void _expandMessage() {
+    if (!mounted ||
+        widget.message.isRecalled ||
+        widget.message.content == null) {
+      return;
+    }
+    unawaited(showDirectMessageText(context, ref, widget.message));
+  }
+
   Future<void> _copyMessage() async {
     final content = widget.message.content;
-    if (content == null) return;
-    await Clipboard.setData(
-      ClipboardData(text: MarkdownClipboardText.project(content)),
-    );
+    if (!mounted || widget.message.isRecalled || content == null) return;
+    final copied = await copyDirectMessageText(content);
     if (!mounted) return;
-    showDirectMessageNotice(context, '已复制');
+    showDirectMessageNotice(
+      context,
+      copied ? '已复制' : '复制失败，请重试。',
+      tone: copied ? WenyouSnackBarTone.success : WenyouSnackBarTone.error,
+    );
   }
 
   Future<void> _reportMessage() async {

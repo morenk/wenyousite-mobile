@@ -20,6 +20,7 @@ import 'package:wenyousite_mobile/features/settings/presentation/editor_toolbar_
 import 'package:wenyousite_mobile/features/settings/presentation/login_sessions_page.dart';
 import 'package:wenyousite_mobile/features/settings/presentation/thread_font_settings_page.dart';
 import 'package:wenyousite_mobile/features/social/domain/user_relation_list_models.dart';
+import 'package:wenyousite_mobile/features/social/post_bookmarks.dart';
 import 'package:wenyousite_mobile/features/social/presentation/bookmark_list_page.dart';
 import 'package:wenyousite_mobile/features/social/presentation/user_relation_list_page.dart';
 import 'package:wenyousite_mobile/features/stickers/presentation/sticker_collection_page.dart';
@@ -153,6 +154,9 @@ List<RouteBase> buildAccountRoutes(Ref ref) => [
     path: AppRoutePaths.meBookmarks,
     name: AppRouteNames.meBookmarks,
     builder: (context, state) => BookmarkFolderCatalogPage(
+      postContentBuilder: (ref) => ref.watch(postBookmarksEnabledProvider)
+          ? const PostBookmarksView()
+          : null,
       initialKind: state.uri.queryParameters['kind'] == 'moment'
           ? BookmarkFolderContentKind.moment
           : BookmarkFolderContentKind.thread,

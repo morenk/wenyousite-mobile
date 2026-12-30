@@ -80,6 +80,24 @@ void main() {
     expect(page.cursor, 'cursor-2');
     expect(page.hasMore, isTrue);
     final item = page.items.single;
+    expect(item.isParticipating, isFalse);
+    expect(item.isSubscribed, isFalse);
+    final personal =
+        await ApiHomeRepository(
+          threadsApi,
+          ApiThreadCategoryCatalogRepository(categoriesApi),
+          includeViewer: true,
+        ).fetchThreads(
+          query: const HomeFeedQuery(
+            categorySlug: 'RPG',
+            tagId: 'tag-1',
+            sort: HomeFeedSort.active,
+            status: HomeThreadStatusFilter.finished,
+          ),
+          cursor: 'cursor-1',
+        );
+    expect(personal.items.single.isParticipating, isTrue);
+    expect(personal.items.single.isSubscribed, isTrue);
     expect(item.title, '星海旅团');
     expect(item.status, ThreadFeedStatus.finished);
     expect(item.ownerName, '温柔测试员');
@@ -218,6 +236,8 @@ Response<ThreadsFindAll200Response> _threadsResponse({
           HomeThreadListItemResponseDto(
             (thread) => thread
               ..id = 'thread-1'
+              ..isParticipating = true
+              ..isSubscribed = true
               ..title = '星海旅团'
               ..category = 'RPG'
               ..status = HomeThreadListItemResponseDtoStatusEnum.FINISHED

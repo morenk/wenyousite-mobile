@@ -8,6 +8,7 @@ import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/network/session_controller.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_internal_reference_text.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
+import 'package:wenyousite_mobile/features/direct_messages/domain/direct_message_models.dart';
 import 'package:wenyousite_mobile/features/media/application/media_upload_task_controller.dart';
 import 'package:wenyousite_mobile/features/media/domain/media_upload_models.dart';
 import 'package:wenyousite_mobile/features/media/presentation/pending_image_overlay.dart';
@@ -17,6 +18,48 @@ import 'package:wenyousite_mobile/features/reports/domain/report_models.dart';
 import 'direct_conversation_page_test_support.dart';
 
 void registerDirectConversationPageSendingMediaCases() {
+  testWidgets('直达会话取消首条消息请求后可回私聊列表', (tester) async {
+    final repository = DirectConversationPageTestFakeRepository(
+      conversation: directConversationPageTestIncomingRequest().copyWith(
+        requestDirection: DirectRequestDirection.outgoing,
+        canAccept: false,
+        canDecline: false,
+      ),
+      messages: [
+        DirectMessage(
+          id: 'first',
+          conversationId: 'conversation-1',
+          senderId: 'user-1',
+          recipientId: 'user-2',
+          content: '发出的请求',
+          createdAt: DateTime.now().toUtc(),
+        ),
+      ],
+    );
+    final router = directConversationPageTestRouter();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: directConversationPageTestOverrides(repository),
+        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(router.canPop(), isFalse);
+    await tester.longPress(
+      find.byKey(const ValueKey('direct-message-actions-first')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('direct-message-recall-first')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('direct-conversation-recall-confirm')),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.recalledIds, ['first']);
+    expect(find.text('私聊列表'), findsOneWidget);
+  });
+
   testWidgets('已接受会话可发送、撤回并切换归档状态', (tester) async {
     final repository = DirectConversationPageTestFakeRepository();
     final router = directConversationPageTestRouter();

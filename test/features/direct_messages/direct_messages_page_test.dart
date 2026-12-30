@@ -227,6 +227,84 @@ void main() {
     expect(find.text('2'), findsOneWidget);
   });
 
+  testWidgets('私聊轮询发起后滚离顶部，慢响应不替换正在阅读的会话', (tester) async {
+    final repository = _FakeRepository()..longList = true;
+    final container = ProviderContainer(overrides: _overrides(repository));
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const DirectMessagesPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final list = directConversationListControllerProvider(
+      DirectConversationView.inbox,
+    );
+    final unread = container.read(directUnreadControllerProvider.notifier);
+    final slow = repository.holdList = Completer<void>();
+    repository.longList = false;
+    await unread.refresh();
+    await tester.pump();
+    expect(container.read(list).isRefreshing, isTrue);
+    expect(find.text('小油'), findsOneWidget);
+    final position = tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position;
+    position.jumpTo(360);
+    await tester.pump();
+    slow.complete();
+    await tester.pumpAndSettle();
+    expect(position.pixels, 360);
+    expect(container.read(list).isRefreshing, isFalse);
+    expect(container.read(list).items.length, 21);
+    final before = repository.views.length;
+    await unread.refresh();
+    await tester.pumpAndSettle();
+    expect(repository.views.length, before);
+    expect(position.pixels, 360);
+    position.jumpTo(0);
+    await tester.pumpAndSettle();
+    await unread.refresh();
+    await tester.pumpAndSettle();
+    expect(container.read(list).items.length, 1);
+  });
+
+  testWidgets('刷新失败保留列表，重试重新读取第一页而非下一页', (tester) async {
+    final repository = _FakeRepository();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: _overrides(repository),
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const DirectMessagesPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    repository.failRefreshOnce = true;
+    repository.unreadCount = 5;
+    await tester
+        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+        .onRefresh();
+    await tester.pumpAndSettle();
+    expect(find.text('小油'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('direct-messages-refresh-retry')));
+    await tester.pumpAndSettle();
+    expect(find.text('5'), findsOneWidget);
+    expect(find.text('第二位用户'), findsNothing);
+    expect(find.byKey(const Key('direct-messages-load-more')), findsOneWidget);
+  });
+
   testWidgets('分页失败保留既有会话和请求 ID并可原位重试', (tester) async {
     final repository = _FakeRepository(failLoadMoreOnce: true);
     final router = _router();
@@ -350,6 +428,9 @@ class _FakeRepository implements DirectMessageRepository {
   });
 
   bool failLoadMoreOnce;
+  bool failRefreshOnce = false;
+  bool longList = false;
+  Completer<void>? holdList;
   final String firstPreview;
   int unreadCount;
   Completer<void>? holdUnread;
@@ -362,6 +443,11 @@ class _FakeRepository implements DirectMessageRepository {
     int limit = 20,
   }) async {
     views.add(view);
+    if (holdList != null) await holdList!.future;
+    if (cursor == null && failRefreshOnce) {
+      failRefreshOnce = false;
+      throw const ApiFailure(userMessage: '刷新失败');
+    }
     if (cursor != null && failLoadMoreOnce) {
       failLoadMoreOnce = false;
       throw const ApiFailure(
@@ -384,6 +470,9 @@ class _FakeRepository implements DirectMessageRepository {
     return CursorPage(
       items: [
         _acceptedConversation(content: firstPreview, unreadCount: unreadCount),
+        if (longList)
+          for (var i = 0; i < 20; i++)
+            _acceptedConversation(id: 'other-$i', name: '读者 $i'),
       ],
       cursor: 'conversation-1',
       hasMore: true,
@@ -415,6 +504,7 @@ class _FakeRepository implements DirectMessageRepository {
     required String conversationId,
     String? cursor,
     String? after,
+    String? fromMessageId,
     int limit = 30,
   }) => throw UnimplementedError();
 

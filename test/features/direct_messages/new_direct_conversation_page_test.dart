@@ -14,6 +14,19 @@ import 'package:wenyousite_mobile/features/users/data/public_user_repository.dar
 import 'package:wenyousite_mobile/features/users/domain/public_user_models.dart';
 
 void main() {
+  testWidgets('登录回跳直达已拒绝的私聊入口，返回目标用户主页', (tester) async {
+    final router = _router();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      _app(_FakeDirectMessageRepository(declined: true), router),
+    );
+    await tester.pumpAndSettle();
+    expect(router.canPop(), isFalse);
+    await tester.tap(find.text('返回用户主页'));
+    await tester.pumpAndSettle();
+    expect(find.text('用户=user-2'), findsOneWidget);
+  });
+
   testWidgets('能力关闭时不加载联系人且展示收敛状态', (tester) async {
     final repository = _FakeDirectMessageRepository();
     final router = _router();
@@ -154,6 +167,11 @@ GoRouter _router() {
     initialLocation: '/messages/new/user-2',
     routes: [
       GoRoute(
+        path: '/users/:userId',
+        builder: (_, state) =>
+            Scaffold(body: Text('用户=${state.pathParameters['userId']}')),
+      ),
+      GoRoute(
         path: '/messages/new/:userId',
         builder: (_, state) =>
             NewDirectConversationPage(userId: state.pathParameters['userId']!),
@@ -170,7 +188,12 @@ GoRouter _router() {
 }
 
 class _FakeDirectMessageRepository implements DirectMessageRepository {
-  _FakeDirectMessageRepository({this.existingConversation});
+  _FakeDirectMessageRepository({
+    this.existingConversation,
+    this.declined = false,
+  });
+
+  final bool declined;
 
   final DirectConversation? existingConversation;
   final List<DirectMessageDraft> createdDrafts = [];
@@ -179,6 +202,12 @@ class _FakeDirectMessageRepository implements DirectMessageRepository {
   @override
   Future<DirectConversationLookup> findByUser(String userId) async {
     lookupCalls += 1;
+    if (declined) {
+      return const DirectConversationLookup(
+        contactState: DirectContactState.declined,
+        canInitiate: false,
+      );
+    }
     return DirectConversationLookup(
       contactState: existingConversation == null
           ? DirectContactState.fresh
@@ -224,6 +253,7 @@ class _FakeDirectMessageRepository implements DirectMessageRepository {
     required String conversationId,
     String? cursor,
     String? after,
+    String? fromMessageId,
     int limit = 30,
   }) => throw UnimplementedError();
 

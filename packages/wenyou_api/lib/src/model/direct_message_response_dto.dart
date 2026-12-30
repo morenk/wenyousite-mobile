@@ -5,6 +5,7 @@
 // ignore_for_file: unused_element
 import 'package:wenyou_api/src/model/direct_message_media_response_dto.dart';
 import 'package:wenyou_api/src/model/direct_message_sticker_response_dto.dart';
+import 'package:wenyou_api/src/model/direct_message_quote_response_dto.dart';
 import 'package:built_value/built_value.dart';
 import 'package:built_value/serializer.dart';
 
@@ -13,6 +14,7 @@ part 'direct_message_response_dto.g.dart';
 /// DirectMessageResponseDto
 ///
 /// Properties:
+/// * [replyTo] - 原消息的一层实时引用，不包含附件地址
 /// * [id]
 /// * [conversationId]
 /// * [senderId]
@@ -24,6 +26,10 @@ part 'direct_message_response_dto.g.dart';
 /// * [createdAt]
 @BuiltValue()
 abstract class DirectMessageResponseDto implements Built<DirectMessageResponseDto, DirectMessageResponseDtoBuilder> {
+  /// 原消息的一层实时引用，不包含附件地址
+  @BuiltValueField(wireName: r'replyTo')
+  DirectMessageQuoteResponseDto? get replyTo;
+
   @BuiltValueField(wireName: r'id')
   String get id;
 
@@ -74,6 +80,13 @@ class _$DirectMessageResponseDtoSerializer implements PrimitiveSerializer<Direct
     DirectMessageResponseDto object, {
     FullType specifiedType = FullType.unspecified,
   }) sync* {
+    if (object.replyTo != null) {
+      yield r'replyTo';
+      yield serializers.serialize(
+        object.replyTo,
+        specifiedType: const FullType.nullable(DirectMessageQuoteResponseDto),
+      );
+    }
     yield r'id';
     yield serializers.serialize(
       object.id,
@@ -142,6 +155,14 @@ class _$DirectMessageResponseDtoSerializer implements PrimitiveSerializer<Direct
       final key = serializedList[i] as String;
       final value = serializedList[i + 1];
       switch (key) {
+        case r'replyTo':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(DirectMessageQuoteResponseDto),
+          ) as DirectMessageQuoteResponseDto?;
+          if (valueDes == null) continue;
+          result.replyTo.replace(valueDes);
+          break;
         case r'id':
           final valueDes = serializers.deserialize(
             value,

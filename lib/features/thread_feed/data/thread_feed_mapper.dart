@@ -3,8 +3,9 @@ import 'package:wenyousite_mobile/core/network/media_display_mapper.dart';
 import 'package:wenyousite_mobile/features/thread_feed/thread_feed_models.dart';
 
 ThreadFeedCardModel mapThreadFeedCardResponse(
-  HomeThreadListItemResponseDto item,
-) {
+  HomeThreadListItemResponseDto item, {
+  bool includeViewer = false,
+}) {
   final preview = item.preview.trim();
   return ThreadFeedCardModel(
     id: item.id,
@@ -12,6 +13,8 @@ ThreadFeedCardModel mapThreadFeedCardResponse(
     categorySlug: item.category,
     status: _mapHomeThreadStatus(item.status),
     isPinned: item.pinned,
+    isParticipating: includeViewer && item.isParticipating == true,
+    isSubscribed: includeViewer && item.isSubscribed == true,
     isPrivate:
         item.visibility == HomeThreadListItemResponseDtoVisibilityEnum.PRIVATE,
     isPublished: item.published,

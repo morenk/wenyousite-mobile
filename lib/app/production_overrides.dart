@@ -19,6 +19,7 @@ import 'package:wenyousite_mobile/core/platform/android_background_notification_
 import 'package:wenyousite_mobile/core/platform/device_document_saver.dart';
 import 'package:wenyousite_mobile/core/platform/device_image_gallery.dart';
 import 'package:wenyousite_mobile/core/storage/shared_preferences_notification_guidance_store.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_content_action_menu.dart';
 import 'package:wenyousite_mobile/features/app_shell/application/clipboard_navigation_coordinator.dart';
 import 'package:wenyousite_mobile/features/app_shell/application/clipboard_navigation_ports.dart';
 import 'package:wenyousite_mobile/features/app_shell/application/mobile_release_ports.dart';
@@ -84,10 +85,12 @@ import 'package:wenyousite_mobile/features/settings/data/credential_security_rep
 import 'package:wenyousite_mobile/features/settings/data/login_session_repository.dart';
 import 'package:wenyousite_mobile/features/social/application/user_relation_list_controller.dart';
 import 'package:wenyousite_mobile/features/social/data/bookmark_list_repository.dart';
+import 'package:wenyousite_mobile/features/social/data/post_bookmark_repository.dart';
 import 'package:wenyousite_mobile/features/social/data/thread_interaction_repository.dart';
 import 'package:wenyousite_mobile/features/social/data/thread_subscription_repository.dart';
 import 'package:wenyousite_mobile/features/social/data/user_relation_list_repository.dart';
 import 'package:wenyousite_mobile/features/social/data/user_relation_repository.dart';
+import 'package:wenyousite_mobile/features/social/post_bookmarks.dart';
 import 'package:wenyousite_mobile/features/stickers/data/sticker_repository.dart';
 import 'package:wenyousite_mobile/features/tags/data/tag_repository.dart';
 import 'package:wenyousite_mobile/features/thread_feed/application/cover_animation_source_ports.dart';
@@ -268,6 +271,10 @@ List<Override> productionProviderOverrides() => [
   bookmarkListRepositoryProvider.overrideWith(
     (ref) => ref.watch(apiBookmarkListRepositoryProvider),
   ),
+  postBookmarkActionBuilderProvider.overrideWithValue(postBookmarkAction),
+  postBookmarkRepositoryProvider.overrideWith(
+    (ref) => ref.watch(apiPostBookmarkRepositoryProvider),
+  ),
   bookmarkFolderCatalogProvider.overrideWith(
     (ref, kind) => switch (kind) {
       BookmarkFolderContentKind.thread => ref.watch(
@@ -390,7 +397,11 @@ List<Override> productionProviderOverrides() => [
 ];
 
 AppCapabilities appCapabilitiesForContract(ContractInfo? contract) {
+  final version = RegExp(
+    r'^5\.(\d+)\.\d+(?:[-+].+)?$',
+  ).firstMatch(contract?.contractVersion ?? '');
   return AppCapabilities(
+    readingAndMessages: (int.tryParse(version?.group(1) ?? '') ?? 0) >= 47,
     audioUpload: contract?.audioUpload,
     stickers: contract?.stickersEnabled ?? false,
     directMessages: contract?.directMessagesEnabled ?? false,

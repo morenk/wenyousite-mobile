@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import 'package:wenyousite_mobile/app/app_capabilities.dart';
 import 'package:wenyousite_mobile/core/application/cursor_page_request.dart';
 import 'package:wenyousite_mobile/core/application/failure_mapping.dart';
 import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
@@ -18,6 +19,7 @@ import 'package:wenyousite_mobile/features/media/domain/media_upload_models.dart
 
 import 'direct_message_state_helpers.dart';
 import 'direct_message_states.dart';
+import 'direct_message_windows.dart';
 import 'direct_unread_controller.dart';
 
 export 'direct_conversation_target_controller.dart';
@@ -39,9 +41,12 @@ class DirectConversationListController
   final DirectConversationView _view;
   final DirectMessageRepository _repository;
   DirectUnreadState? _pairedUnread;
+  bool _hasLoadedMore = false;
   var _epoch = 0;
 
   Future<void> load() async {
+    if (!mounted) return;
+    _hasLoadedMore = false;
     final epoch = ++_epoch;
     state = DirectConversationListState.loading(_view);
     try {
@@ -66,18 +71,39 @@ class DirectConversationListController
 
   /// 切栏、回前台、下拉或返回会话时已经同步列表。只合并同轮角标，
   /// 不让迟到的回调重拉首屏，或抢占用户正在进行的分页。
-  Future<void> refreshAfterUnread(DirectUnreadState request) async {
-    if (!mounted ||
-        identical(_pairedUnread, request) ||
-        state.phase == DirectConversationListPhase.loading ||
-        state.isLoadingMore ||
-        state.isRefreshing) {
+  Future<void> refreshAfterUnread(
+    DirectUnreadState request, {
+    bool Function()? isVisibleAtTop,
+  }) async {
+    if (identical(_pairedUnread, request) ||
+        !_canAutoRefresh ||
+        state.phase != DirectConversationListPhase.ready ||
+        isVisibleAtTop?.call() == false) {
       return;
     }
-    await refresh();
+    await refresh(canApply: isVisibleAtTop);
   }
 
-  Future<void> refresh({DirectUnreadState? pairedUnread}) async {
+  bool get _canAutoRefresh =>
+      mounted &&
+      !_hasLoadedMore &&
+      !state.isLoadingMore &&
+      !state.isRefreshing &&
+      state.phase != DirectConversationListPhase.loading &&
+      state.refreshFailure == null &&
+      state.loadMoreFailure == null;
+
+  Future<void> refreshOnReturn({
+    required DirectUnreadState pairedUnread,
+  }) async {
+    if (!_canAutoRefresh) return;
+    await refresh(pairedUnread: pairedUnread);
+  }
+
+  Future<void> refresh({
+    DirectUnreadState? pairedUnread,
+    bool Function()? canApply,
+  }) async {
     if (!mounted) return;
     _pairedUnread = pairedUnread?.isLoading == true ? pairedUnread : null;
     final epoch = ++_epoch;
@@ -86,10 +112,15 @@ class DirectConversationListController
       await load();
       return;
     }
-    state = before.copyWith(isRefreshing: true, transientFailure: null);
+    state = before.copyWith(isRefreshing: true, refreshFailure: null);
     try {
       final page = await _repository.fetchConversations(view: _view);
       if (!mounted || epoch != _epoch) return;
+      if (canApply?.call() == false) {
+        state = before;
+        return;
+      }
+      _hasLoadedMore = false;
       state = DirectConversationListState(
         phase: DirectConversationListPhase.ready,
         view: _view,
@@ -99,9 +130,13 @@ class DirectConversationListController
       );
     } on Object catch (error) {
       if (!mounted || epoch != _epoch) return;
+      if (canApply?.call() == false) {
+        state = before;
+        return;
+      }
       state = before.copyWith(
         isRefreshing: false,
-        transientFailure: mapApplicationFailure(error, '私聊会话刷新失败，请重试。'),
+        refreshFailure: mapApplicationFailure(error, '私聊会话刷新失败，请重试。'),
       );
     }
   }
@@ -115,12 +150,13 @@ class DirectConversationListController
     }
     final epoch = _epoch;
     final before = state;
-    state = before.copyWith(isLoadingMore: true, transientFailure: null);
+    state = before.copyWith(isLoadingMore: true, loadMoreFailure: null);
     await loadCursorPage(
       fetch: () =>
           _repository.fetchConversations(view: _view, cursor: before.cursor),
       isCurrent: () => mounted && epoch == _epoch,
       onPage: (page) {
+        _hasLoadedMore = true;
         state = DirectConversationListState(
           phase: DirectConversationListPhase.ready,
           view: _view,
@@ -138,10 +174,7 @@ class DirectConversationListController
       },
       mapFailure: (error) => mapApplicationFailure(error, '更多私聊会话加载失败。'),
       onFailure: (failure) {
-        state = before.copyWith(
-          isLoadingMore: false,
-          transientFailure: failure,
-        );
+        state = before.copyWith(isLoadingMore: false, loadMoreFailure: failure);
       },
     );
   }
@@ -175,6 +208,7 @@ class DirectConversationController
     this._conversationId,
     this._repository, {
     bool autoStart = true,
+    this.readingAndMessages = false,
     Duration pollInterval = const Duration(seconds: 8),
     this._catchUpPollInterval = const Duration(seconds: 2),
     DirectMessageRequestIdFactory? requestIdFactory,
@@ -194,6 +228,10 @@ class DirectConversationController
   }
 
   final String _conversationId;
+  final bool readingAndMessages;
+  String? _visibleIncoming;
+  String? _visibleQuote;
+  String? _receivedThrough;
   final DirectMessageRepository _repository;
   final DirectMessageRequestIdFactory _requestIdFactory;
   final Duration _pollInterval;
@@ -222,10 +260,38 @@ class DirectConversationController
       final conversation = results[0] as DirectConversation;
       final page = results[1] as CursorPage<DirectMessage>;
       validateDirectMessageParticipants(conversation, page.items);
+      final anchor = readingAndMessages
+          ? conversation.firstUnreadMessageId
+          : null;
+      var window = page;
+      final outside =
+          anchor != null && !page.items.any((item) => item.id == anchor);
+      if (outside) {
+        window = await _repository.fetchMessages(
+          conversationId: _conversationId,
+          fromMessageId: anchor,
+          limit: 50,
+        );
+        if (!mounted || epoch != _epoch) return;
+        validateDirectMessageParticipants(conversation, window.items);
+        if (window.items.firstOrNull?.id != anchor) {
+          throw const ApiFailure(
+            reason: FailureReason.conflict,
+            recoveryAction: FailureRecoveryAction.refresh,
+            diagnosticCode: 'DM_UNREAD_POSITION_CHANGED',
+          );
+        }
+      }
+      _visibleIncoming = null;
+      _visibleQuote = null;
+      _receivedThrough = window.items.lastOrNull?.id;
+      _lastMarkedReadId = null;
       state = DirectConversationState(
         phase: DirectConversationPhase.ready,
         conversation: conversation,
-        messages: page.items,
+        unreadAnchor: anchor,
+        messages: mergeDirectMessages(const [], window.items),
+        newerAfter: outside && window.hasMore ? window.items.last.id : null,
         cursor: page.cursor,
         hasMore: page.hasMore,
       );
@@ -245,7 +311,7 @@ class DirectConversationController
       await loadInitial();
       return;
     }
-    if (state.isRefreshing) return;
+    if (state.isRefreshing || state.loadingNewer) return;
     final epoch = ++_epoch;
     final before = state;
     state = before.copyWith(
@@ -262,10 +328,34 @@ class DirectConversationController
       final conversation = results[0] as DirectConversation;
       final page = results[1] as CursorPage<DirectMessage>;
       validateDirectMessageParticipants(conversation, page.items);
+      // 正向窗口尚未追上末页，不把末页拼到中间造成跳读。
+      final visible = state.newerAfter == null
+          ? await bridgeDirectWindow(
+              _repository,
+              conversation,
+              _receivedThrough,
+              page,
+              () =>
+                  mounted &&
+                  epoch == _epoch &&
+                  state.phase == DirectConversationPhase.ready,
+            )
+          : page.items.where(
+              (item) => state.messages.any((old) => old.id == item.id),
+            );
+      if (visible == null ||
+          !mounted ||
+          epoch != _epoch ||
+          state.phase != DirectConversationPhase.ready) {
+        return;
+      }
       final current = state;
+      if (current.newerAfter == null) {
+        _receivedThrough = visible.lastOrNull?.id ?? _receivedThrough;
+      }
       state = current.copyWith(
         conversation: conversation,
-        messages: mergeDirectMessages(current.messages, page.items),
+        messages: mergeDirectMessages(current.messages, visible),
         cursor: resetPagination ? page.cursor : current.cursor,
         hasMore: resetPagination ? page.hasMore : current.hasMore,
         isRefreshing: false,
@@ -292,19 +382,17 @@ class DirectConversationController
     final before = state;
     state = before.copyWith(isLoadingOlder: true, transientFailure: null);
     try {
-      final page = await _repository.fetchMessages(
-        conversationId: _conversationId,
-        cursor: before.cursor,
+      final page = await fetchEarlierDirectMessages(
+        _repository,
+        before,
+        () =>
+            mounted &&
+            epoch == _epoch &&
+            state.phase == DirectConversationPhase.ready,
       );
-      if (!mounted || epoch != _epoch) return;
-      final conversation = before.conversation;
-      if (conversation == null) {
-        throw const ApiFailure(userMessage: '会话加载失败，请重新打开。');
-      }
-      validateDirectMessageParticipants(conversation, page.items);
-      final current = state;
-      state = current.copyWith(
-        messages: mergeDirectMessages(current.messages, page.items),
+      if (page == null || !mounted || epoch != _epoch) return;
+      state = state.copyWith(
+        messages: mergeDirectMessages(state.messages, page.items),
         cursor: page.cursor,
         hasMore: page.hasMore,
         isLoadingOlder: false,
@@ -328,6 +416,50 @@ class DirectConversationController
     }
   }
 
+  Future<void> loadNewer() async {
+    final after = state.newerAfter;
+    final conversation = state.conversation;
+    if (after == null ||
+        conversation == null ||
+        state.loadingNewer ||
+        state.isRefreshing) {
+      return;
+    }
+    final epoch = _epoch;
+    state = state.copyWith(loadingNewer: true, transientFailure: null);
+    try {
+      final page = await _repository.fetchMessages(
+        conversationId: _conversationId,
+        after: after,
+        limit: 50,
+      );
+      if (!mounted || epoch != _epoch) return;
+      validateDirectMessageParticipants(conversation, page.items);
+      final last = page.items.lastOrNull?.id;
+      if (page.hasMore && (last == null || last == after)) {
+        throw const ApiFailure.invalidResponse(
+          diagnosticCode: 'DM_NEWER_WINDOW_STALLED',
+        );
+      }
+      _receivedThrough = last ?? _receivedThrough;
+      state = state.copyWith(
+        messages: mergeDirectMessages(state.messages, page.items),
+        newerAfter: page.hasMore ? last : null,
+        loadingNewer: false,
+      );
+    } on Object catch (error) {
+      if (!mounted || epoch != _epoch) return;
+      state = directConversationReadFailure(
+        state.copyWith(loadingNewer: false),
+        mapApplicationFailure(error, '新消息加载失败，请重试。'),
+      );
+    }
+  }
+
+  void observeQuote(String? id) {
+    _visibleQuote = id;
+  }
+
   Future<void> pollLatest() async {
     if (!mounted ||
         _polling ||
@@ -339,10 +471,21 @@ class DirectConversationController
     _polling = true;
     final epoch = _epoch;
     try {
-      var anchor = state.messages
-          .where((message) => !message.isOptimistic)
-          .lastOrNull
-          ?.id;
+      final first = _visibleQuote ?? state.replySource?.id;
+      if (readingAndMessages && first != null) {
+        final checked = await fetchDirectQuoteWindow(_repository, state, first);
+        if (!mounted ||
+            epoch != _epoch ||
+            _pollingPaused ||
+            state.phase != DirectConversationPhase.ready) {
+          return;
+        }
+        state = state.copyWith(
+          messages: mergeDirectMessages(state.messages, checked),
+        );
+      }
+      if (state.newerAfter != null) return;
+      var anchor = _receivedThrough;
       var rounds = 0;
       do {
         final page = await _repository.fetchMessages(
@@ -360,6 +503,7 @@ class DirectConversationController
             transientFailure: null,
           );
           anchor = page.items.last.id;
+          _receivedThrough = anchor;
         }
         rounds++;
         if (!page.hasMore || page.items.isEmpty || rounds >= 10) break;
@@ -379,6 +523,23 @@ class DirectConversationController
     }
   }
 
+  void selectReply(String? id) {
+    if (!mounted || !readingAndMessages) return;
+    if (id != null &&
+        (state.conversation?.canSend != true ||
+            state.conversation?.status != DirectConversationStatus.accepted ||
+            !state.messages.any(
+              (item) =>
+                  item.conversationId == _conversationId &&
+                  item.id == id &&
+                  !item.isRecalled &&
+                  !item.isOptimistic,
+            ))) {
+      return;
+    }
+    state = state.copyWith(replyToId: id);
+  }
+
   Future<bool> send({
     String? content,
     String? mediaId,
@@ -391,6 +552,25 @@ class DirectConversationController
     final conversation = state.conversation;
     if (conversation == null || !conversation.canSend) return false;
     if (mediaId != null && mediaInput != null) return false;
+    final source = state.replySource;
+    if (state.replyToId != null &&
+        (source == null ||
+            !readingAndMessages ||
+            conversation.status != DirectConversationStatus.accepted)) {
+      state = state.copyWith(
+        replyToId: null,
+        transientFailure: const ApiFailure(
+          reason: FailureReason.validation,
+          recoveryAction: FailureRecoveryAction.keepDraft,
+          diagnosticCode: 'DM_REPLY_EXPIRED',
+        ),
+      );
+      return false;
+    }
+    // 乐观消息仅保存引用标识，预览由当前可见原文或发送结果提供。
+    final quote = source == null
+        ? null
+        : DirectMessageQuote(id: source.id, senderId: source.senderId);
     final requestId = _requestIdFactory();
     late final DirectMessageDraft draft;
     try {
@@ -398,6 +578,7 @@ class DirectConversationController
         clientRequestId: requestId,
         content: content,
         mediaId: mediaInput == null ? mediaId : 'pending-local-media',
+        replyToMessageId: source?.id,
         stickerAssetId: stickerAssetId,
       );
     } on Object catch (error) {
@@ -410,12 +591,14 @@ class DirectConversationController
     if (mediaInput != null && pendingJobs == null) return false;
     final optimistic = mediaInput == null
         ? DirectMessage.optimistic(
+            replyTo: quote,
             conversationId: _conversationId,
             recipientId: conversation.otherUser.id,
             draft: draft,
             createdAt: DateTime.now().toUtc(),
           )
         : DirectMessage.optimisticPendingMedia(
+            replyTo: quote,
             conversationId: _conversationId,
             recipientId: conversation.otherUser.id,
             clientRequestId: requestId,
@@ -433,6 +616,7 @@ class DirectConversationController
     }
     state = state.copyWith(
       messages: mergeDirectMessages(state.messages, [optimistic]),
+      replyToId: null,
       pendingMedia: Map.unmodifiable(pendingMedia),
       transientFailure: null,
     );
@@ -477,12 +661,17 @@ class DirectConversationController
     if (optimistic == null || conversation == null) {
       return false;
     }
+    var submitting = false;
     try {
       if (draft == null) {
         final mediaId = await _pendingMediaJobs!.resolveMediaId(
           optimisticMessageId,
           onProgress: (media) {
-            if (!mounted) return;
+            if (!mounted ||
+                state.phase != DirectConversationPhase.ready ||
+                state.conversationCanceled) {
+              return;
+            }
             final pending = Map<String, PendingDirectMessageMedia>.of(
               state.pendingMedia,
             )..[optimisticMessageId] = media;
@@ -491,15 +680,39 @@ class DirectConversationController
         );
         draft = DirectMessageDraft.normalized(
           clientRequestId: optimistic.clientRequestId!,
+          replyToMessageId: optimistic.replyTo?.id,
           content: optimistic.content,
           mediaId: mediaId,
         );
       }
+      if (!mounted ||
+          state.phase != DirectConversationPhase.ready ||
+          state.conversation?.canSend != true ||
+          state.conversationCanceled) {
+        return false;
+      }
+      final reply = draft.replyToMessageId;
+      if (reply != null &&
+          !state.messages.any(
+            (item) =>
+                item.id == reply && !item.isRecalled && !item.isOptimistic,
+          )) {
+        throw const ApiFailure(
+          reason: FailureReason.validation,
+          recoveryAction: FailureRecoveryAction.none,
+          diagnosticCode: 'DM_PENDING_REPLY_EXPIRED',
+        );
+      }
+      submitting = true;
       final message = await _repository.sendMessage(
         conversationId: _conversationId,
         draft: draft,
       );
-      if (!mounted) return false;
+      if (!mounted ||
+          state.phase != DirectConversationPhase.ready ||
+          state.conversationCanceled) {
+        return false;
+      }
       validateDirectMessageParticipants(conversation, [
         message,
       ], requireOutgoing: true);
@@ -524,7 +737,44 @@ class DirectConversationController
       _beginCatchUpPolling();
       return true;
     } on Object catch (error) {
-      if (!mounted) return false;
+      if (!mounted ||
+          state.phase != DirectConversationPhase.ready ||
+          state.conversationCanceled) {
+        return false;
+      }
+      if (submitting &&
+          error is ApiFailure &&
+          isDirectConversationInaccessible(error)) {
+        state = directConversationReadFailure(state, error);
+        return false;
+      }
+      final reference = draft?.replyToMessageId;
+      if (submitting &&
+          error is ApiFailure &&
+          error.httpStatus == 400 &&
+          reference != null) {
+        // 不能从通用 400 推断原文是否撤回。只重读原消息，不重放发送。
+        try {
+          final checked = await fetchDirectQuoteWindow(
+            _repository,
+            state,
+            reference,
+          );
+          if (!mounted || state.phase != DirectConversationPhase.ready) {
+            return false;
+          }
+          state = state.copyWith(
+            messages: mergeDirectMessages(state.messages, checked),
+          );
+        } on Object catch (checkError) {
+          if (!mounted) return false;
+          state = DirectConversationState(
+            phase: DirectConversationPhase.failed,
+            failure: mapApplicationFailure(checkError, '引用已不可查看，请重新打开会话。'),
+          );
+          return false;
+        }
+      }
       final processing = error is MediaProcessingPending;
       final failure = processing
           ? const ApiFailure(
@@ -718,7 +968,9 @@ class DirectConversationController
     );
     try {
       final result = await _repository.recall(messageId);
-      if (!mounted) return false;
+      if (!mounted || state.phase != DirectConversationPhase.ready) {
+        return false;
+      }
       if (result.conversationCanceled) {
         state = state.copyWith(
           messages: const [],
@@ -726,15 +978,18 @@ class DirectConversationController
           actionTargetId: null,
           transientFailure: null,
           conversationCanceled: true,
+          replyToId: null,
+          conversation: state.conversation?.copyWith(lastMessage: null),
         );
       } else {
         state = state.copyWith(
-          messages: state.messages
-              .map(
-                (item) =>
-                    item.id == messageId ? item.asRecalled(timestamp) : item,
-              )
-              .toList(growable: false),
+          messages: mergeDirectMessages(state.messages, [
+            for (final item in state.messages)
+              if (item.id == messageId) item.asRecalled(timestamp),
+          ]),
+          conversation: state.conversation?.lastMessage?.id == messageId
+              ? state.conversation?.copyWith(lastMessage: null)
+              : state.conversation,
           action: null,
           actionTargetId: null,
           transientFailure: null,
@@ -753,6 +1008,32 @@ class DirectConversationController
     }
   }
 
+  void markVisible(String id) {
+    if (!mounted ||
+        !readingAndMessages ||
+        _pollingPaused ||
+        state.conversation?.status != DirectConversationStatus.accepted) {
+      return;
+    }
+    final index = state.messages.indexWhere(
+      (item) =>
+          item.id == id &&
+          !item.isOptimistic &&
+          item.senderId == state.conversation?.otherUser.id,
+    );
+    if (index < 0 ||
+        index <
+            state.messages.indexWhere(
+              (item) => item.id == state.unreadAnchor,
+            ) ||
+        index <
+            state.messages.indexWhere((item) => item.id == _visibleIncoming)) {
+      return;
+    }
+    _visibleIncoming = id;
+    unawaited(_markLatestIncomingRead());
+  }
+
   Future<void> _markLatestIncomingRead() async {
     final conversation = state.conversation;
     if (conversation == null) return;
@@ -762,8 +1043,14 @@ class DirectConversationController
     }
     if (_markReadInFlight != null) return;
     final targetId = incoming.id;
-    final finishUnread = _onOptimisticRead?.call(conversation);
-    state = state.copyWith(conversation: conversation.copyWith(unreadCount: 0));
+    final finishUnread = readingAndMessages
+        ? null
+        : _onOptimisticRead?.call(conversation);
+    if (!readingAndMessages) {
+      state = state.copyWith(
+        conversation: conversation.copyWith(unreadCount: 0),
+      );
+    }
     final operation = Future<void>.sync(
       () => _repository.markRead(
         conversationId: _conversationId,
@@ -777,14 +1064,19 @@ class DirectConversationController
       if (!mounted) return;
       marked = true;
       _lastMarkedReadId = targetId;
-      if (_latestIncomingMessage()?.id == targetId) {
+      if (state.newerAfter == null &&
+          state.messages
+                  .where((item) => item.senderId == conversation.otherUser.id)
+                  .lastOrNull
+                  ?.id ==
+              targetId) {
         state = state.copyWith(
           conversation: state.conversation?.copyWith(unreadCount: 0),
         );
       }
       await _notifyUnreadChanged();
     } on Object {
-      if (mounted) {
+      if (mounted && !readingAndMessages) {
         final current = state.conversation;
         if (current != null) {
           state = state.copyWith(
@@ -810,7 +1102,10 @@ class DirectConversationController
     if (otherUserId == null) return null;
     return state.messages
         .where(
-          (message) => !message.isOptimistic && message.senderId == otherUserId,
+          (message) =>
+              !message.isOptimistic &&
+              message.senderId == otherUserId &&
+              (!readingAndMessages || message.id == _visibleIncoming),
         )
         .lastOrNull;
   }
@@ -875,6 +1170,9 @@ final directConversationControllerProvider = StateNotifierProvider.autoDispose
           conversationId,
           ref.watch(directMessageRepositoryProvider),
           autoStart: ref.watch(authenticatedViewerProvider),
+          readingAndMessages: ref.watch(
+            appCapabilitiesProvider.select((value) => value.readingAndMessages),
+          ),
           mediaUploadGateway: ref.watch(mediaUploadGatewayPortProvider),
           onOptimisticRead: ref
               .read(directUnreadControllerProvider.notifier)
@@ -886,6 +1184,7 @@ final directConversationControllerProvider = StateNotifierProvider.autoDispose
       dependencies: [
         viewerScopeProvider,
         authenticatedViewerProvider,
+        appCapabilitiesProvider,
         directMessageRepositoryProvider,
         mediaUploadGatewayPortProvider,
         directUnreadControllerProvider,

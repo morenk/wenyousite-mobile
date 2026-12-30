@@ -6,6 +6,7 @@ class AppCapabilities {
     this.audioUpload,
     this.stickers = false,
     this.directMessages = false,
+    this.readingAndMessages = false,
     this.pushNotifications = false,
     this.markdownAlignment = false,
     this.markdownImageAlignment = false,
@@ -24,6 +25,7 @@ class AppCapabilities {
   final bool stickers;
   final AudioUploadPolicy? audioUpload;
   final bool directMessages;
+  final bool readingAndMessages;
   final bool pushNotifications;
   final bool markdownAlignment;
   final bool markdownImageAlignment;

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
+import 'package:wenyousite_mobile/app/app_capabilities.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/animation/wenyou_motion.dart';
@@ -30,15 +31,27 @@ class NotificationFilterMenu extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(notificationListControllerProvider);
     final notifier = ref.read(notificationListControllerProvider.notifier);
+    final supportsUnread = ref.watch(
+      appCapabilitiesProvider.select((value) => value.readingAndMessages),
+    );
+    final unread = state.filter.unreadOnly;
     return WenyouDropdownFilter<NotificationFilter>(
       key: const Key('notification-filter-menu'),
       optionKeyPrefix: 'notification-filter',
-      tooltip: '筛选通知',
+      tooltip: unread ? '筛选通知，${state.filter.label}仅未读' : '筛选通知',
+      highlighted: unread,
+      selectedLabel: unread ? '未读' : null,
       appearance: WenyouDropdownFilterAppearance.quiet,
       options: [
+        if (supportsUnread || unread)
+          WenyouFilterOption(
+            value: state.filter.withUnreadOnly(!unread),
+            label: unread ? '包含已读' : '仅看未读',
+            keyValue: 'unread-only',
+          ),
         for (final filter in NotificationFilters.values)
           WenyouFilterOption(
-            value: filter,
+            value: filter.withUnreadOnly(unread),
             label: filter.label,
             keyValue: filter.id,
           ),
@@ -249,7 +262,9 @@ class _ReadyNotificationList extends StatelessWidget {
                     child: WenyouConstrainedWidth(
                       child: WenyouEmptyState(
                         icon: WenyouIconIds.statusNotifications,
-                        title: state.filter == NotificationFilters.all
+                        title: state.filter.unreadOnly
+                            ? '暂无未读通知'
+                            : state.filter == NotificationFilters.all
                             ? '暂无通知'
                             : '这个分类暂无通知',
                       ),

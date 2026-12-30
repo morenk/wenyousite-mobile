@@ -13,6 +13,203 @@ import 'package:wenyousite_mobile/features/users/data/public_user_repository.dar
 import 'package:wenyousite_mobile/features/users/domain/public_user_models.dart';
 
 void main() {
+  test('刷新末页与旧窗口完全不重叠时，先补齐中间层，不把本人发送当成读取位置', () async {
+    final repository = _FakeDirectMessageRepository(
+      incrementalMessages: [
+        _message(id: 'message-2'),
+        _message(id: 'message-3'),
+      ],
+    );
+    final controller = DirectConversationController(
+      'conversation-1',
+      repository,
+      autoStart: false,
+      readingAndMessages: true,
+      pollInterval: Duration.zero,
+      requestIdFactory: () => _requestId,
+    );
+    addTearDown(controller.dispose);
+    await controller.loadInitial();
+    await controller.send(content: '本人消息');
+    repository.fetchMessageCompletions = [
+      Completer<CursorPage<DirectMessage>>()..complete(
+        CursorPage(
+          items: [_message(id: 'message-3')],
+          cursor: 'history',
+          hasMore: true,
+        ),
+      ),
+    ];
+    await controller.refresh();
+    expect(repository.afterAnchors, ['message-1']);
+    expect(controller.state.messages.map((item) => item.id), [
+      'message-1',
+      'message-2',
+      'message-3',
+      'sent-1',
+    ]);
+    expect(repository.markedReadIds, isEmpty);
+  });
+
+  test('跨末页从首条未读正向续读，读取位置仅推进到实际可见的收到消息', () async {
+    final repository = _FakeDirectMessageRepository(
+      conversation: _conversation(unreadCount: 3, anchor: 'message-1'),
+      incrementalMessages: [_message(id: 'message-3')],
+    );
+    repository.fetchMessageCompletions = [
+      Completer<CursorPage<DirectMessage>>()..complete(
+        CursorPage(
+          items: [_message(id: 'message-3')],
+          cursor: 'history==',
+          hasMore: true,
+        ),
+      ),
+      Completer<CursorPage<DirectMessage>>()..complete(
+        CursorPage(
+          items: [
+            _message(id: 'message-1'),
+            _message(id: 'message-2'),
+          ],
+          cursor: 'forward==',
+          hasMore: true,
+        ),
+      ),
+      Completer<CursorPage<DirectMessage>>()..complete(
+        CursorPage(
+          items: [
+            DirectMessage(
+              id: 'prior',
+              conversationId: 'conversation-1',
+              senderId: 'user-2',
+              recipientId: 'user-1',
+              content: '更早',
+              createdAt: _now.subtract(const Duration(minutes: 1)),
+            ),
+            _message(id: 'message-1'),
+          ],
+          hasMore: false,
+        ),
+      ),
+    ];
+    final controller = DirectConversationController(
+      'conversation-1',
+      repository,
+      autoStart: false,
+      readingAndMessages: true,
+      pollInterval: Duration.zero,
+    );
+    addTearDown(controller.dispose);
+    await controller.loadInitial();
+    expect(repository.windows, [(null, null), (null, 'message-1')]);
+    expect(controller.state.unreadAnchor, 'message-1');
+    expect(repository.markedReadIds, isEmpty);
+    await controller.pollLatest();
+    expect(repository.afterAnchors, isEmpty);
+    controller.markVisible('message-1');
+    await Future<void>.delayed(Duration.zero);
+    expect(repository.markedReadIds, ['message-1']);
+    await controller.loadOlder();
+    expect(repository.windows.last, ('history==', null));
+    await controller.loadNewer();
+    expect(repository.afterAnchors, ['message-2']);
+    expect(controller.state.messages.map((item) => item.id), [
+      'prior',
+      'message-1',
+      'message-2',
+      'message-3',
+    ]);
+    expect(repository.markedReadIds, ['message-1']);
+    controller.markVisible('message-3');
+    await Future<void>.delayed(Duration.zero);
+    controller.markVisible('prior');
+    expect(repository.markedReadIds, ['message-1', 'message-3']);
+  });
+
+  test('引用发送重试保留原引用和请求标识，撤回先后到达均不复活原文或摘要', () async {
+    final original = _message(id: 'message-1', incoming: false, content: '原文');
+    final quoted = _message(id: 'message-2').copyWith(
+      replyTo: const DirectMessageQuote(
+        id: 'message-1',
+        senderId: 'user-1',
+        contentPreview: '原文',
+      ),
+    );
+    final repository = _FakeDirectMessageRepository(
+      initialMessages: [original, quoted],
+      sendFailures: 1,
+    );
+    final controller = DirectConversationController(
+      'conversation-1',
+      repository,
+      autoStart: false,
+      readingAndMessages: true,
+      pollInterval: Duration.zero,
+      requestIdFactory: () => _requestId,
+    );
+    addTearDown(controller.dispose);
+    await controller.loadInitial();
+    controller.selectReply('foreign');
+    expect(controller.state.replyToId, isNull);
+    controller.selectReply('message-1');
+    expect(await controller.send(content: '回答'), isFalse);
+    expect(controller.state.replyToId, isNull);
+    expect(await controller.retryMessage('optimistic:$_requestId'), isTrue);
+    expect(repository.sentDrafts.map((draft) => draft.replyToMessageId), [
+      'message-1',
+      'message-1',
+    ]);
+    expect(
+      repository.sentDrafts.map((draft) => draft.clientRequestId).toSet(),
+      {_requestId},
+    );
+    controller.selectReply('message-1');
+    expect(
+      await controller.recall(
+        'message-1',
+        now: _now.add(const Duration(minutes: 2)),
+      ),
+      isTrue,
+    );
+    expect(controller.state.replySource, isNull);
+    expect(await controller.send(content: '不能变成无引用发送'), isFalse);
+    expect(controller.state.transientFailure?.reason, FailureReason.validation);
+    expect(
+      controller.state.transientFailure?.recoveryAction,
+      FailureRecoveryAction.keepDraft,
+    );
+    await controller.refresh();
+    expect(controller.state.messages.first.content, isNull);
+    expect(controller.state.messages[1].replyTo?.isRecalled, isTrue);
+    expect(controller.state.messages[1].replyTo?.contentPreview, isNull);
+    expect(repository.sentDrafts, hasLength(2));
+  });
+
+  test('先读到已撤回的引用，后来加载历史原文仍不泄露', () async {
+    final quote = _message(id: 'message-2').copyWith(
+      replyTo: const DirectMessageQuote(
+        id: 'message-1',
+        senderId: 'user-1',
+        contentPreview: '过期',
+        isRecalled: true,
+      ),
+    );
+    final repository = _FakeDirectMessageRepository(initialMessages: [quote]);
+    final controller = DirectConversationController(
+      'conversation-1',
+      repository,
+      autoStart: false,
+      readingAndMessages: true,
+      pollInterval: Duration.zero,
+    );
+    addTearDown(controller.dispose);
+    await controller.loadInitial();
+    repository.initialMessages = [_message(id: 'message-1', incoming: false)];
+    await controller.refresh();
+    expect(controller.state.messages.first.isRecalled, isTrue);
+    expect(controller.state.messages.first.content, isNull);
+    expect(controller.state.messages.last.replyTo?.contentPreview, isNull);
+  });
+
   test('私聊独立角标更新不能抢占首屏、翻页或进行中的列表刷新', () async {
     final more = Completer<CursorPage<DirectConversation>>();
     final repository = _FakeDirectMessageRepository();
@@ -40,6 +237,9 @@ void main() {
       CursorPage(items: [_conversation(id: 'two')], hasMore: false),
     );
     await paging;
+    expect(controller.state.items.last.id, 'two');
+    await controller.refreshAfterUnread(signal);
+    await controller.refreshOnReturn(pairedUnread: signal);
     expect(controller.state.items.last.id, 'two');
     final fresh = controller.refresh();
     await controller.refreshAfterUnread(signal);
@@ -227,6 +427,77 @@ void main() {
       'message-1',
       'server-1',
     ]);
+  });
+
+  test('图片上传中失去会话访问权，上传结果不再转为私聊发送或恢复缓存', () async {
+    final upload = Completer<UploadedEditorImage>();
+    final repository = _FakeDirectMessageRepository();
+    final controller = DirectConversationController(
+      'conversation-1',
+      repository,
+      autoStart: false,
+      readingAndMessages: true,
+      pollInterval: Duration.zero,
+      mediaUploadGateway: _PendingUploadGateway(upload),
+    );
+    addTearDown(controller.dispose);
+    await controller.loadInitial();
+    controller.selectReply('message-1');
+    final result = controller.send(
+      mediaInput: MediaUploadInput(
+        filename: 'local.png',
+        declaredContentType: 'image/png',
+        bytes: Uint8List.fromList([1, 2, 3]),
+      ),
+    );
+    final denied = Completer<CursorPage<DirectMessage>>();
+    repository.fetchMessageCompletions = [denied];
+    final refresh = controller.refresh();
+    denied.completeError(const ApiFailure(httpStatus: 404));
+    await refresh;
+    upload.complete(
+      const UploadedEditorImage(
+        mediaId: 'uploaded',
+        url: 'https://cdn.example.com/item.webp',
+      ),
+    );
+    expect(await result, isFalse);
+    expect(repository.sentDrafts, isEmpty);
+    expect(controller.state.messages, isEmpty);
+    expect(controller.state.replyToId, isNull);
+    expect(controller.state.pendingMedia, isEmpty);
+  });
+
+  test('可见引用主动复核，即使增量为空也清除旧引用摘要', () async {
+    const quote = DirectMessageQuote(
+      id: 'message-1',
+      senderId: 'user-2',
+      contentPreview: '过期摘要',
+    );
+    final original = _message(id: 'message-1');
+    final quoted = _message(
+      id: 'message-2',
+      incoming: false,
+    ).copyWith(replyTo: quote);
+    final repository = _FakeDirectMessageRepository(
+      initialMessages: [original, quoted],
+    );
+    final controller = DirectConversationController(
+      'conversation-1',
+      repository,
+      autoStart: false,
+      readingAndMessages: true,
+      pollInterval: Duration.zero,
+    );
+    addTearDown(controller.dispose);
+    await controller.loadInitial();
+    controller.observeQuote('message-2');
+    repository.initialMessages = [quoted.copyWith(replyTo: quote.recalled)];
+    await controller.pollLatest();
+    expect(repository.windows.last, (null, 'message-2'));
+    expect(controller.state.messages.first.content, isNull);
+    expect(controller.state.messages.last.replyTo?.contentPreview, isNull);
+    expect(controller.state.messages.last.replyTo?.isRecalled, isTrue);
   });
 
   test('图片点发送后立即插入本地气泡，上传完成后再提交同一幂等请求', () async {
@@ -636,6 +907,7 @@ class _FakeDirectMessageRepository implements DirectMessageRepository {
   final List<String?> listCursors = [];
   Future<CursorPage<DirectConversation>> Function(String? cursor)? listHandler;
   final List<String> afterAnchors = [];
+  final List<(String?, String?)> windows = [];
   final List<String> markedReadIds = [];
   final List<DirectMessageDraft> sentDrafts = [];
   final List<DirectMessageDraft> createdDrafts = [];
@@ -696,12 +968,14 @@ class _FakeDirectMessageRepository implements DirectMessageRepository {
     required String conversationId,
     String? cursor,
     String? after,
+    String? fromMessageId,
     int limit = 30,
   }) async {
     if (after != null) {
       afterAnchors.add(after);
       return CursorPage(items: incrementalMessages, hasMore: false);
     }
+    windows.add((cursor, fromMessageId));
     if (fetchMessageCompletions.isNotEmpty) {
       return fetchMessageCompletions.removeAt(0).future;
     }
@@ -867,6 +1141,7 @@ DirectMessageUser _otherUser() {
 
 DirectConversation _conversation({
   String id = 'conversation-1',
+  String? anchor,
   int unreadCount = 0,
 }) {
   return DirectConversation(
@@ -875,6 +1150,7 @@ DirectConversation _conversation({
     requestDirection: DirectRequestDirection.none,
     otherUser: _otherUser(),
     unreadCount: unreadCount,
+    firstUnreadMessageId: anchor,
     createdAt: _now.subtract(const Duration(days: 1)),
     canSend: true,
     canAccept: false,

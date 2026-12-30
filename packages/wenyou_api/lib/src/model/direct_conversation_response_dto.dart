@@ -14,6 +14,7 @@ part 'direct_conversation_response_dto.g.dart';
 /// DirectConversationResponseDto
 ///
 /// Properties:
+/// * [firstUnreadMessageId] - 仅会话详情提供本人最早未读消息 ID，无未读或请求态为 null
 /// * [id]
 /// * [status]
 /// * [requestDirection]
@@ -29,6 +30,10 @@ part 'direct_conversation_response_dto.g.dart';
 /// * [isBlocked]
 @BuiltValue()
 abstract class DirectConversationResponseDto implements Built<DirectConversationResponseDto, DirectConversationResponseDtoBuilder> {
+  /// 仅会话详情提供本人最早未读消息 ID，无未读或请求态为 null
+  @BuiltValueField(wireName: r'firstUnreadMessageId')
+  String? get firstUnreadMessageId;
+
   @BuiltValueField(wireName: r'id')
   String get id;
 
@@ -93,6 +98,13 @@ class _$DirectConversationResponseDtoSerializer implements PrimitiveSerializer<D
     DirectConversationResponseDto object, {
     FullType specifiedType = FullType.unspecified,
   }) sync* {
+    if (object.firstUnreadMessageId != null) {
+      yield r'firstUnreadMessageId';
+      yield serializers.serialize(
+        object.firstUnreadMessageId,
+        specifiedType: const FullType.nullable(String),
+      );
+    }
     yield r'id';
     yield serializers.serialize(
       object.id,
@@ -181,6 +193,14 @@ class _$DirectConversationResponseDtoSerializer implements PrimitiveSerializer<D
       final key = serializedList[i] as String;
       final value = serializedList[i + 1];
       switch (key) {
+        case r'firstUnreadMessageId':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType.nullable(String),
+          ) as String?;
+          if (valueDes == null) continue;
+          result.firstUnreadMessageId = valueDes;
+          break;
         case r'id':
           final valueDes = serializers.deserialize(
             value,

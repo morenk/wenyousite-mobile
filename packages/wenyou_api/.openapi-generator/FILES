@@ -31,6 +31,7 @@ lib/src/api/mobile_releases_api.dart
 lib/src/api/moderation_appeals_api.dart
 lib/src/api/moments_api.dart
 lib/src/api/notifications_api.dart
+lib/src/api/post_bookmarks_api.dart
 lib/src/api/posts_api.dart
 lib/src/api/reports_api.dart
 lib/src/api/search_api.dart
@@ -248,6 +249,7 @@ lib/src/model/direct_conversations_send201_response.dart
 lib/src/model/direct_conversations_unread200_response.dart
 lib/src/model/direct_message_media_response_dto.dart
 lib/src/model/direct_message_preview_response_dto.dart
+lib/src/model/direct_message_quote_response_dto.dart
 lib/src/model/direct_message_recall_response_dto.dart
 lib/src/model/direct_message_response_dto.dart
 lib/src/model/direct_message_sticker_response_dto.dart
@@ -427,6 +429,12 @@ lib/src/model/own_bookmark_thread_response_dto.dart
 lib/src/model/own_moment_bookmark_response_dto.dart
 lib/src/model/parent_post_response_dto.dart
 lib/src/model/post_author_response_dto.dart
+lib/src/model/post_bookmark_response_dto.dart
+lib/src/model/post_bookmark_state_response_dto.dart
+lib/src/model/post_bookmarks_find_all200_response.dart
+lib/src/model/post_bookmarks_remove200_response.dart
+lib/src/model/post_bookmarks_save200_response.dart
+lib/src/model/post_bookmarks_status200_response.dart
 lib/src/model/post_count_response_dto.dart
 lib/src/model/post_detail_response_dto.dart
 lib/src/model/post_response_dto.dart

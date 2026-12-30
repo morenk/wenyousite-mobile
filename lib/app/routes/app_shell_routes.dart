@@ -57,6 +57,10 @@ RouteBase buildAppShellRoute(
             name: AppRouteNames.notifications,
             builder: (context, state) => MessageCenterPage(
               requestedSection: state.uri.queryParameters['section'],
+              requestEntry: switch (state.extra) {
+                final MessageRequestEntry entry => entry,
+                _ => null,
+              },
             ),
           ),
         ],

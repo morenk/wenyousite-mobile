@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_avatar_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_card_button.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_level_badge.dart';
@@ -207,26 +209,28 @@ class _ThreadHeader extends StatelessWidget {
   }
 }
 
-class _ThreadContextLine extends StatelessWidget {
+class _ThreadContextLine extends ConsumerWidget {
   const _ThreadContextLine({required this.thread, required this.category});
 
   final ThreadFeedCardModel thread;
   final ThreadCategoryPresentation? category;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.wenyouTokens;
+    final personal = _viewerLabels(thread, ref);
     final labels = <String>[
       ?category?.label,
       thread.status.label,
       if (!thread.isPublished) '草稿',
       if (thread.isPrivate) '私密',
       if (thread.isPinned) '置顶',
+      ...personal,
     ];
     return Text(
       labels.join('·'),
       key: Key('home-thread-context-${thread.id}'),
-      maxLines: 1,
+      maxLines: personal.isNotEmpty ? 2 : 1,
       overflow: TextOverflow.ellipsis,
       style: Theme.of(context).textTheme.wenyouCaption.copyWith(
         color: thread.status == ThreadFeedStatus.recruiting
@@ -238,15 +242,24 @@ class _ThreadContextLine extends StatelessWidget {
   }
 }
 
-class _HomeStatusLine extends StatelessWidget {
+List<String> _viewerLabels(ThreadFeedCardModel thread, WidgetRef ref) {
+  if ((!thread.isParticipating && !thread.isSubscribed) ||
+      ref.watch(viewerScopeProvider).session.accountId == null) {
+    return const [];
+  }
+  return [if (thread.isParticipating) '已参与', if (thread.isSubscribed) '已订阅'];
+}
+
+class _HomeStatusLine extends ConsumerWidget {
   const _HomeStatusLine({required this.thread, required this.category});
 
   final ThreadFeedCardModel thread;
   final ThreadCategoryPresentation? category;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.wenyouTokens;
+    final personal = _viewerLabels(thread, ref);
     final caption = Theme.of(context).textTheme.wenyouCaption;
     final emphasis = caption.copyWith(
       color: tokens.brandForeground,
@@ -256,6 +269,25 @@ class _HomeStatusLine extends StatelessWidget {
         MediaQuery.textScalerOf(context).scale(caption.fontSize!) >
         caption.fontSize! * 1.5;
     final separator = TextSpan(text: largeText ? '·' : '  ·  ');
+    if (personal.isNotEmpty) {
+      return Wrap(
+        key: Key('home-thread-context-${thread.id}'),
+        spacing: tokens.space8,
+        runSpacing: tokens.space4,
+        children: [
+          if (category?.label case final label?)
+            Text(label, style: caption.copyWith(color: tokens.mutedText)),
+          Text(
+            thread.status.label,
+            style: thread.status == ThreadFeedStatus.recruiting
+                ? emphasis
+                : caption.copyWith(color: tokens.mutedText),
+          ),
+          for (final label in personal) Text(label, style: emphasis),
+          if (thread.isPinned) Text('置顶', style: emphasis),
+        ],
+      );
+    }
     return Row(
       children: [
         Expanded(
@@ -341,7 +373,7 @@ class _ThreadMetadata extends StatelessWidget {
         : _ThreadContextLine(thread: thread, category: category);
     return LayoutBuilder(
       builder: (context, constraints) {
-        // 昵称短且仍能容纳时间和等级时，保留完整的分类和状态行。
+        // 窄屏优先把时间放在状态行，短昵称允许和时间共用首行。
         final narrow = constraints.maxWidth < em * 14;
         final timeBelow =
             narrow &&
@@ -357,22 +389,24 @@ class _ThreadMetadata extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
+            // 按实际渲染宽度排版。相对时间变成长日期时，昵称和等级
+            // 仍能使用整行宽度，放不下的时间单独换行。
+            Wrap(
               key: Key('home-thread-identity-${thread.id}'),
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: tokens.space12,
+              runSpacing: tokens.space4,
               children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(child: name),
-                      SizedBox(width: tokens.space4),
-                      WenyouLevelBadge(
-                        level: thread.ownerLevel,
-                        compact: narrow,
-                      ),
-                    ],
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(child: name),
+                    SizedBox(width: tokens.space4),
+                    WenyouLevelBadge(level: thread.ownerLevel, compact: narrow),
+                  ],
                 ),
-                if (!timeBelow) ...[SizedBox(width: tokens.space12), time],
+                if (!timeBelow) time,
               ],
             ),
             SizedBox(height: tokens.space4),

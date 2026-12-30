@@ -14,7 +14,8 @@ class DirectConversationListState {
     this.isLoadingMore = false,
     this.isRefreshing = false,
     this.failure,
-    this.transientFailure,
+    this.refreshFailure,
+    this.loadMoreFailure,
   });
 
   const DirectConversationListState.loading(DirectConversationView view)
@@ -28,7 +29,8 @@ class DirectConversationListState {
   final bool isLoadingMore;
   final bool isRefreshing;
   final ApiFailure? failure;
-  final ApiFailure? transientFailure;
+  final ApiFailure? refreshFailure;
+  final ApiFailure? loadMoreFailure;
 
   DirectConversationListState copyWith({
     DirectConversationListPhase? phase,
@@ -38,7 +40,8 @@ class DirectConversationListState {
     bool? isLoadingMore,
     bool? isRefreshing,
     Object? failure = _unset,
-    Object? transientFailure = _unset,
+    Object? refreshFailure = _unset,
+    Object? loadMoreFailure = _unset,
   }) {
     return DirectConversationListState(
       phase: phase ?? this.phase,
@@ -51,9 +54,12 @@ class DirectConversationListState {
       failure: identical(failure, _unset)
           ? this.failure
           : failure as ApiFailure?,
-      transientFailure: identical(transientFailure, _unset)
-          ? this.transientFailure
-          : transientFailure as ApiFailure?,
+      refreshFailure: identical(refreshFailure, _unset)
+          ? this.refreshFailure
+          : refreshFailure as ApiFailure?,
+      loadMoreFailure: identical(loadMoreFailure, _unset)
+          ? this.loadMoreFailure
+          : loadMoreFailure as ApiFailure?,
     );
   }
 }
@@ -101,6 +107,10 @@ class DirectConversationState {
     this.sendFailures = const {},
     this.pendingMedia = const {},
     this.conversationCanceled = false,
+    this.unreadAnchor,
+    this.replyToId,
+    this.newerAfter,
+    this.loadingNewer = false,
   });
 
   const DirectConversationState.loading()
@@ -121,6 +131,21 @@ class DirectConversationState {
   final Map<String, ApiFailure> sendFailures;
   final Map<String, PendingDirectMessageMedia> pendingMedia;
   final bool conversationCanceled;
+  final String? unreadAnchor;
+  final String? replyToId;
+  final String? newerAfter;
+  final bool loadingNewer;
+
+  DirectMessage? get replySource => replyToId == null
+      ? null
+      : messages
+            .where(
+              (item) =>
+                  item.id == replyToId &&
+                  !item.isRecalled &&
+                  !item.isOptimistic,
+            )
+            .firstOrNull;
 
   bool get isMutating => action != null;
 
@@ -140,6 +165,9 @@ class DirectConversationState {
     Map<String, ApiFailure>? sendFailures,
     Map<String, PendingDirectMessageMedia>? pendingMedia,
     bool? conversationCanceled,
+    Object? replyToId = _unset,
+    Object? newerAfter = _unset,
+    bool? loadingNewer,
   }) {
     return DirectConversationState(
       phase: phase ?? this.phase,
@@ -169,6 +197,14 @@ class DirectConversationState {
       sendFailures: sendFailures ?? this.sendFailures,
       pendingMedia: pendingMedia ?? this.pendingMedia,
       conversationCanceled: conversationCanceled ?? this.conversationCanceled,
+      unreadAnchor: unreadAnchor,
+      replyToId: identical(replyToId, _unset)
+          ? this.replyToId
+          : replyToId as String?,
+      newerAfter: identical(newerAfter, _unset)
+          ? this.newerAfter
+          : newerAfter as String?,
+      loadingNewer: loadingNewer ?? this.loadingNewer,
     );
   }
 }

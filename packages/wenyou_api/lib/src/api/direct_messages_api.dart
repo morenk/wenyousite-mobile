@@ -767,6 +767,7 @@ class DirectMessagesApi {
   ///
   /// Parameters:
   /// * [id]
+  /// * [fromMessageId] - 从指定消息开始正向取一页，包含锚点。与 cursor、after 互斥
   /// * [cursor] - 加载此消息之前的历史消息；不能与 after 同时使用
   /// * [after] - 增量加载此消息之后的新消息；不能与 cursor 同时使用
   /// * [limit]
@@ -784,6 +785,7 @@ class DirectMessagesApi {
   /// Throws [DioException] if API call or serialization fails
   Future<Response<DirectConversationsMessages200Response>> directConversationsMessages({
     required String id,
+    String? fromMessageId,
     String? cursor,
     String? after,
     num? limit = 30,
@@ -820,6 +822,7 @@ class DirectMessagesApi {
     );
 
     final _queryParameters = <String, dynamic>{
+      if (fromMessageId != null) r'fromMessageId': encodeQueryParameter(_serializers, fromMessageId, const FullType(String)),
       if (cursor != null) r'cursor': encodeQueryParameter(_serializers, cursor, const FullType(String)),
       if (after != null) r'after': encodeQueryParameter(_serializers, after, const FullType(String)),
       if (limit != null) r'limit': encodeQueryParameter(_serializers, limit, const FullType(num)),

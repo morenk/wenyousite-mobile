@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
+import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
@@ -46,7 +47,13 @@ class _NewDirectConversationPageState
         ),
         DirectConversationTargetPhase.ready => _TargetReady(
           state: state,
-          onReturnToUser: () => context.pop(),
+          onReturnToUser: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go(AppRouteLocations.user(widget.userId));
+            }
+          },
           onAbandonFailedDraft: notifier.abandonFailedDraft,
           onSend: ({content, mediaId, mediaInput, stickerAssetId}) => _send(
             context,

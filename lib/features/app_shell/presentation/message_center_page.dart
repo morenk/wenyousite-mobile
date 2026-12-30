@@ -9,6 +9,7 @@ import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/network/session_controller.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_access_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_confirmation_dialog.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_filter_controls.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_retained_tabs.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
@@ -25,10 +26,21 @@ abstract final class MessageCenterSections {
       WenyouNavigationContract.messageSections[1];
 }
 
+/// 底栏首次点入时的临时意图，不写入深链，不跨登录会话复用。
+class MessageRequestEntry {
+  const MessageRequestEntry(this.generation);
+  final int generation;
+}
+
 class MessageCenterPage extends ConsumerWidget {
-  const MessageCenterPage({this.requestedSection, super.key});
+  const MessageCenterPage({
+    this.requestedSection,
+    this.requestEntry,
+    super.key,
+  });
 
   final String? requestedSection;
+  final MessageRequestEntry? requestEntry;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -50,6 +62,7 @@ class MessageCenterPage extends ConsumerWidget {
     return _MessageCenter(
       key: ValueKey((session.generation, enabled)),
       requestedSection: requestedSection,
+      startOnRequests: requestEntry?.generation == session.generation,
       messagesEnabled: enabled,
     );
   }
@@ -58,12 +71,14 @@ class MessageCenterPage extends ConsumerWidget {
 class _MessageCenter extends ConsumerStatefulWidget {
   const _MessageCenter({
     required this.requestedSection,
+    required this.startOnRequests,
     required this.messagesEnabled,
     super.key,
   });
 
   final String? requestedSection;
   final bool messagesEnabled;
+  final bool startOnRequests;
 
   @override
   ConsumerState<_MessageCenter> createState() => _MessageCenterState();
@@ -71,8 +86,19 @@ class _MessageCenter extends ConsumerStatefulWidget {
 
 class _MessageCenterState extends ConsumerState<_MessageCenter> {
   var _canonicalizationScheduled = false;
+  var _confirmingRead = false;
   final _visitedSections = <String>{};
-  var _directView = DirectConversationView.inbox;
+  late var _directView = widget.startOnRequests
+      ? DirectConversationView.requests
+      : DirectConversationView.inbox;
+
+  @override
+  void didUpdateWidget(covariant _MessageCenter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.startOnRequests && !oldWidget.startOnRequests) {
+      _directView = DirectConversationView.requests;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -95,8 +121,11 @@ class _MessageCenterState extends ConsumerState<_MessageCenter> {
         ? ref.watch(notificationListControllerProvider)
         : null;
 
+    final markingRead =
+        notificationState?.pendingAction ==
+        NotificationPendingAction.markAllRead;
     final showMarkRead =
-        notificationUnread > 0 &&
+        (notificationUnread > 0 || markingRead) &&
         notificationState?.phase == NotificationListPhase.ready;
     return WenyouBrowseScaffold(
       label: '消息',
@@ -116,9 +145,7 @@ class _MessageCenterState extends ConsumerState<_MessageCenter> {
               )
             : const NotificationFilterMenu(),
         showMarkRead: showMarkRead,
-        markingRead:
-            notificationState?.pendingAction ==
-            NotificationPendingAction.markAllRead,
+        markingRead: markingRead,
         onMarkRead: notificationState?.isBusy == false
             ? _markAllNotificationsRead
             : null,
@@ -193,11 +220,34 @@ class _MessageCenterState extends ConsumerState<_MessageCenter> {
   }
 
   Future<void> _markAllNotificationsRead() async {
-    final succeeded = await ref
-        .read(notificationListControllerProvider.notifier)
-        .markAllRead();
+    if (_confirmingRead) return;
+    final notifier = ref.read(notificationListControllerProvider.notifier);
+    _confirmingRead = true;
+    try {
+      final confirmed = await showWenyouConfirmationDialog(
+        context: context,
+        title: '所有通知标为已读？',
+        message: '含所有分组，不影响私聊和消息请求。',
+        confirmLabel: '全部已读',
+        confirmKey: const Key('notification-mark-all-confirm'),
+      );
+      if (!confirmed ||
+          !mounted ||
+          !identical(
+            notifier,
+            ref.read(notificationListControllerProvider.notifier),
+          ) ||
+          _selectedSection(widget.messagesEnabled) !=
+              MessageCenterSections.notifications ||
+          ref.read(notificationUnreadControllerProvider).count == 0) {
+        return;
+      }
+    } finally {
+      _confirmingRead = false;
+    }
+    final succeeded = await notifier.markAllRead();
     if (!mounted || !succeeded) return;
-    showWenyouSnackBar(context, '已全部标记为已读。', tone: WenyouSnackBarTone.success);
+    showWenyouSnackBar(context, '所有通知已标为已读。', tone: WenyouSnackBarTone.success);
   }
 }
 

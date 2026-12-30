@@ -23,12 +23,14 @@ typedef BookmarkFolderContentBuilder =
 class BookmarkFolderCatalogPage extends ConsumerStatefulWidget {
   const BookmarkFolderCatalogPage({
     required this.contentBuilder,
+    this.postContentBuilder,
     this.initialKind,
     super.key,
   });
 
   final BookmarkFolderContentKind? initialKind;
   final BookmarkFolderContentBuilder contentBuilder;
+  final Widget? Function(WidgetRef ref)? postContentBuilder;
 
   @override
   ConsumerState<BookmarkFolderCatalogPage> createState() =>
@@ -40,9 +42,12 @@ class _BookmarkFolderCatalogPageState
   late BookmarkFolderContentKind _kind =
       widget.initialKind ?? BookmarkFolderContentKind.thread;
   final _selectedFolderIds = <BookmarkFolderContentKind, String>{};
+  bool _posts = false;
 
   @override
   Widget build(BuildContext context) {
+    final postContent = widget.postContentBuilder?.call(ref);
+    final posts = _posts && postContent != null;
     final provider = bookmarkFolderCatalogControllerProvider(_kind);
     final state = ref.watch(provider);
     final notifier = ref.read(provider.notifier);
@@ -52,29 +57,40 @@ class _BookmarkFolderCatalogPageState
       header: Row(
         children: [
           Expanded(
-            child: WenyouContentTabs<BookmarkFolderContentKind>(
+            child: WenyouContentTabs<String>(
               key: const Key('bookmark-kind-tabs'),
               keyPrefix: 'bookmark-kind',
               semanticsLabel: '收藏类型',
               placement: WenyouTabPlacement.toolbar,
-              options: const [
-                WenyouFilterOption(
-                  value: BookmarkFolderContentKind.thread,
+              options: [
+                const WenyouFilterOption(
+                  value: 'thread',
                   label: '主题',
                   keyValue: 'thread',
                 ),
-                WenyouFilterOption(
-                  value: BookmarkFolderContentKind.moment,
+                const WenyouFilterOption(
+                  value: 'moment',
                   label: '动态',
                   keyValue: 'moment',
                 ),
+                if (postContent != null)
+                  const WenyouFilterOption(
+                    value: 'post',
+                    label: '楼层',
+                    keyValue: 'post',
+                  ),
               ],
-              selected: _kind,
+              selected: posts ? 'post' : _kind.name,
               enabled: !state.isBusy,
-              onSelected: (kind) => setState(() => _kind = kind),
+              onSelected: (kind) => setState(() {
+                _posts = kind == 'post';
+                if (!_posts) {
+                  _kind = BookmarkFolderContentKind.values.byName(kind);
+                }
+              }),
             ),
           ),
-          if (selectedFolder != null && !selectedFolder.isDefault)
+          if (!posts && selectedFolder != null && !selectedFolder.isDefault)
             WenyouAsyncIconButton(
               key: Key('bookmark-folder-manage-${_kind.name}'),
               label: '管理收藏夹',
@@ -85,88 +101,94 @@ class _BookmarkFolderCatalogPageState
                   ? null
                   : () => _manageFolder(selectedFolder, notifier),
             ),
-          WenyouAsyncIconButton(
-            key: Key('bookmark-folder-create-${_kind.name}'),
-            label: '新建收藏夹',
-            icon: WenyouIconIds.actionAddFolder,
-            isLoading: state.isCreating,
-            onPressed:
-                state.phase == BookmarkFolderCatalogPhase.ready && !state.isBusy
-                ? () => _createFolder(provider, notifier)
-                : null,
-          ),
+          if (!posts)
+            WenyouAsyncIconButton(
+              key: Key('bookmark-folder-create-${_kind.name}'),
+              label: '新建收藏夹',
+              icon: WenyouIconIds.actionAddFolder,
+              isLoading: state.isCreating,
+              onPressed:
+                  state.phase == BookmarkFolderCatalogPhase.ready &&
+                      !state.isBusy
+                  ? () => _createFolder(provider, notifier)
+                  : null,
+            ),
         ],
       ),
-      body: Column(
-        children: [
-          if (state.phase == BookmarkFolderCatalogPhase.ready &&
-              selectedFolder != null)
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: wenyouHorizontalPagePadding(context),
-              ),
-              child: WenyouConstrainedWidth(
-                child: Row(
-                  key: const Key('bookmark-folder-filter-row'),
-                  children: [
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: WenyouDropdownFilter<String>(
-                          key: const Key('bookmark-folder-menu'),
-                          optionKeyPrefix: 'bookmark-folder',
-                          tooltip: '切换收藏夹',
-                          appearance: WenyouDropdownFilterAppearance.quiet,
-                          enabled: !state.isBusy,
-                          selected: selectedFolder.id,
-                          options: [
-                            for (final folder in state.folders)
-                              WenyouFilterOption(
-                                value: folder.id,
-                                keyValue: folder.id,
-                                label: folder.name,
-                                supportingLabel: '${folder.bookmarkCount} 条收藏',
+      body: posts
+          ? postContent
+          : Column(
+              children: [
+                if (state.phase == BookmarkFolderCatalogPhase.ready &&
+                    selectedFolder != null)
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: wenyouHorizontalPagePadding(context),
+                    ),
+                    child: WenyouConstrainedWidth(
+                      child: Row(
+                        key: const Key('bookmark-folder-filter-row'),
+                        children: [
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: WenyouDropdownFilter<String>(
+                                key: const Key('bookmark-folder-menu'),
+                                optionKeyPrefix: 'bookmark-folder',
+                                tooltip: '切换收藏夹',
+                                appearance:
+                                    WenyouDropdownFilterAppearance.quiet,
+                                enabled: !state.isBusy,
+                                selected: selectedFolder.id,
+                                options: [
+                                  for (final folder in state.folders)
+                                    WenyouFilterOption(
+                                      value: folder.id,
+                                      keyValue: folder.id,
+                                      label: folder.name,
+                                      supportingLabel:
+                                          '${folder.bookmarkCount} 条收藏',
+                                    ),
+                                ],
+                                onSelected: (folderId) => setState(
+                                  () => _selectedFolderIds[_kind] = folderId,
+                                ),
                               ),
-                          ],
-                          onSelected: (folderId) => setState(
-                            () => _selectedFolderIds[_kind] = folderId,
+                            ),
                           ),
-                        ),
+                          SizedBox(width: context.wenyouTokens.space8),
+                          Text(
+                            '${selectedFolder.bookmarkCount} 条收藏',
+                            key: const Key('bookmark-folder-count'),
+                            style: Theme.of(context).textTheme.wenyouCaption
+                                .copyWith(
+                                  color: context.wenyouTokens.mutedText,
+                                ),
+                          ),
+                        ],
                       ),
                     ),
-                    SizedBox(width: context.wenyouTokens.space8),
-                    Text(
-                      '${selectedFolder.bookmarkCount} 条收藏',
-                      key: const Key('bookmark-folder-count'),
-                      style: Theme.of(context).textTheme.wenyouCaption.copyWith(
-                        color: context.wenyouTokens.mutedText,
-                      ),
+                  ),
+                if (state.phase == BookmarkFolderCatalogPhase.ready &&
+                    state.failure != null)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      wenyouHorizontalPagePadding(context),
+                      context.wenyouTokens.space8,
+                      wenyouHorizontalPagePadding(context),
+                      0,
                     ),
-                  ],
-                ),
-              ),
+                    child: WenyouRetryFailure(
+                      key: const Key('bookmark-folder-refresh-failure'),
+                      inline: true,
+                      failure: state.failure,
+                      onRetry: state.isBusy ? null : notifier.refresh,
+                      retryLabel: '重新刷新',
+                    ),
+                  ),
+                Expanded(child: _body(state, notifier, selectedFolder)),
+              ],
             ),
-          if (state.phase == BookmarkFolderCatalogPhase.ready &&
-              state.failure != null)
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                wenyouHorizontalPagePadding(context),
-                context.wenyouTokens.space8,
-                wenyouHorizontalPagePadding(context),
-                0,
-              ),
-              child: WenyouRetryFailure(
-                key: const Key('bookmark-folder-refresh-failure'),
-                inline: true,
-                message: state.failure!.userMessage,
-                failure: state.failure,
-                onRetry: state.isBusy ? null : notifier.refresh,
-                retryLabel: '重新刷新',
-              ),
-            ),
-          Expanded(child: _body(state, notifier, selectedFolder)),
-        ],
-      ),
     );
   }
 

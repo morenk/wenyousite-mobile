@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wenyou_api/wenyou_api.dart';
+import 'package:wenyousite_mobile/app/app_capabilities.dart';
 import 'package:wenyousite_mobile/core/models/cursor_page.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
@@ -13,10 +14,15 @@ export 'package:wenyousite_mobile/features/home/application/home_repository_port
     show HomeRepository, homeRepositoryProvider;
 
 class ApiHomeRepository implements HomeRepository {
-  ApiHomeRepository(this._threadsApi, this._categories);
+  ApiHomeRepository(
+    this._threadsApi,
+    this._categories, {
+    this.includeViewer = false,
+  });
 
   final ThreadsApi _threadsApi;
   final ThreadCategoryCatalogRepository _categories;
+  final bool includeViewer;
 
   @override
   Future<List<ThreadCategory>> fetchCategories({bool refresh = false}) =>
@@ -44,7 +50,10 @@ class ApiHomeRepository implements HomeRepository {
       }
       return CursorPage(
         items: envelope.data
-            .map(mapThreadFeedCardResponse)
+            .map(
+              (item) =>
+                  mapThreadFeedCardResponse(item, includeViewer: includeViewer),
+            )
             .toList(growable: false),
         cursor: envelope.meta.cursor,
         hasMore: envelope.meta.hasMore,
@@ -60,5 +69,12 @@ final apiHomeRepositoryProvider = Provider<HomeRepository>((ref) {
   return ApiHomeRepository(
     api.getThreadsApi(),
     ref.watch(threadCategoryCatalogRepositoryProvider),
+    includeViewer:
+        ref.watch(appCapabilitiesProvider).readingAndMessages &&
+        ref.watch(
+          sessionControllerProvider.select(
+            (session) => session.isAuthenticated,
+          ),
+        ),
   );
 });

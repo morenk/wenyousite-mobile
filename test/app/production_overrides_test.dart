@@ -7,6 +7,7 @@ import 'package:wenyousite_mobile/core/application/audio_playback.dart';
 import 'package:wenyousite_mobile/core/application/profile_cache_invalidation.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/network/session_controller.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_content_action_menu.dart';
 import 'package:wenyousite_mobile/features/app_shell/application/mobile_update_controller.dart';
 import 'package:wenyousite_mobile/features/app_shell/application/startup_controller.dart';
 import 'package:wenyousite_mobile/features/app_shell/domain/contract_info.dart';
@@ -27,6 +28,7 @@ import 'package:wenyousite_mobile/features/moments/application/moment_repository
 import 'package:wenyousite_mobile/features/notifications/application/notification_repository_ports.dart';
 import 'package:wenyousite_mobile/features/posts/application/post_repository_ports.dart';
 import 'package:wenyousite_mobile/features/search/application/search_repository_ports.dart';
+import 'package:wenyousite_mobile/features/social/application/post_bookmark_repository_ports.dart';
 import 'package:wenyousite_mobile/features/threads/application/thread_detail_repository_ports.dart';
 import 'package:wenyousite_mobile/features/users/application/me_profile_controller.dart';
 import 'package:wenyousite_mobile/features/users/application/public_user_controller.dart';
@@ -34,6 +36,26 @@ import 'package:wenyousite_mobile/features/users/application/user_repository_por
 import 'package:wenyousite_mobile/features/wallet/application/wallet_repository_ports.dart';
 
 void main() {
+  test('阅读与消息按完整 5.47 版本启用，缺失、旧版和未知主版本保持原路径', () {
+    expect(appCapabilitiesForContract(null).readingAndMessages, isFalse);
+    for (final version in [
+      '5.46.0-dev.20261217.1',
+      '5.47',
+      '6.0.0',
+      '5.47.0-dev.20261229.1',
+      '5.100.0',
+    ]) {
+      final capabilities = appCapabilitiesForContract(
+        ContractInfo(contractVersion: version, markdownContractVersion: 5),
+      );
+      expect(
+        capabilities.readingAndMessages,
+        version == '5.47.0-dev.20261229.1' || version == '5.100.0',
+        reason: version,
+      );
+    }
+  });
+
   test('资料绑定只按服务能力开启，缺失保持旧表单', () {
     expect(
       appCapabilitiesForContract(null).rpIdentityProfileSupported,
@@ -153,6 +175,7 @@ void main() {
       editorSnapshotStoreProvider,
       momentRepositoryProvider,
       postRepositoryProvider,
+      postBookmarkRepositoryProvider,
       directMessageRepositoryProvider,
       notificationRepositoryProvider,
       walletRepositoryProvider,
@@ -167,6 +190,7 @@ void main() {
     for (final provider in mandatoryPorts) {
       expect(() => container.read(provider), returnsNormally);
     }
+    expect(container.read(postBookmarkActionBuilderProvider), isNotNull);
     expect(
       container.read(audioPlaybackProvider),
       same(container.read(deviceAudioPlaybackProvider)),

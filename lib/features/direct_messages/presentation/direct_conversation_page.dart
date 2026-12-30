@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
+import 'package:wenyousite_mobile/app/app_route_locations.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
+import 'package:wenyousite_mobile/core/navigation/internal_reference.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_anchored_popover.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_confirmation_dialog.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
@@ -92,6 +94,8 @@ class _DirectConversationPageState extends ConsumerState<DirectConversationPage>
           onRetry: notifier.loadInitial,
         ),
         DirectConversationPhase.ready => _ReadyConversation(
+          key: ObjectKey(notifier),
+          notifier: notifier,
           state: state,
           now: _now,
           scrollController: _scrollController,
@@ -242,7 +246,18 @@ class _DirectConversationPageState extends ConsumerState<DirectConversationPage>
       confirmKey: const Key('direct-conversation-recall-confirm'),
       tone: WenyouConfirmationTone.destructive,
     );
-    if (confirmed != true || !context.mounted) return;
+    if (!confirmed ||
+        !context.mounted ||
+        !identical(
+          ref.read(
+            directConversationControllerProvider(
+              widget.conversationId,
+            ).notifier,
+          ),
+          notifier,
+        )) {
+      return;
+    }
     final succeeded = await notifier.recall(message.id, now: _now);
     if (!context.mounted || !succeeded) return;
     final canceled = ref
@@ -250,7 +265,11 @@ class _DirectConversationPageState extends ConsumerState<DirectConversationPage>
         .conversationCanceled;
     if (canceled) {
       showDirectMessageNotice(context, '消息请求已取消。');
-      context.pop();
+      if (context.canPop()) {
+        context.pop();
+      } else {
+        context.go(AppRoutePaths.directMessages);
+      }
       return;
     }
     showDirectMessageNotice(context, '消息已撤回。');
@@ -259,6 +278,8 @@ class _DirectConversationPageState extends ConsumerState<DirectConversationPage>
 
 class _ReadyConversation extends StatelessWidget {
   const _ReadyConversation({
+    super.key,
+    required this.notifier,
     required this.state,
     required this.now,
     required this.scrollController,
@@ -274,6 +295,7 @@ class _ReadyConversation extends StatelessWidget {
   });
 
   final DirectConversationState state;
+  final DirectConversationController notifier;
   final DateTime now;
   final ScrollController scrollController;
   final Future<void> Function() onRefresh;
@@ -315,7 +337,7 @@ class _ReadyConversation extends StatelessWidget {
             child: WenyouStatusBanner(
               key: const Key('direct-conversation-action-failure'),
               tone: WenyouStatusTone.error,
-              message: state.transientFailure!.userMessage,
+              message: directMessageFailureText(state.transientFailure!),
               detail: wenyouFailureDetail(
                 state.transientFailure,
                 treatAsWrite: true,
@@ -326,6 +348,17 @@ class _ReadyConversation extends StatelessWidget {
           child: WenyouRefreshIndicator(
             onRefresh: onRefresh,
             child: DirectMessageTimeline(
+              onVisibleQuote: notifier.observeQuote,
+              onVisible: notifier.readingAndMessages
+                  ? notifier.markVisible
+                  : null,
+              onReply:
+                  notifier.readingAndMessages &&
+                      conversation.canSend &&
+                      conversation.status == DirectConversationStatus.accepted
+                  ? notifier.selectReply
+                  : null,
+              onLoadNewer: notifier.loadNewer,
               state: state,
               now: now,
               controller: scrollController,
@@ -337,12 +370,46 @@ class _ReadyConversation extends StatelessWidget {
             ),
           ),
         ),
+        if (conversation.canSend && state.replyToId != null)
+          Material(
+            color: tokens.softPanel,
+            child: Padding(
+              padding: EdgeInsets.only(left: tokens.space12),
+              child: Row(
+                children: [
+                  const WenyouIcon(WenyouIconIds.editorQuote),
+                  SizedBox(width: tokens.space8),
+                  Expanded(
+                    child: Text(
+                      state.replySource == null
+                          ? '引用已失效，请取消引用'
+                          : formatInternalReferencePreview(
+                              state.replySource!.content ??
+                                  (state.replySource!.media?.isSticker == true
+                                      ? '表情'
+                                      : '图片'),
+                            ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.wenyouCaption,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '取消引用',
+                    icon: const WenyouIcon(WenyouIconIds.actionClose),
+                    onPressed: () => notifier.selectReply(null),
+                  ),
+                ],
+              ),
+            ),
+          ),
         if (conversation.canSend)
           DirectMessageComposer(
             optimistic: true,
             disabled:
+                (state.replyToId != null && state.replySource == null) ||
                 state.isMutating &&
-                state.action != DirectConversationAction.sending,
+                    state.action != DirectConversationAction.sending,
             onSend: ({content, mediaId, mediaInput, stickerAssetId}) => onSend(
               content: content,
               mediaId: mediaId,
@@ -452,7 +519,9 @@ class _ConversationFailure extends StatelessWidget {
             ? WenyouIconIds.navigationMessages
             : WenyouIconIds.statusOffline,
         title: state.failure?.httpStatus == 404 ? '会话不可访问' : '私聊会话加载失败',
-        message: state.failure?.userMessage ?? '请稍后重试。',
+        message: state.failure == null
+            ? '请稍后重试。'
+            : directMessageFailureText(state.failure!),
         failure: state.failure,
         retryKey: const Key('direct-conversation-retry'),
         onRetry: onRetry,

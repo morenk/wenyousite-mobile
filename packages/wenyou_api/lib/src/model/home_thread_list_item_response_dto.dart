@@ -37,6 +37,8 @@ part 'home_thread_list_item_response_dto.g.dart';
 /// * [preview] - 默认主贴正文的纯文本预览
 /// * [coverImages] - 默认主贴正文中的第一张普通图片 URL；无图时返回空数组
 /// * [coverMedia] - 第一张普通正文图片的封面读模型；无图时返回 null。旧服务可能省略，消费者须兼容缺字段
+/// * [isParticipating] - 本人具有该主题的玩家身份，游客省略
+/// * [isSubscribed] - 本人已订阅整帖，游客省略
 @BuiltValue()
 abstract class HomeThreadListItemResponseDto implements Built<HomeThreadListItemResponseDto, HomeThreadListItemResponseDtoBuilder> {
   @BuiltValueField(wireName: r'id')
@@ -103,6 +105,14 @@ abstract class HomeThreadListItemResponseDto implements Built<HomeThreadListItem
   /// 第一张普通正文图片的封面读模型；无图时返回 null。旧服务可能省略，消费者须兼容缺字段
   @BuiltValueField(wireName: r'coverMedia')
   ThreadCoverMediaResponseDto? get coverMedia;
+
+  /// 本人具有该主题的玩家身份，游客省略
+  @BuiltValueField(wireName: r'isParticipating')
+  bool? get isParticipating;
+
+  /// 本人已订阅整帖，游客省略
+  @BuiltValueField(wireName: r'isSubscribed')
+  bool? get isSubscribed;
 
   HomeThreadListItemResponseDto._();
 
@@ -222,6 +232,20 @@ class _$HomeThreadListItemResponseDtoSerializer implements PrimitiveSerializer<H
       object.coverMedia,
       specifiedType: const FullType.nullable(ThreadCoverMediaResponseDto),
     );
+    if (object.isParticipating != null) {
+      yield r'isParticipating';
+      yield serializers.serialize(
+        object.isParticipating,
+        specifiedType: const FullType(bool),
+      );
+    }
+    if (object.isSubscribed != null) {
+      yield r'isSubscribed';
+      yield serializers.serialize(
+        object.isSubscribed,
+        specifiedType: const FullType(bool),
+      );
+    }
   }
 
   @override
@@ -382,6 +406,20 @@ class _$HomeThreadListItemResponseDtoSerializer implements PrimitiveSerializer<H
           ) as ThreadCoverMediaResponseDto?;
           if (valueDes == null) continue;
           result.coverMedia.replace(valueDes);
+          break;
+        case r'isParticipating':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(bool),
+          ) as bool;
+          result.isParticipating = valueDes;
+          break;
+        case r'isSubscribed':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(bool),
+          ) as bool;
+          result.isSubscribed = valueDes;
           break;
         default:
           unhandled.add(key);

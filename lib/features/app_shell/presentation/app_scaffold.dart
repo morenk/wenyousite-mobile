@@ -20,6 +20,7 @@ import 'package:wenyousite_mobile/features/app_shell/application/automatic_unrea
 import 'package:wenyousite_mobile/features/app_shell/application/background_online_poller.dart';
 import 'package:wenyousite_mobile/features/app_shell/application/background_online_reminder_coordinator.dart';
 import 'package:wenyousite_mobile/features/app_shell/application/background_reminder_runtime.dart';
+import 'package:wenyousite_mobile/features/app_shell/presentation/message_center_page.dart';
 import 'package:wenyousite_mobile/features/app_shell/presentation/notification_permission_guidance.dart';
 import 'package:wenyousite_mobile/features/direct_messages/application/direct_message_controllers.dart';
 import 'package:wenyousite_mobile/features/direct_messages/domain/direct_message_models.dart';
@@ -44,6 +45,7 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
   bool _pollingActive = false;
   bool _pollDirectMessages = false;
   bool _pollingSyncScheduled = false;
+  int? _visitedMessageSession;
   bool _activatedAuthenticatedReminder = false;
   bool _backgroundOnlineNoticeScheduled = false;
   String? _pendingBackgroundOnlineNotice;
@@ -158,6 +160,10 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
         : 0;
     final unreadCount = notificationUnread + directUnread;
     final shellIndex = widget.navigationShell.currentIndex;
+    // 深链也算进入过。未读轮询只更新数字，不能改写本会话已经打开的栏目。
+    if (shellIndex == 2 && session.isAuthenticated) {
+      _visitedMessageSession = session.generation;
+    }
     final navigationIndex = shellIndex < 2 ? shellIndex : shellIndex + 1;
     return Scaffold(
       body: NotificationPermissionGuidance(child: widget.navigationShell),
@@ -198,11 +204,15 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
                 return;
               }
               final targetShellIndex = index > 2 ? index - 1 : index;
-              widget.navigationShell.goBranch(
-                targetShellIndex,
-                initialLocation:
-                    targetShellIndex == widget.navigationShell.currentIndex,
-              );
+              if (targetShellIndex == 2) {
+                if (shellIndex == 2) return;
+                _openMessages(context, session, messagesEnabled);
+              } else {
+                widget.navigationShell.goBranch(
+                  targetShellIndex,
+                  initialLocation: targetShellIndex == shellIndex,
+                );
+              }
               if (targetShellIndex == 2 && session.isAuthenticated) {
                 ref
                     .read(notificationUnreadControllerProvider.notifier)
@@ -250,6 +260,33 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
           ),
         ),
       ),
+    );
+  }
+
+  void _openMessages(BuildContext context, SessionState session, bool enabled) {
+    if (!session.isAuthenticated ||
+        _visitedMessageSession == session.generation) {
+      widget.navigationShell.goBranch(2);
+      return;
+    }
+    final notices = ref.read(notificationUnreadControllerProvider);
+    final direct = enabled ? ref.read(directUnreadControllerProvider) : null;
+    // 只使用点按当刻的成功结果，不等待后续查询，也不把未完成的通知查询当作零。
+    final directOnly =
+        direct != null &&
+        !direct.isLoading &&
+        direct.failure == null &&
+        direct.counts.total > 0 &&
+        !notices.isLoading &&
+        notices.failure == null &&
+        notices.count == 0;
+    context.go(
+      AppRouteLocations.messageCenter(
+        section: directOnly ? MessageCenterSections.directMessages : null,
+      ),
+      extra: directOnly && direct.counts.unreadMessages == 0
+          ? MessageRequestEntry(session.generation)
+          : null,
     );
   }
 
@@ -383,7 +420,9 @@ class _AppScaffoldState extends ConsumerState<AppScaffold>
         unawaited(
           ref
               .read(provider.notifier)
-              .refresh(pairedUnread: ref.read(directUnreadControllerProvider)),
+              .refreshOnReturn(
+                pairedUnread: ref.read(directUnreadControllerProvider),
+              ),
         );
       }
     }
