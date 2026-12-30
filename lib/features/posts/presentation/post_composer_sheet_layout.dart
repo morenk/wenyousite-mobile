@@ -82,7 +82,16 @@ class PostComposerSheetHeader extends StatelessWidget {
           if (identity != null && replyTitle != null)
             Padding(
               padding: EdgeInsets.symmetric(horizontal: tokens.space16),
-              child: identity,
+              child: Row(
+                children: [
+                  Text(
+                    '我的身份',
+                    style: Theme.of(context).textTheme.wenyouUtilityCaption
+                        .copyWith(color: tokens.mutedText),
+                  ),
+                  Expanded(child: identity!),
+                ],
+              ),
             ),
         ],
       ),

@@ -48,35 +48,38 @@ void showDiscussionNavigationResult<S>({
   required bool replies,
   required bool cleared,
 }) {
+  if (cleared || !navigation.canReturn) {
+    showWenyouSnackBar(
+      context,
+      cleared ? '已取消发言者筛选并定位。' : '已定位到目标${replies ? '回复' : '楼层'}。',
+    );
+  }
+}
+
+Future<void> returnToDiscussion<S>(
+  BuildContext context,
+  DiscussionNavigation<S> navigation,
+) async {
   final route = ModalRoute.of(context);
   final revision = navigation.revision;
   bool active() =>
       context.mounted &&
       route?.isCurrent != false &&
-      navigation.revision == revision;
-  Future<void> returnToPrevious() async {
+      navigation.revision == revision &&
+      navigation.canReturn;
+  try {
+    await navigation.returnToPrevious(active: active);
+  } on Object catch (error) {
     if (!active()) return;
-    try {
-      await navigation.returnToPrevious(active: active);
-    } on Object catch (error) {
-      if (!active()) return;
-      final failure = mapApplicationFailure(error, '返回失败，请重试。');
-      if (failure.httpStatus == 404) navigation.forgetPrevious();
-      if (!context.mounted) return;
-      showWenyouSnackBar(
-        context,
-        failure.userMessage,
-        tone: WenyouSnackBarTone.error,
-        actionLabel: navigation.canReturn ? '重试' : null,
-        onAction: navigation.canReturn ? returnToPrevious : null,
-      );
+    final failure = mapApplicationFailure(error, '返回失败，请重试。');
+    if (const {403, 404, 410}.contains(failure.httpStatus)) {
+      navigation.forgetPrevious();
     }
+    if (!context.mounted) return;
+    showWenyouSnackBar(
+      context,
+      failure.userMessage,
+      tone: WenyouSnackBarTone.error,
+    );
   }
-
-  showWenyouSnackBar(
-    context,
-    cleared ? '已取消发言者筛选并定位。' : '已定位到目标${replies ? '回复' : '楼层'}。',
-    actionLabel: navigation.canReturn ? '回到刚才' : null,
-    onAction: navigation.canReturn ? returnToPrevious : null,
-  );
 }

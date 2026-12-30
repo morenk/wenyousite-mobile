@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
@@ -83,6 +82,7 @@ class ReplyTargetTitle extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tokens = context.wenyouTokens;
     final typography = Theme.of(context).textTheme;
+    final large = MediaQuery.textScalerOf(context).scale(14) > 19;
     final viewer = PostReplyContext.of(context)!.viewer;
     if (ref.watch(viewerScopeProvider) != viewer) {
       return const Text('回复');
@@ -92,69 +92,82 @@ class ReplyTargetTitle extends ConsumerWidget {
       if (destination.reply case final reply?) '回复 #$reply',
     ].join(' · ');
     return TextFieldTapRegion(
-      child: Semantics(
-        button: true,
-        hint: '查看原文',
-        child: InkWell(
-          key: const Key('post-reply-target'),
-          onTap: () async {
-            final restoreFocus = focusNode.hasFocus;
-            await showWenyouSheet<void>(
-              context: context,
-              builder: (context) =>
-                  _OriginalPost(target: target, viewer: viewer),
-            );
-            if (context.mounted &&
-                restoreFocus &&
-                ref.read(viewerScopeProvider) == viewer &&
-                focusNode.canRequestFocus) {
-              focusNode.requestFocus();
-            }
-          },
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: tokens.minimumTouchTarget),
-            child: Row(
-              children: [
-                ExcludeSemantics(
-                  child: WenyouAvatar(
-                    username: destination.name,
-                    avatarUrl: destination.avatarUrl,
-                    size: 28,
-                  ),
-                ),
-                SizedBox(width: tokens.space8),
-                Flexible(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        target.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: typography.wenyouCompactTitle,
-                      ),
-                      if (label.isNotEmpty)
-                        Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: typography.wenyouUtilityCaption.copyWith(
-                            color: tokens.mutedText,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                SizedBox(width: tokens.space4),
-                WenyouIcon(
-                  WenyouIconIds.navigationExpand,
-                  size: 16,
-                  color: tokens.mutedText,
-                ),
-              ],
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: tokens.minimumTouchTarget),
+        child: Row(
+          children: [
+            ExcludeSemantics(
+              child: WenyouAvatar(
+                username: destination.name,
+                avatarUrl: destination.avatarUrl,
+                size: 28,
+              ),
             ),
-          ),
+            SizedBox(width: tokens.space8),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    target.label,
+                    maxLines: large ? 2 : 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: typography.wenyouCompactTitle,
+                  ),
+                  if (label.isNotEmpty)
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: typography.wenyouUtilityCaption.copyWith(
+                        color: tokens.mutedText,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            SizedBox(width: tokens.space4),
+            OutlinedButton(
+              key: const Key('post-reply-target'),
+              onPressed: () async {
+                final restoreFocus = focusNode.hasFocus;
+                await showWenyouSheet<void>(
+                  context: context,
+                  builder: (context) =>
+                      _OriginalPost(target: target, viewer: viewer),
+                );
+                if (context.mounted &&
+                    restoreFocus &&
+                    ref.read(viewerScopeProvider) == viewer &&
+                    focusNode.canRequestFocus) {
+                  focusNode.requestFocus();
+                }
+              },
+              style: OutlinedButton.styleFrom(
+                backgroundColor: tokens.accentedBackground,
+                foregroundColor: tokens.onAccentedBackground,
+                side: BorderSide(
+                  color: tokens.brandForeground.withValues(alpha: .45),
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(tokens.radiusControl),
+                ),
+                padding: EdgeInsets.symmetric(horizontal: tokens.space8),
+                minimumSize: Size(tokens.minimumTouchTarget, tokens.space32),
+                tapTargetSize: MaterialTapTargetSize.padded,
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: large
+                      ? MediaQuery.textScalerOf(context).scale(14) * 2 +
+                            tokens.space4
+                      : double.infinity,
+                ),
+                child: const Text('查看原文', textAlign: TextAlign.center),
+              ),
+            ),
+          ],
         ),
       ),
     );

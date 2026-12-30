@@ -2,16 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:wenyousite_mobile/app/app_theme.dart';
 import 'package:wenyousite_mobile/core/application/visibility_cache_invalidation.dart';
 import 'package:wenyousite_mobile/core/models/discussion_window.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_sheet.dart';
+import 'package:wenyousite_mobile/features/posts/application/post_identity_preference_ports.dart';
+import 'package:wenyousite_mobile/features/posts/application/post_thread_context_ports.dart';
 import 'package:wenyousite_mobile/features/posts/domain/post_models.dart';
 import 'package:wenyousite_mobile/features/posts/presentation/post_replies_page.dart';
 import 'package:wenyousite_mobile/features/thread_identity/identity_models.dart';
+import 'package:wenyousite_mobile/features/thread_identity/identity_ports.dart';
 
 import '../../support/deterministic_test_fonts.dart';
+import '../../support/thread_identity_fixtures.dart';
 import 'post_replies_page_test_support.dart';
 
 const _role = PostAuthor(
@@ -75,11 +80,31 @@ class _Repository extends PostRepliesPageTestFakePostRepository {
 }
 
 const _page = Key('discussion');
+
+class _Roles extends Mock implements ThreadIdentityRepository {
+  @override
+  Future<ThreadIdentityCollection> list(String threadId) async =>
+      identityTestCollection(
+        ThreadIdentityState(
+          threadId: threadId,
+          userId: 'author-1',
+          enabled: true,
+          eligible: true,
+          canEdit: true,
+          accountName: '站内用户',
+          identityToken: 'confirmed',
+          display: const RpIdentity(id: 'my-role', nickname: '白夜'),
+        ),
+      );
+}
+
 Future<ProviderContainer> _open(
   WidgetTester tester,
   PostRepliesPageTestFakePostRepository repository, {
   bool dark = false,
   bool guest = false,
+  bool roles = false,
+  double scale = 1,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(dark ? 320 : 360, 720);
@@ -88,6 +113,17 @@ Future<ProviderContainer> _open(
   final container = await postRepliesPageTestPostContainer(
     repository,
     userId: guest ? null : 'author-1',
+    identityRepository: roles ? _Roles() : null,
+    extraOverrides: [
+      if (roles)
+        postThreadContextProvider('thread').overrideWith(
+          (ref) async => const PostThreadContext(
+            isPrivate: false,
+            canManageThread: false,
+            supportsRpIdentity: true,
+          ),
+        ),
+    ],
   );
   addTearDown(container.dispose);
   await tester.pumpWidget(
@@ -96,6 +132,12 @@ Future<ProviderContainer> _open(
       child: RepaintBoundary(
         key: _page,
         child: MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
           debugShowCheckedModeBanner: false,
           theme: dark ? AppTheme.dark : AppTheme.light,
           home: PostRepliesPage(
@@ -116,6 +158,7 @@ Future<QuillEditor> _compose(WidgetTester tester) async {
   await tester.pumpAndSettle();
   expect(find.text('回复 @星海领航员'), findsOneWidget);
   expect(find.text('#8 楼 · 回复 #2'), findsOneWidget);
+  expect(find.widgetWithText(OutlinedButton, '查看原文'), findsOneWidget);
   await postRepliesPageTestReplaceComposerText(tester, '我在这里，继续向前。');
   await tester.pumpAndSettle();
   return tester.widget<QuillEditor>(
@@ -125,6 +168,36 @@ Future<QuillEditor> _compose(WidgetTester tester) async {
 
 void main() {
   setUpAll(loadDeterministicTestFonts);
+  testWidgets('双倍字回复同时看清对方和自身扮演身份', (tester) async {
+    final container = await _open(
+      tester,
+      _Repository(),
+      dark: true,
+      roles: true,
+      scale: 2,
+    );
+    await container
+        .read(postIdentityPreferenceStoreProvider)
+        .write('author-1', 'thread', 'my-role');
+    await tester.ensureVisible(find.byKey(const Key('post-card-r2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('post-card-r2')));
+    await tester.pumpAndSettle();
+    expect(find.text('回复 @星海领航员'), findsOneWidget);
+    expect(find.text('我的身份'), findsOneWidget);
+    expect(find.text('白夜'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '查看原文'), findsOneWidget);
+    final editor = tester.widget<QuillEditor>(
+      find.byKey(const Key('post-composer-body')),
+    );
+    editor.focusNode.unfocus();
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byKey(_page),
+      matchesGoldenFile('goldens/reply-role-dark-320-2x.png'),
+    );
+    expect(tester.takeException(), isNull);
+  });
   for (final dark in [false, true]) {
     final mode = dark ? 'dark-320' : 'light-360';
     testWidgets('回复标题显示当前历史身份与固定编号，临时展开原文不丢内容和选区 $mode', (tester) async {

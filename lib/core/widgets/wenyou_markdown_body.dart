@@ -7,6 +7,7 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:wenyousite_mobile/core/markdown/markdown_audio_projection.dart';
 import 'package:wenyousite_mobile/core/media/media_audio.dart';
 import 'package:wenyousite_mobile/core/widgets/markdown_font_paragraph.dart';
+import 'package:wenyousite_mobile/core/widgets/reading_layout_scope.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_audio_player.dart';
 
 /// flutter_markdown_plus 1.0.12 对所有段落强制固定 strut；多行代码、
@@ -44,6 +45,7 @@ class WenyouMarkdownBody extends MarkdownBody {
     // 上游在相邻顶层块之间插入 SizedBox。只收紧正文段落之间的
     // 间距；标题、列表、引用及图片仍保持既有块间距和内部结构。
     final mapped = <Widget>[];
+    final paragraphGap = ReadingLayoutScope.paragraphGap(context);
     for (var index = 0; index < children.length; index++) {
       final child = children[index];
       if (children.length == blocks.length * 2 - 1 && index.isEven) {
@@ -68,6 +70,7 @@ class WenyouMarkdownBody extends MarkdownBody {
           child is SizedBox &&
           isBodyParagraph(blocks[index ~/ 2]) &&
           isBodyParagraph(blocks[index ~/ 2 + 1])) {
+        if (paragraphGap > 0) mapped.add(SizedBox(height: paragraphGap));
         continue;
       }
       final block = children.length == blocks.length * 2 - 1 && index.isEven

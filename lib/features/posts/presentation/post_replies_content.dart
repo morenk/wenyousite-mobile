@@ -8,6 +8,7 @@ import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/application/failure_mapping.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/widgets/discussion_sliver_list.dart';
+import 'package:wenyousite_mobile/core/widgets/reading_layout_scope.dart';
 import 'package:wenyousite_mobile/core/widgets/reading_quick_scroll.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_author_header.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_avatar_button.dart';
@@ -99,7 +100,10 @@ class PostDiscussionList extends StatelessWidget {
       selectedId: state.authorId,
       onChanged: onAuthorChanged,
     );
-    final horizontal = wenyouHorizontalPagePadding(context);
+    final horizontal = ReadingLayoutScope.horizontal(
+      context,
+      wenyouHorizontalPagePadding(context),
+    );
     final leadingWidgets = <Widget>[
       if (actions.failure != null) ...[
         WenyouStatusBanner(

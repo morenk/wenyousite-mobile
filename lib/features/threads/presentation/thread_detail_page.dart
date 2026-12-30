@@ -15,6 +15,7 @@ import 'package:wenyousite_mobile/core/widgets/discussion_selection_scope.dart';
 import 'package:wenyousite_mobile/core/widgets/discussion_target_cover.dart';
 import 'package:wenyousite_mobile/core/widgets/discussion_window_prefetch.dart';
 import 'package:wenyousite_mobile/core/widgets/reading_quick_scroll.dart';
+import 'package:wenyousite_mobile/core/widgets/reading_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_confirmation_dialog.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_discussion_scroll_policy.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
@@ -41,6 +42,7 @@ import 'package:wenyousite_mobile/features/threads/presentation/thread_detail_re
 import 'package:wenyousite_mobile/features/threads/presentation/thread_detail_sections.dart';
 import 'package:wenyousite_mobile/features/threads/presentation/thread_detail_target_utils.dart';
 import 'package:wenyousite_mobile/features/threads/presentation/thread_membership_controls.dart';
+import 'package:wenyousite_mobile/features/threads/presentation/thread_new_floors.dart';
 import 'package:wenyousite_mobile/features/threads/presentation/thread_published_floor_reading.dart';
 import 'package:wenyousite_mobile/features/threads/presentation/thread_reading_visit.dart';
 import 'package:wenyousite_mobile/features/wallet/domain/wallet_models.dart';
@@ -520,8 +522,28 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
             child: readingBody,
           );
     final canPop = Navigator.maybeOf(context)?.canPop() ?? false;
-    final scaffold = Scaffold(
-      key: _renderGeometry.scaffoldKey,
+    return ReadingScaffold(
+      navigation: _navigation,
+      canPop: canPop,
+      onFallback: () => context.go(AppRouteLocations.home),
+      routeKey: _renderGeometry.routeKey,
+      scaffoldKey: _renderGeometry.scaffoldKey,
+      ready: selectedSubthread != null && (!isPostTarget || _targetRevealed),
+      replies: false,
+      maxNumber: state.maxNumber,
+      updates: selectedSubthread == null || state.floorAuthorId != null
+          ? null
+          : ThreadNewFloors(
+              key: ValueKey((sessionScope, selectedSubthread.id, controller)),
+              controller: controller,
+              maxNumber: state.maxNumber,
+              canCheck: () =>
+                  !_selection.active &&
+                  !_quickScroll.isDragging &&
+                  !_publishedNavigation.loading &&
+                  !_latestRequest.value,
+              onOpen: (id) => _openFloor(id, selectedSubthread.id),
+            ),
       appBar: WenyouReadingAppBar(
         key: _renderGeometry.appBarKey,
         leading: BackButton(
@@ -539,6 +561,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
                     onPressed: _openNumber,
                     replies: false,
                   ),
+                if (selectedSubthread != null) const ReadingSettingsButton(),
                 ...buildThreadDetailAppBarActions(
                   threadId: widget.threadId,
                   latestRequest: _latestRequest,
@@ -641,14 +664,6 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage> {
               ],
             )
           : null,
-    );
-    return PopScope<Object?>(
-      key: _renderGeometry.routeKey,
-      canPop: canPop,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && mounted) context.go(AppRouteLocations.home);
-      },
-      child: scaffold,
     );
   }
 

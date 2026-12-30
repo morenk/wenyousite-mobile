@@ -16,6 +16,7 @@ import 'package:wenyousite_mobile/core/widgets/discussion_selection_scope.dart';
 import 'package:wenyousite_mobile/core/widgets/discussion_target_cover.dart';
 import 'package:wenyousite_mobile/core/widgets/discussion_window_prefetch.dart';
 import 'package:wenyousite_mobile/core/widgets/reading_quick_scroll.dart';
+import 'package:wenyousite_mobile/core/widgets/reading_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_confirmation_dialog.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_reply_action_bar.dart';
@@ -413,93 +414,95 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
             child: discussionBody,
           )
         : discussionBody;
-    return PopScope<Object?>(
+    return ReadingScaffold(
+      navigation: _navigation,
       canPop: routeCanPop,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _goToRoot(context);
-      },
-      child: Scaffold(
-        appBar: WenyouReadingAppBar(
-          leading: routeCanPop
-              ? null
-              : BackButton(onPressed: () => _goBack(context)),
-          title: readyRoot == null
-              ? const Text('楼中楼讨论')
-              : PostDiscussionTitle(root: readyRoot),
-          actions: [
-            if (readyRoot != null &&
-                state.maxNumber > 0 &&
-                (!isTargetEntry || _targetRevealed))
-              DiscussionPositionButton(
-                reading: _quickScroll,
-                entryKey: _countKey,
-                onPressed: _openNumber,
-                replies: true,
-              ),
-            _returnToRootAction(context),
-          ],
-        ),
-        body: ReadingProgressViewport(
-          controller: _quickScroll,
-          onUserDrag: _resumeReading,
-          hasMore: (!isTargetEntry || _targetRevealed) && state.hasMore,
-          loading:
-              (!isTargetEntry || _targetRevealed) && state.isPrefetchingReplies,
-          loadFailed:
-              (!isTargetEntry || _targetRevealed) &&
-              state.transientFailure != null &&
-              state.retryAction == PostDiscussionRetryAction.loadMore,
-          child: DiscussionSelectionScope(
-            controller: _selection,
-            child: readingWithTarget,
-          ),
-        ),
-        // 保持测量节点稳定，避免切号期间 Scaffold 同时保留新旧发表入口。
-        // Scaffold 已将阅读视口缩短到底栏上缘，不再重复扣除底栏高度。
-        bottomNavigationBar: KeyedSubtree(
-          key: _composeObstructionKey,
-          child: ExcludeSemantics(
-            excluding: isTargetEntry && !_targetRevealed,
-            child: IgnorePointer(
-              ignoring: isTargetEntry && !_targetRevealed,
-              child: readyRoot == null
-                  ? const SizedBox.shrink()
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (state.authorId case final author?)
-                          DiscussionAuthorNotice(
-                            authorId: author,
-                            directory: discussionAuthors,
-                            onClear: () => _changeAuthor(null),
-                          ),
-                        WenyouReplyActionBar(
-                          children: [
-                            Expanded(
-                              child: WenyouReplyFieldAction(
-                                key: const Key('post-reply-compose'),
-                                fieldKey: const Key('post-reply-compose-field'),
-                                authenticated: session.isAuthenticated,
-                                onPressed: session.isAuthenticated
-                                    ? () => _compose(
-                                        context,
-                                        ref,
-                                        provider,
-                                        postReplyTarget(readyRoot, readyRoot),
-                                      )
-                                    : () => context.pushNamed(
-                                        'login',
-                                        queryParameters: {
-                                          'returnTo': _location(),
-                                        },
-                                      ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+      onFallback: () => _goToRoot(context),
+      ready: readyRoot != null && (!isTargetEntry || _targetRevealed),
+      replies: true,
+      maxNumber: state.maxNumber,
+      appBar: WenyouReadingAppBar(
+        leading: routeCanPop
+            ? null
+            : BackButton(onPressed: () => _goBack(context)),
+        title: readyRoot == null
+            ? const Text('楼中楼讨论')
+            : PostDiscussionTitle(root: readyRoot),
+        actions: [
+          if (readyRoot != null &&
+              state.maxNumber > 0 &&
+              (!isTargetEntry || _targetRevealed))
+            DiscussionPositionButton(
+              reading: _quickScroll,
+              entryKey: _countKey,
+              onPressed: _openNumber,
+              replies: true,
             ),
+          if (readyRoot != null && (!isTargetEntry || _targetRevealed))
+            const ReadingSettingsButton(),
+          _returnToRootAction(context),
+        ],
+      ),
+      body: ReadingProgressViewport(
+        controller: _quickScroll,
+        onUserDrag: _resumeReading,
+        hasMore: (!isTargetEntry || _targetRevealed) && state.hasMore,
+        loading:
+            (!isTargetEntry || _targetRevealed) && state.isPrefetchingReplies,
+        loadFailed:
+            (!isTargetEntry || _targetRevealed) &&
+            state.transientFailure != null &&
+            state.retryAction == PostDiscussionRetryAction.loadMore,
+        child: DiscussionSelectionScope(
+          controller: _selection,
+          child: readingWithTarget,
+        ),
+      ),
+      // 保持测量节点稳定，避免切号期间 Scaffold 同时保留新旧发表入口。
+      // Scaffold 已将阅读视口缩短到底栏上缘，不再重复扣除底栏高度。
+      bottomNavigationBar: KeyedSubtree(
+        key: _composeObstructionKey,
+        child: ExcludeSemantics(
+          excluding: isTargetEntry && !_targetRevealed,
+          child: IgnorePointer(
+            ignoring: isTargetEntry && !_targetRevealed,
+            child: readyRoot == null
+                ? const SizedBox.shrink()
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (state.authorId case final author?)
+                        DiscussionAuthorNotice(
+                          authorId: author,
+                          directory: discussionAuthors,
+                          onClear: () => _changeAuthor(null),
+                        ),
+                      WenyouReplyActionBar(
+                        children: [
+                          Expanded(
+                            child: WenyouReplyFieldAction(
+                              key: const Key('post-reply-compose'),
+                              fieldKey: const Key('post-reply-compose-field'),
+                              authenticated: session.isAuthenticated,
+                              onPressed: session.isAuthenticated
+                                  ? () => _compose(
+                                      context,
+                                      ref,
+                                      provider,
+                                      postReplyTarget(readyRoot, readyRoot),
+                                    )
+                                  : () => context.pushNamed(
+                                      'login',
+                                      queryParameters: {
+                                        'returnTo': _location(),
+                                      },
+                                    ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),
@@ -560,24 +563,17 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
     if (id == rootPostId) {
       _resumeReading();
       final previous = _quickScroll.captureBookmark();
-      final scope = _quickScroll.scope;
-      _scrollController.jumpTo(_scrollController.position.minScrollExtent);
-      showWenyouSnackBar(
-        context,
-        '已定位到原楼层。',
-        actionLabel: '回到刚才',
-        onAction: () {
-          if (active() && _quickScroll.scope == scope) {
-            unawaited(
-              _locateReply(
-                previous?.id ?? source.id,
-                active,
-                offset: previous?.offset,
-              ),
-            );
-          }
-        },
+      _navigation.rememberReturn(
+        previous ??
+            ReadingBookmark(
+              id: source.id,
+              number: source.replyNumber,
+              offset: 0,
+              scope: _quickScroll.scope,
+            ),
       );
+      _scrollController.jumpTo(_scrollController.position.minScrollExtent);
+      setState(() {});
       return;
     }
     await _locateReply(id, active, source: source);
@@ -587,13 +583,11 @@ class _PostRepliesPageState extends ConsumerState<PostRepliesPage> {
     String id,
     bool Function() active, {
     PostItem? source,
-    double? offset,
   }) async {
     try {
       final result = await _navigation.goToPost(
         id,
         active: active,
-        entryOffset: offset,
         rememberPrevious: source != null,
         fallback: source == null
             ? null

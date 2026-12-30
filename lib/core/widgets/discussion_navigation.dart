@@ -24,6 +24,7 @@ class DiscussionNavigation<S> extends ChangeNotifier {
   final DiscussionLocator<S> locate;
   final VoidCallback? onReturnStarted;
   ({ReadingBookmark bookmark, S scope})? _previous;
+  ({double offset, S scope})? _leading;
   var _epoch = 0;
   var _disposed = false;
   ({int? number, String? id, S scope, bool returning})? _pendingTarget;
@@ -34,9 +35,18 @@ class DiscussionNavigation<S> extends ChangeNotifier {
   double? targetOffset;
   ReadingBookmark? targetBookmark;
   int revision = 0;
-  bool get canReturn => _previous != null;
+  bool get canReturn => _previous != null || _leading != null;
 
-  void forgetPrevious() => _previous = null;
+  void forgetPrevious() {
+    _previous = null;
+    _leading = null;
+  }
+
+  /// 从回复跳至原楼层时，原楼层已在列表顶部，无需另发定位请求。
+  void rememberReturn(ReadingBookmark bookmark) {
+    _leading = null;
+    _previous = (bookmark: bookmark, scope: currentScope());
+  }
 
   Future<bool> jump(int number, bool Function() active) async =>
       (await _navigate(
@@ -64,6 +74,23 @@ class DiscussionNavigation<S> extends ChangeNotifier {
   );
 
   Future<void> returnToPrevious({bool Function()? active}) async {
+    final leading = _leading;
+    if (leading != null && (active?.call() ?? true)) {
+      final controller = reading.scrollController;
+      if (leading.scope == currentScope() && controller.hasClients) {
+        onReturnStarted?.call();
+        cancelPending();
+        final position = controller.position;
+        controller.jumpTo(
+          leading.offset.clamp(
+            position.minScrollExtent,
+            position.maxScrollExtent,
+          ),
+        );
+      }
+      forgetPrevious();
+      return;
+    }
     final previous = _previous;
     if (previous == null) return;
     await _navigate(
@@ -103,6 +130,11 @@ class DiscussionNavigation<S> extends ChangeNotifier {
         ? reading.captureBookmark() ?? fallback
         : null;
     final previousScope = currentScope();
+    final scroll = reading.scrollController;
+    final leadingOffset =
+        rememberPrevious && bookmark == null && scroll.hasClients
+        ? scroll.offset
+        : null;
     bool isActive() => !_disposed && epoch == _epoch && active();
     _pendingTarget = key;
     _pendingActive = isActive;
@@ -116,8 +148,12 @@ class DiscussionNavigation<S> extends ChangeNotifier {
         );
         if (!isActive() || target == null) return null;
         if (restore != null) {
-          _previous = null;
+          forgetPrevious();
         } else if (rememberPrevious) {
+          // 无楼号的正文和原楼层在同一排序、同一子贴中始终位于列表最前面。
+          _leading = leadingOffset != null && previousScope == currentScope()
+              ? (offset: leadingOffset, scope: previousScope)
+              : null;
           _previous = bookmark == null
               ? null
               : (bookmark: bookmark, scope: previousScope);
@@ -160,7 +196,7 @@ class DiscussionNavigation<S> extends ChangeNotifier {
 
   void clear() {
     cancelTarget();
-    _previous = null;
+    forgetPrevious();
   }
 
   @override
