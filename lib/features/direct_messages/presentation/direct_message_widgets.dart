@@ -8,7 +8,6 @@ import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/application/atomic_editor_clipboard.dart';
 import 'package:wenyousite_mobile/core/application/failure_mapping.dart';
-import 'package:wenyousite_mobile/core/navigation/internal_reference.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_anchored_popover.dart';
@@ -21,6 +20,7 @@ import 'package:wenyousite_mobile/features/direct_messages/domain/direct_message
 import 'package:wenyousite_mobile/features/direct_messages/presentation/direct_message_composer_support.dart';
 import 'package:wenyousite_mobile/features/direct_messages/presentation/direct_message_media.dart';
 import 'package:wenyousite_mobile/features/direct_messages/presentation/direct_message_notice.dart';
+import 'package:wenyousite_mobile/features/direct_messages/presentation/direct_message_quote_link.dart';
 import 'package:wenyousite_mobile/features/direct_messages/presentation/direct_message_sticker_feedback.dart';
 import 'package:wenyousite_mobile/features/direct_messages/presentation/direct_message_text.dart';
 import 'package:wenyousite_mobile/features/media/application/media_upload_task_controller.dart';
@@ -497,6 +497,9 @@ class DirectMessageBubble extends ConsumerStatefulWidget {
     required this.canRecall,
     required this.onRecall,
     this.onReply,
+    this.onLocateQuote,
+    this.highlighted = false,
+    this.locating = false,
     this.hideIncomingRequestImage = false,
     this.isRecalling = false,
     this.isGroupEnd = true,
@@ -518,6 +521,9 @@ class DirectMessageBubble extends ConsumerStatefulWidget {
   final PendingDirectMessageMedia? pendingMedia;
   final VoidCallback onRecall;
   final VoidCallback? onReply;
+  final VoidCallback? onLocateQuote;
+  final bool highlighted;
+  final bool locating;
   final VoidCallback? onRetry;
   final VoidCallback? onAbandon;
   final DirectMessageReportCallback? onReport;
@@ -559,6 +565,7 @@ class _DirectMessageBubbleState extends ConsumerState<DirectMessageBubble> {
             stickerCollectionControllerProvider.select((state) => state.isBusy),
           );
     final pureMedia =
+        widget.message.replyTo == null &&
         widget.message.content == null &&
         (media != null ||
             widget.pendingMedia != null ||
@@ -702,6 +709,28 @@ class _DirectMessageBubbleState extends ConsumerState<DirectMessageBubble> {
                       ),
                     ),
                   )
+                else if (!processing && widget.onRetry != null)
+                  Flexible(
+                    child: Tooltip(
+                      message: failureText == null
+                          ? '重试发送'
+                          : '$failureText 点按重试发送',
+                      child: TextButton(
+                        key: ValueKey(
+                          'direct-message-delivery-failed-${widget.message.id}',
+                        ),
+                        onPressed: widget.onRetry,
+                        style: TextButton.styleFrom(
+                          minimumSize: Size.square(tokens.minimumTouchTarget),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: tokens.space8,
+                          ),
+                          foregroundColor: Theme.of(context).colorScheme.error,
+                        ),
+                        child: const Text('重试'),
+                      ),
+                    ),
+                  )
                 else
                   IconButton(
                     key: ValueKey(
@@ -734,6 +763,16 @@ class _DirectMessageBubbleState extends ConsumerState<DirectMessageBubble> {
                       'direct-message-surface-${widget.message.id}',
                     ),
                     decoration: BoxDecoration(
+                      boxShadow: widget.highlighted
+                          ? [
+                              BoxShadow(
+                                color: tokens.brandForeground.withValues(
+                                  alpha: 0.45,
+                                ),
+                                spreadRadius: tokens.space4,
+                              ),
+                            ]
+                          : null,
                       color: pureMedia
                           ? Colors.transparent
                           : widget.mine
@@ -784,23 +823,14 @@ class _DirectMessageBubbleState extends ConsumerState<DirectMessageBubble> {
                               children: [
                                 if (widget.message.replyTo
                                     case final quote?) ...[
-                                  Text(
-                                    quote.isRecalled
-                                        ? '原消息已撤回'
-                                        : '引用 · ${quote.contentPreview == null ? '消息' : formatInternalReferencePreview(quote.contentPreview!)}',
+                                  DirectMessageQuoteLink(
                                     key: ValueKey(
                                       'direct-message-quote-${widget.message.id}',
                                     ),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .wenyouCaption
-                                        .copyWith(
-                                          color: widget.mine
-                                              ? tokens.onBrandSurface
-                                              : tokens.mutedText,
-                                        ),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
+                                    quote: quote,
+                                    mine: widget.mine,
+                                    locating: widget.locating,
+                                    onLocate: widget.onLocateQuote,
                                   ),
                                   SizedBox(height: tokens.space4),
                                 ],

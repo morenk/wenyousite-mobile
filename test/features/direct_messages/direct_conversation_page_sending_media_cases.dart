@@ -331,17 +331,11 @@ void registerDirectConversationPageSendingMediaCases() {
           ),
     );
     expect(failed, findsOneWidget);
-    await tester.tap(failed);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    final retry = find.byWidgetPredicate(
-      (widget) =>
-          widget.key is ValueKey<String> &&
-          (widget.key! as ValueKey<String>).value.startsWith(
-            'direct-message-retry-',
-          ),
+    expect(
+      find.descendant(of: failed, matching: find.text('重试')),
+      findsOneWidget,
     );
-    await tester.tap(retry);
+    await tester.tap(failed);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 

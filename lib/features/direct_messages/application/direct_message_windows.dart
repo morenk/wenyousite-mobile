@@ -54,8 +54,9 @@ Future<List<DirectMessage>?> bridgeDirectWindow(
 Future<CursorPage<DirectMessage>?> fetchEarlierDirectMessages(
   DirectMessageRepository repository,
   DirectConversationState before,
-  bool Function() current,
-) async {
+  bool Function() current, {
+  bool singlePage = false,
+}) async {
   final conversation = before.conversation;
   if (conversation == null) {
     throw const ApiFailure(
@@ -81,11 +82,18 @@ Future<CursorPage<DirectMessage>?> fetchEarlierDirectMessages(
     );
     if (!current()) return null;
     validateDirectMessageParticipants(conversation, page.items);
+    if (page.hasMore &&
+        (page.cursor == null || visited.contains(page.cursor))) {
+      throw const ApiFailure.invalidResponse(
+        diagnosticCode: 'DM_EARLIER_WINDOW_STALLED',
+      );
+    }
     if (oldest == null || before.unreadAnchor == null) return page;
     final earlier = page.items
         .where((item) => compareDirectMessages(item, oldest) < 0)
         .toList(growable: false);
-    if (earlier.isNotEmpty || !page.hasMore) {
+    // 首条未读可能远早于最新一页。引用定位的请求预算也包含这些重叠页。
+    if (singlePage || earlier.isNotEmpty || !page.hasMore) {
       return CursorPage(
         items: earlier,
         cursor: page.cursor,
@@ -102,13 +110,14 @@ Future<CursorPage<DirectMessage>?> fetchEarlierDirectMessages(
 Future<List<DirectMessage>> fetchDirectQuoteWindow(
   DirectMessageRepository repository,
   DirectConversationState state,
-  String first,
-) async {
+  String first, {
+  int limit = 50,
+}) async {
   final conversation = state.conversation!;
   final page = await repository.fetchMessages(
     conversationId: conversation.id,
     fromMessageId: first,
-    limit: 50,
+    limit: limit,
   );
   validateDirectMessageParticipants(conversation, page.items);
   if (page.items.firstOrNull?.id != first) {

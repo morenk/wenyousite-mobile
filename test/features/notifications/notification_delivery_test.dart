@@ -30,7 +30,7 @@ const _threadId = 'thread-1';
 const _copy = Key('notification-copy-n1');
 const _toggle = Key('notification-expand-n1');
 const _unread = Key('notification-unread-n1');
-const _remove = Key('notification-remove-n1');
+const _more = Key('notification-more-n1');
 
 void main() {
   setUpAll(loadDeterministicTestFonts);
@@ -401,7 +401,7 @@ void main() {
     expect(reader.label, startsWith('未读通知：$title\n$body'));
     expect(title.allMatches(reader.label), hasLength(1));
     expect(body.allMatches(reader.label), hasLength(1));
-    expect(find.bySemanticsLabel('删除通知'), findsOneWidget);
+    expect(find.byTooltip('更多通知操作'), findsOneWidget);
     expect(find.byKey(const Key('notification-expand-$id')), findsNothing);
     await tester.tap(find.text(body));
     await tester.pumpAndSettle();
@@ -423,6 +423,9 @@ void main() {
     expect(find.text(title), findsOneWidget);
     expect(find.text(body), findsOneWidget);
 
+    await tester.tap(find.byKey(const Key('notification-more-$id')));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('删除通知'), findsOneWidget);
     await tester.tap(find.byKey(const Key('notification-remove-$id')));
     await tester.pumpAndSettle();
     expect(inbox.writes, hasLength(1));
@@ -534,14 +537,14 @@ void main() {
       );
       final toggle = find.byKey(_toggle);
       expect(
-        tester.getSize(find.byKey(_remove)).shortestSide,
+        tester.getSize(find.byKey(_more)).shortestSide,
         greaterThanOrEqualTo(WenyouFoundationMobile.minimumTouchTarget),
       );
       expect(
         tester.getSize(toggle).shortestSide,
         greaterThanOrEqualTo(WenyouFoundationMobile.minimumTouchTarget),
       );
-      expect(find.byTooltip('删除通知'), findsOneWidget);
+      expect(find.byTooltip('更多通知操作'), findsOneWidget);
       await tester.ensureVisible(toggle);
       await tester.pumpAndSettle();
       await tester.tap(toggle);

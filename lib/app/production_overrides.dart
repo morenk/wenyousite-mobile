@@ -78,6 +78,8 @@ import 'package:wenyousite_mobile/features/posts/data/post_repository.dart';
 import 'package:wenyousite_mobile/features/posts/data/shared_preferences_post_identity_store.dart';
 import 'package:wenyousite_mobile/features/posts/presentation/post_identity_profile_preview.dart';
 import 'package:wenyousite_mobile/features/reports/data/report_repository.dart';
+import 'package:wenyousite_mobile/features/search/application/search_history.dart';
+import 'package:wenyousite_mobile/features/search/data/search_history_store.dart';
 import 'package:wenyousite_mobile/features/search/data/search_repository.dart';
 import 'package:wenyousite_mobile/features/settings/application/settings_repository_ports.dart';
 import 'package:wenyousite_mobile/features/settings/data/account_deletion_repository.dart';
@@ -266,6 +268,9 @@ List<Override> productionProviderOverrides() => [
   }),
   reportRepositoryProvider.overrideWith(
     (ref) => ref.watch(apiReportRepositoryProvider),
+  ),
+  searchHistoryStoreProvider.overrideWith(
+    (ref) => SecureSearchHistoryStore(ref.watch(secureStorageProvider)),
   ),
   searchRepositoryProvider.overrideWith(
     (ref) => ref.watch(apiSearchRepositoryProvider),

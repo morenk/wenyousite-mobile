@@ -1,14 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/network/api_failure.dart';
+import 'package:wenyousite_mobile/core/network/network_providers.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_browse_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_pagination.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_progress_indicator.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_refresh_indicator.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
 import 'package:wenyousite_mobile/features/search/application/search_controller.dart';
+import 'package:wenyousite_mobile/features/search/application/search_history.dart';
+import 'package:wenyousite_mobile/features/search/presentation/recent_searches.dart';
 import 'package:wenyousite_mobile/features/search/presentation/search_post_card.dart';
 import 'package:wenyousite_mobile/features/search/presentation/search_query_bar.dart';
 import 'package:wenyousite_mobile/features/search/presentation/search_result_rows.dart';
@@ -36,23 +41,51 @@ class _ThreadPostSearchPageState extends ConsumerState<ThreadPostSearchPage> {
   }
 
   @override
+  void didUpdateWidget(covariant ThreadPostSearchPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.threadId != widget.threadId) {
+      _queryController.text = ref
+          .read(threadPostSearchControllerProvider(widget.threadId))
+          .query;
+    }
+  }
+
+  @override
   void dispose() {
     _queryController.dispose();
     _focusNode.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit([String? recent]) async {
+    if (recent != null) _queryController.text = recent;
+    final term = _queryController.text.trim();
+    if (term.isEmpty) {
+      _queryController.clear();
+      ref
+          .read(threadPostSearchControllerProvider(widget.threadId).notifier)
+          .clear();
+      _focusNode.requestFocus();
+      return;
+    }
+    if (term.runes.length >= 2) {
+      unawaited(
+        ref
+            .read(searchHistoryProvider.notifier)
+            .remember(term, threadId: widget.threadId),
+      );
+    }
     _focusNode.unfocus();
     await ref
         .read(threadPostSearchControllerProvider(widget.threadId).notifier)
-        .submit(_queryController.text);
+        .submit(term);
   }
 
   @override
   Widget build(BuildContext context) {
     final provider = threadPostSearchControllerProvider(widget.threadId);
     final state = ref.watch(provider);
+    ref.listen(sessionScopeProvider, (_, _) => _queryController.clear());
     ref.listen(provider.select((value) => value.query), (previous, next) {
       if (previous?.isNotEmpty == true && next.isEmpty) {
         _queryController.clear();
@@ -110,12 +143,7 @@ class _ThreadPostSearchPageState extends ConsumerState<ThreadPostSearchPage> {
     }
     return SliverChildListDelegate([
       if (!search.hasQuery)
-        const WenyouPanel(
-          child: WenyouEmptyState(
-            icon: WenyouIconIds.actionSearch,
-            title: '输入关键词搜索当前主题',
-          ),
-        )
+        RecentSearches(threadId: widget.threadId, onSelected: _submit)
       else if (!search.isQueryValid)
         WenyouPanel(
           child: WenyouEmptyState(
@@ -138,7 +166,7 @@ class _ThreadPostSearchPageState extends ConsumerState<ThreadPostSearchPage> {
                   child: WenyouCircularProgressIndicator(strokeWidth: 2),
                 ),
                 SizedBox(width: context.wenyouTokens.space12),
-                const Text('正在搜索当前主题…'),
+                const Flexible(child: Text('正在搜索当前主题…')),
               ],
             ),
           ),
@@ -146,10 +174,20 @@ class _ThreadPostSearchPageState extends ConsumerState<ThreadPostSearchPage> {
             failure: state.failure,
             onRetry: () => ref.read(provider.notifier).retry(),
           ),
-          SearchSectionPhase.ready => const WenyouPanel(
+          SearchSectionPhase.ready => WenyouPanel(
             child: WenyouEmptyState(
               icon: WenyouIconIds.statusNoResults,
               title: '当前主题没有匹配内容',
+              action: TextButton(
+                onPressed: () {
+                  _queryController.selection = TextSelection(
+                    baseOffset: 0,
+                    extentOffset: _queryController.text.length,
+                  );
+                  _focusNode.requestFocus();
+                },
+                child: const Text('更换关键词'),
+              ),
             ),
           ),
         },

@@ -12,6 +12,62 @@ import 'package:wenyousite_mobile/features/search/domain/search_models.dart';
 import 'package:wenyousite_mobile/features/search/presentation/thread_post_search_page.dart';
 
 void main() {
+  testWidgets('不同主题复用同一搜索页面时输入和历史都隔离', (tester) async {
+    final repository = _FakeSearchRepository();
+    await tester.pumpWidget(_app(repository));
+    final input = find.byKey(const Key('thread-search-query-input'));
+    await tester.enterText(input, '星海');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('thread-search-clear')));
+    await tester.pumpAndSettle();
+    expect(find.text('最近搜索'), findsOneWidget);
+    await tester.enterText(input, '未提交');
+    await tester.pumpWidget(_app(repository, threadId: 'thread-2'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+    expect(find.text('最近搜索'), findsNothing);
+    expect(repository.threadPostCalls, 1);
+  });
+
+  testWidgets('主题内没有结果可选中原词重搜，清空后能直接复用本帖历史', (tester) async {
+    final repository = _FakeSearchRepository(noResults: true);
+    await tester.pumpWidget(_app(repository));
+    final input = find.byKey(const Key('thread-search-query-input'));
+    await tester.enterText(input, '星海');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('更换关键词'));
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(input);
+    expect(field.focusNode!.hasFocus, isTrue);
+    expect(
+      field.controller!.selection.textInside(field.controller!.text),
+      '星海',
+    );
+    await tester.tap(find.byKey(const Key('thread-search-clear')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('search-history-use-0')));
+    await tester.pumpAndSettle();
+    expect(repository.threadPostCalls, 2);
+    expect(field.controller!.text, '星海');
+  });
+
+  testWidgets('主题内手动删空搜索后立即移除旧列表', (tester) async {
+    final repository = _FakeSearchRepository(paginated: true);
+    await tester.pumpWidget(_app(repository));
+    final input = find.byKey(const Key('thread-search-query-input'));
+    await tester.enterText(input, '星海');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('主题内命中正文'), findsWidgets);
+    await tester.enterText(input, '');
+    await tester.pumpAndSettle();
+    expect(find.text('主题内命中正文'), findsNothing);
+    expect(repository.threadPostCalls, 1);
+    expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+  });
+
   testWidgets('主题内长列表按需构建，滚到底部可重试分页并保留原结果', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(360, 700);
@@ -58,7 +114,7 @@ void main() {
     expect(tester.getTopLeft(input).dy, lessThan(16));
     await tester.tap(find.byKey(const Key('thread-search-clear')));
     await tester.pumpAndSettle();
-    expect(find.text('输入关键词搜索当前主题'), findsOneWidget);
+    expect(find.text('最近搜索'), findsOneWidget);
     expect(last, findsNothing);
     await tester.enterText(input, '新词');
     await tester.testTextInput.receiveAction(TextInputAction.search);
@@ -97,7 +153,7 @@ void main() {
     addTearDown(router.dispose);
     await tester.pumpWidget(_app(repository, router: router));
 
-    expect(find.text('输入关键词搜索当前主题'), findsOneWidget);
+    expect(find.text('最近搜索'), findsNothing);
     await tester.enterText(
       find.byKey(const Key('thread-search-query-input')),
       '星',
@@ -218,7 +274,11 @@ void main() {
   }
 }
 
-Widget _app(_FakeSearchRepository repository, {GoRouter? router}) {
+Widget _app(
+  _FakeSearchRepository repository, {
+  GoRouter? router,
+  String threadId = 'thread-1',
+}) {
   final scope = ProviderScope(
     overrides: [
       threadPostSearchControllerProvider.overrideWith(
@@ -228,7 +288,7 @@ Widget _app(_FakeSearchRepository repository, {GoRouter? router}) {
     child: router == null
         ? MaterialApp(
             theme: AppTheme.light,
-            home: const ThreadPostSearchPage(threadId: 'thread-1'),
+            home: ThreadPostSearchPage(threadId: threadId),
           )
         : MaterialApp.router(theme: AppTheme.light, routerConfig: router),
   );
@@ -236,8 +296,13 @@ Widget _app(_FakeSearchRepository repository, {GoRouter? router}) {
 }
 
 class _FakeSearchRepository implements SearchRepository {
-  _FakeSearchRepository({this.failFirst = false, this.paginated = false});
+  _FakeSearchRepository({
+    this.failFirst = false,
+    this.paginated = false,
+    this.noResults = false,
+  });
 
+  final bool noResults;
   final bool paginated;
   final bool failFirst;
   int threadPostCalls = 0;
@@ -250,6 +315,7 @@ class _FakeSearchRepository implements SearchRepository {
     int limit = 20,
   }) async {
     threadPostCalls += 1;
+    if (noResults) return const CursorPage(items: [], hasMore: false);
     if (failFirst && threadPostCalls == 1) {
       throw const ApiFailure(
         userMessage: '主题内搜索暂时不可用。',

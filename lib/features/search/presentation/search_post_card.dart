@@ -23,6 +23,7 @@ class SearchPostCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.wenyouTokens;
+    final text = Theme.of(context).textTheme;
     final location = item.isBody
         ? AppRouteLocations.thread(item.threadId, subthreadId: item.subthreadId)
         : AppRouteLocations.postTarget(
@@ -57,25 +58,27 @@ class SearchPostCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            wenyouSearchText(
-              item.preview.isEmpty ? '暂无文字预览' : item.preview,
-              query: query,
-              maxLines: withinThread ? 5 : 4,
-              style: Theme.of(context).textTheme.wenyouCompactBody,
-            ),
-            SizedBox(height: tokens.space12),
-            Text(
-              '${item.authorLabel} · $type',
-              style: Theme.of(context).textTheme.wenyouCaption,
-            ),
-            SizedBox(height: tokens.space4),
             Text(
               withinThread
                   ? item.subthreadTitle
                   : '${item.threadTitle} · ${item.subthreadTitle}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: text.wenyouCompactTitle,
+            ),
+            SizedBox(height: tokens.space8),
+            wenyouSearchText(
+              item.preview.isEmpty ? '暂无文字预览' : item.preview,
+              query: query,
+              maxLines: withinThread ? 5 : 4,
+              style: text.wenyouCompactBody,
+            ),
+            SizedBox(height: tokens.space12),
+            Text(
+              '${item.authorLabel} · $type',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.wenyouCaption,
+              style: text.wenyouCaption.copyWith(color: tokens.mutedText),
             ),
           ],
         ),
