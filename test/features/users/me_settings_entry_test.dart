@@ -131,10 +131,25 @@ void main() {
             closeTo(bookmarks.width, 0.01),
             reason: reason,
           );
+          final recent = tester.getRect(
+            find.byKey(const Key('me-recent-reading')).hitTestable(),
+          );
+          expect(recent.top, bookmarks.top, reason: reason);
+          expect(recent.left, closeTo(bookmarks.right, 0.01), reason: reason);
+          expect(recent.shortestSide, greaterThanOrEqualTo(48), reason: reason);
           if (stickers) {
             expect(item('stickers').top, bookmarks.top, reason: reason);
+          } else if (wallet.top == bookmarks.top) {
+            expect(wallet.left, closeTo(recent.right, 0.01), reason: reason);
           } else {
-            expect(wallet.top, bookmarks.top, reason: reason);
+            // 窄屏大字改成两行后，上排收藏夹、足迹，下排油卡、设置。
+            expect(
+              wallet.top,
+              greaterThanOrEqualTo(bookmarks.bottom),
+              reason: reason,
+            );
+            expect(wallet.left, closeTo(bookmarks.left, 0.01), reason: reason);
+            expect(settings.left, closeTo(recent.left, 0.01), reason: reason);
           }
         }
       }

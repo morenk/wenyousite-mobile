@@ -48,7 +48,7 @@ void registerPostRepliesPageLoadingWritesCases() {
     expect(find.byKey(const Key('post-replies-load-more')), findsNothing);
     expect(find.byKey(const Key('post-replies-loading')), findsOneWidget);
     expect(find.text('加载更多回复'), findsNothing);
-    expect(find.widgetWithText(TextButton, '重试'), findsNothing);
+    expect(find.text('重试'), findsNothing);
 
     await tester.drag(
       find.byKey(const Key('post-replies-list')),
@@ -168,7 +168,7 @@ void registerPostRepliesPageLoadingWritesCases() {
       greaterThan(tester.getBottomLeft(find.text('已加载的回复')).dy),
     );
 
-    await tester.tap(find.widgetWithText(TextButton, '重试'));
+    await tester.tap(find.text('重试'));
     await postRepliesPageTestPumpUi(tester);
 
     expect(cursors, [null, 'next-page', 'next-page']);

@@ -129,7 +129,7 @@ void registerPostRepliesPageScrollingLifecycleCases() {
     expect(find.byKey(const Key('discussion-target-cover')), findsNothing);
     expect(find.byKey(const Key('post-reply-remote-target')), findsOneWidget);
     expect(find.text('更多回复加载失败。'), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, '重试'));
+    await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
     expect(repository.requests.last, (postId: null, cursor: 'page-3'));
     expect(repository.requests.length, 3);
