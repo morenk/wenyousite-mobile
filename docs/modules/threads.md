@@ -166,7 +166,7 @@ GIF 上传插入修复（2026-09-13，负责人验收通过）：新主题正文
 
 - 当前读取：`threadsFindById`、用于目标定位的 `postsFindById`、用于最新发言坐标的 `postsFindLatestInThread`；普通详情响应已经包含子贴集合、子贴正文 ID/版本、主题标签、统计、互动状态和 capability 等可选登录态投影，不额外请求子贴列表。最新发言使用 `LatestThreadPostResponseDto` 的帖子、主题、子贴、父楼层与创建时间坐标。独立管理工作台使用 `subthreadsFindAll` 取得规范目录，并在编辑前使用 `subthreadsFindById` 取得最新版和所属主题事实。
 - 当前讨论作者目录：`postsFindFloorAuthors` 按子贴读取实际主楼作者，`postsFindReplyAuthors` 按根楼层读取实际回复作者；目录与正文加载隔离，创建或删除对应讨论后刷新。
-- 当前主题内搜索：search 模块调用 `threadSearchSearchPosts`，使用 `ThreadSearchSearchPosts200Response` 与 `SearchPostResponseDto`。
+- 当前主题内搜索：搜索正文、楼层及楼中楼，正文结果按子贴坐标打开，指定帖子可短暂高亮命中文字。search 模块调用 `threadSearchSearchPosts`，使用 `ThreadSearchSearchPosts200Response` 与 `SearchPostResponseDto`。
 - 当前互动与成员：`threadsLike`、`threadsUnlike`、`bookmarksCreate`、`bookmarksRemove`、`subscriptionsFindAll`、`subscriptionsCreate`、`subscriptionsRemove`、`threadMembersFindAll`、`threadMembersUpdateMember`、`threadMembersExitMember`。
 - 主要生成类型：`ThreadDetailResponseDto`、`ThreadCapabilitiesResponseDto`、`SubscriptionResponseDto`、`CreateSubscriptionDto`、`ThreadMemberResponseDto`、`ThreadLikeResponseDto`、`BookmarkResponseDto`、`ThreadSubthreadResponseDto`。
 - 当前创建与草稿箱：`threadsFindDrafts`、`threadsCreate`、`threadsSaveAggregate`，使用 `DraftThreadResponseDto`、`CreateThreadDto`、`SaveThreadAggregateDto` 和详情响应中的乐观锁版本；继续编辑草稿复用 `threadsFindById`，删除复用 `threadsRemove`。

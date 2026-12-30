@@ -55,7 +55,10 @@ void main() {
     final oldResult = Completer<List<SearchThreadResult>>();
     final newResult = Completer<List<SearchThreadResult>>();
     final repository = _FakeSearchRepository(
-      onThreads: (query) => query == '旧词' ? oldResult.future : newResult.future,
+      onThreads: (query, cursor) async => CursorPage(
+        items: await (query == '旧词' ? oldResult.future : newResult.future),
+        hasMore: false,
+      ),
     );
     final controller = SearchController(repository);
 
@@ -68,6 +71,83 @@ void main() {
 
     expect(controller.state.query, '新词');
     expect(controller.state.threads.items.single.id, 'new-thread');
+  });
+
+  test('单字主题查询可分页，失败保留旧结果，重试去重，游标过期回首页', () async {
+    final cursors = <String?>[];
+    final repository = _FakeSearchRepository(
+      onThreads: (query, cursor) async {
+        expect(query, '星');
+        cursors.add(cursor);
+        if (cursor == '第二页' && cursors.length == 2) {
+          throw const ApiFailure(userMessage: '连接失败');
+        }
+        if (cursor == '过期') {
+          throw const ApiFailure(userMessage: '重新加载', businessCode: 40007);
+        }
+        if (cursor == '第二页') {
+          return CursorPage(
+            items: [_thread('1', '重复'), _thread('2', '新结果')],
+            hasMore: true,
+            cursor: '过期',
+          );
+        }
+        return CursorPage(
+          items: [_thread('1', '首条')],
+          hasMore: true,
+          cursor: '第二页',
+        );
+      },
+    );
+    final controller = SearchController(repository);
+    await controller.submit('星');
+    await controller.loadMoreThreads();
+    expect(controller.state.threads.failure?.userMessage, '连接失败');
+    expect(controller.state.threads.items.single.title, '首条');
+    await Future.wait([
+      controller.loadMoreThreads(),
+      controller.loadMoreThreads(),
+    ]);
+    expect(controller.state.threads.items.map((item) => item.title), [
+      '首条',
+      '新结果',
+    ]);
+    expect(controller.state.threads.failure, isNull);
+    await controller.loadMoreThreads();
+    expect(controller.state.threads.items.single.title, '首条');
+    expect(cursors, [null, '第二页', '第二页', '过期', null]);
+  });
+
+  test('主题分页晚到不覆盖新查询或同词刷新', () async {
+    for (final changeQuery in [false, true]) {
+      final page = Completer<CursorPage<SearchThreadResult>>();
+      var count = 0;
+      final repository = _FakeSearchRepository(
+        onThreads: (query, cursor) async {
+          if (cursor != null) return page.future;
+          count++;
+          return CursorPage(
+            items: [_thread('$count', query)],
+            hasMore: true,
+            cursor: '下一页',
+          );
+        },
+      );
+      final controller = SearchController(repository);
+      await controller.submit('旧词');
+      final pending = controller.loadMoreThreads();
+      if (changeQuery) {
+        await controller.submit('新词');
+      } else {
+        await controller.refreshActive();
+      }
+      page.complete(
+        CursorPage(items: [_thread('stale', '旧结果')], hasMore: false),
+      );
+      await pending;
+      expect(controller.state.threads.items.single.id, '2');
+      expect(controller.state.threads.isLoadingMore, isFalse);
+    }
   });
 
   test('正文分页按 ID 去重，cursor 失效时从第一页恢复', () async {
@@ -225,7 +305,11 @@ class _FakeSearchRepository implements SearchRepository {
     this.onThreadPosts,
   });
 
-  final Future<List<SearchThreadResult>> Function(String query)? onThreads;
+  final Future<CursorPage<SearchThreadResult>> Function(
+    String query,
+    String? cursor,
+  )?
+  onThreads;
   final Future<CursorPage<SearchPostResult>> Function(
     String query,
     String? cursor,
@@ -267,9 +351,16 @@ class _FakeSearchRepository implements SearchRepository {
   }
 
   @override
-  Future<List<SearchThreadResult>> searchThreads(String query) {
+  Future<CursorPage<SearchThreadResult>> searchThreads(
+    String query, {
+    String? cursor,
+    int limit = 20,
+  }) {
     threadQueries.add(query);
-    return onThreads?.call(query) ?? Future.value([_thread('thread-1', '星海')]);
+    return onThreads?.call(query, cursor) ??
+        Future.value(
+          CursorPage(items: [_thread('thread-1', '星海')], hasMore: false),
+        );
   }
 
   @override

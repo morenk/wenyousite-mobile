@@ -8,7 +8,7 @@ enum SearchResultTab {
   moments('动态', '搜索公开动态标题与正文'),
   threads('主题', '搜索公开主题标题'),
   users('用户', '搜索未注销用户名'),
-  posts('楼层内容', '搜索公开楼层与楼中楼');
+  posts('楼层', '搜索正文、楼层和楼中楼');
 
   const SearchResultTab(this.label, this.description);
 
@@ -47,11 +47,13 @@ class SearchPostResult {
     required this.subthreadId,
     required this.subthreadTitle,
     required this.createdAt,
+    this.isBody = false,
     this.floorNumber,
     this.parentPostId,
   });
 
   final String id;
+  final bool isBody;
   final int? floorNumber;
   final String? parentPostId;
   final String content;

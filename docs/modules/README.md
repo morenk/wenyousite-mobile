@@ -14,7 +14,7 @@ Bug 的完成结论必须有项目负责人亲自复验原场景并明确通过�
 | thread-feed | in_progress | 主题卡片、DTO 映射与分类目录已统一；真机消费者回归待完成 | [只读主题信息流](thread-feed.md) |
 | moments | in_progress | 动态主闭环、独立收藏夹与评论通知定位已交付；公网真机联调待补齐 | [动态](moments.md) |
 | tags | in_progress | 公开标签与标签工作台已交付；公网联调待补齐 | [标签](tags.md) |
-| search | in_progress | 四类搜索已交付；主题结果 cursor 分页待接入 | [搜索](search.md) |
+| search | in_progress | 主题分页及正文定位候选待真机验收 | [搜索](search.md) |
 | threads | in_progress | 阅读、创作、管理和邀请已交付；公网验收待补齐 | [主题](threads.md) |
 | posts | in_progress | 楼层与楼中楼读写已交付；阅读性能专项仍待完成 | [楼层与回复](posts.md) |
 | editor | in_progress | 引用标记拆分已由负责人复验通过；引用内多空行候选待验收，撤销入口仍待完成 | [编辑器](editor.md) |
