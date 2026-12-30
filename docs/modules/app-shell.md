@@ -212,6 +212,8 @@ Android 的 Debug、Profile 和 Release 均仅支持 `arm64-v8a`，使用 ARM64 
 
 ## 13. 最近审查的契约版本和后端提交
 
+2026-12-30 对齐已合并的 Backend `2638a8229362808acc90e0b6cb672fab3e0866eb`，API `5.47.0-dev.20261229.1`。契约内容与原候选一致，部署状态待公网核验。
+
 候选契约 `5.47.0-dev.20261229.1`，Backend `60a4e4e8bb443569377ca55e215c6b292bf3e5c1`，尚未部署。个人收藏增加独立的私有楼层资源，原有主题和动态收藏不变。见[阅读与消息契约同步](../architecture/reading-messages-contract-sync.md)。
 
 2026-12-29 复核已部署 Backend `62fccd45bd12176c3bf091cb60b3233253c47c78`，API `5.46.0-dev.20261217.1`。维护公告仍可缺省，旧版启动响应保持兼容。

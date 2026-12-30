@@ -125,3 +125,7 @@ test/core/widgets/wenyou_content_action_menu_test.dart
 - 原始日志位于本工作树 `build/personal-gate1.log`，SHA-256 为 `B45B48E5633D787C65406B0A1B48443E2B3C5BFC8A6390142201F0B75ABB329A`。日志与 APK 均不进 Git。业务源码与此记录同次提交，完整门禁后只更新文档。
 
 负责人批准后端上线，且正式来源精确匹配后，须复核统一门禁、隔离环境写入场景和真机关键路径。尚无负责人验收结果。
+
+## 后端合并后复核
+
+2026-12-30，Mobile 以已合并的 Backend `2638a8229362808acc90e0b6cb672fab3e0866eb` 为 5.47 的新核对来源，详见[来源比对](reading-messages-contract-sync.md)。前一轮门禁失败和 APK 记录保留。须在部署后核对公网 `/meta` 的版本、完整构建 SHA 和 Markdown 兼容性，再对集成后的应用执行 `npm run check:apk`。真机验收、隔离写入结果均待单独记录。

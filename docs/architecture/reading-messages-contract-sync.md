@@ -1,5 +1,12 @@
 # 阅读与消息契约同步
 
+## 2026-12-30 后端合并来源
+
+- Backend #76 合并提交 `6d956aaaba0ad4761208e372ea44f2d6579a0d80` 与原候选 `60a4e4e8` 的 Git 文件树相同。#77 合并后，`origin/dev` 的 `2638a8229362808acc90e0b6cb672fab3e0866eb` 相比原候选只变更 `pnpm-lock.yaml` 和 `pnpm-workspace.yaml`。契约、移动端指南和 Android 直链说明均无差异。
+- 在 Windows 通过 `tool/sync_backend_contract.ps1` 指定 `-Branch dev` 和完整 `-Revision` 同步。契约目录仅 `backendRevision` 变化，规范化后的 OpenAPI SHA-256 与初次同步一致。公网版本和完整检查见[后端合并后复核](personal-messages-candidate.md#后端合并后复核)。
+
+## 初始候选
+
 2026-12-29 的候选来源为 Backend `codex/20261229-reading-messages-api` 的提交 `60a4e4e8bb443569377ca55e215c6b292bf3e5c1`，OpenAPI `5.47.0-dev.20261229.1`。父提交、只读镜像 `origin/dev` 及公网只读 `/meta.buildSha` 均为 `62fccd45bd12176c3bf091cb60b3233253c47c78`，公网版本仍为 `5.46.0-dev.20261217.1`。此次契约同步不代表部署、功能上线或真机验收。
 
 ## 来源与核对
