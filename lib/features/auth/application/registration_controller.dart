@@ -28,6 +28,11 @@ class RegistrationState {
   final bool codeDeliveryUncertain;
   final ApiFailure? failure;
 
+  bool get canResumeVerification =>
+      step == RegistrationStep.email &&
+      status == RegistrationStatus.idle &&
+      resendSecondsRemaining > 0;
+
   bool get isBusy =>
       status == RegistrationStatus.requestingCode ||
       status == RegistrationStatus.completing;
@@ -64,13 +69,36 @@ class RegistrationController extends StateNotifier<RegistrationState> {
 
   final AuthRepository _repository;
   final SessionController _sessionController;
-  late final _cooldown = ResendCooldown(
+  // 只保存当前注册流程中仍在冷却的投递。换回旧地址可继续验证，不重新发信。
+  final _deliveries =
+      <String, ({ResendCooldown timer, RegistrationState delivery})>{};
+  late final _retryCooldown = ResendCooldown(
     isActive: () => mounted,
     onTick: (remaining) =>
         state = state.copyWith(resendSecondsRemaining: remaining),
   );
 
+  void emailChanged(String email) {
+    if (state.step != RegistrationStep.email || state.isBusy) return;
+    if (state.status == RegistrationStatus.failed &&
+        state.resendSecondsRemaining > 0) {
+      return;
+    }
+    final pending = _deliveries[email.trim().toLowerCase()]?.delivery;
+    if (pending == null && !state.canResumeVerification) return;
+    state =
+        pending?.copyWith(step: RegistrationStep.email) ??
+        const RegistrationState();
+  }
+
+  void resumeVerification() {
+    if (!state.canResumeVerification) return;
+    state = state.copyWith(step: RegistrationStep.verify);
+  }
+
   Future<bool> requestCode(String email) {
+    if (state.step != RegistrationStep.email) return Future.value(false);
+    emailChanged(email);
     return _sendCode(email.trim());
   }
 
@@ -101,12 +129,12 @@ class RegistrationController extends StateNotifier<RegistrationState> {
         codeDeliveryUncertain: false,
         clearFailure: true,
       );
-      _startCooldown(resendCooldown.inSeconds);
+      _rememberDelivery(email);
       return true;
     } on ApiFailure catch (failure) {
       if (!mounted) return false;
       if (failure.hasUnknownWriteOutcome) {
-        state = state.copyWith(
+        state = RegistrationState(
           step: RegistrationStep.verify,
           status: RegistrationStatus.idle,
           email: email,
@@ -114,7 +142,7 @@ class RegistrationController extends StateNotifier<RegistrationState> {
           codeDeliveryUncertain: true,
           failure: failure,
         );
-        _startCooldown(resendCooldown.inSeconds);
+        _rememberDelivery(email);
         return true;
       }
       final retrySeconds = failure.retryAfter?.inSeconds ?? 0;
@@ -124,12 +152,13 @@ class RegistrationController extends StateNotifier<RegistrationState> {
         resendSecondsRemaining: retrySeconds,
         codeDeliveryUncertain: false,
       );
-      if (retrySeconds > 0) _startCooldown(retrySeconds);
+      if (retrySeconds > 0) _retryCooldown.start(retrySeconds);
       return false;
     } on Object catch (error) {
       if (!mounted) return false;
       state = state.copyWith(
         status: RegistrationStatus.failed,
+        codeDeliveryUncertain: false,
         failure: ApiFailure(userMessage: '验证码请求失败，请稍后重试。', cause: error),
       );
       return false;
@@ -149,6 +178,7 @@ class RegistrationController extends StateNotifier<RegistrationState> {
     }
     state = state.copyWith(
       status: RegistrationStatus.completing,
+      codeDeliveryUncertain: false,
       clearFailure: true,
     );
     final scope = _sessionController.scope;
@@ -187,15 +217,53 @@ class RegistrationController extends StateNotifier<RegistrationState> {
 
   void editEmail() {
     if (state.isBusy) return;
-    _cooldown.cancel();
-    state = const RegistrationState();
+    final delivery = _deliveries[state.email?.toLowerCase()]?.delivery;
+    // 服务器明确要求等待时，返回邮箱编辑也不解除限制。
+    if (delivery == null && state.resendSecondsRemaining > 0) {
+      state = state.copyWith(
+        step: RegistrationStep.email,
+        status: RegistrationStatus.failed,
+      );
+      return;
+    }
+    state =
+        delivery?.copyWith(step: RegistrationStep.email) ??
+        const RegistrationState();
   }
 
-  void _startCooldown(int seconds) => _cooldown.start(seconds);
+  void _rememberDelivery(String email) {
+    final key = email.toLowerCase();
+    final timer = ResendCooldown(
+      isActive: () => mounted,
+      onTick: (remaining) {
+        final previous = _deliveries[key]!;
+        if (remaining == 0) {
+          _deliveries.remove(key);
+        } else {
+          _deliveries[key] = (
+            timer: previous.timer,
+            delivery: previous.delivery.copyWith(
+              resendSecondsRemaining: remaining,
+            ),
+          );
+        }
+        if (state.email?.toLowerCase() != key) return;
+        state = remaining == 0 && state.step == RegistrationStep.email
+            ? const RegistrationState()
+            : state.copyWith(resendSecondsRemaining: remaining);
+      },
+    );
+    _deliveries[key] = (timer: timer, delivery: state);
+    timer.start(resendCooldown.inSeconds);
+  }
 
   @override
   void dispose() {
-    _cooldown.cancel();
+    for (final pending in _deliveries.values) {
+      pending.timer.cancel();
+    }
+    _deliveries.clear();
+    _retryCooldown.cancel();
     super.dispose();
   }
 }

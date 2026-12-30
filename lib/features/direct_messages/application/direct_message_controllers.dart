@@ -153,13 +153,21 @@ final directConversationListControllerProvider = StateNotifierProvider
       DirectConversationListController,
       DirectConversationListState,
       DirectConversationView
-    >((ref, view) {
-      ref.watch(viewerScopeProvider);
-      return DirectConversationListController(
-        view,
-        ref.watch(directMessageRepositoryProvider),
-      );
-    }, dependencies: [viewerScopeProvider, directMessageRepositoryProvider]);
+    >(
+      (ref, view) {
+        ref.watch(viewerScopeProvider);
+        return DirectConversationListController(
+          view,
+          ref.watch(directMessageRepositoryProvider),
+          autoStart: ref.watch(authenticatedViewerProvider),
+        );
+      },
+      dependencies: [
+        viewerScopeProvider,
+        authenticatedViewerProvider,
+        directMessageRepositoryProvider,
+      ],
+    );
 
 class DirectConversationController
     extends StateNotifier<DirectConversationState> {
@@ -179,8 +187,10 @@ class DirectConversationController
     _pendingMediaJobs = mediaUploadGateway == null
         ? null
         : DirectMessagePendingMediaJobs(mediaUploadGateway);
-    if (autoStart) unawaited(loadInitial());
-    _schedulePoll(pollInterval);
+    if (autoStart) {
+      unawaited(loadInitial());
+      _schedulePoll(pollInterval);
+    }
   }
 
   final String _conversationId;
@@ -864,6 +874,7 @@ final directConversationControllerProvider = StateNotifierProvider.autoDispose
         return DirectConversationController(
           conversationId,
           ref.watch(directMessageRepositoryProvider),
+          autoStart: ref.watch(authenticatedViewerProvider),
           mediaUploadGateway: ref.watch(mediaUploadGatewayPortProvider),
           onOptimisticRead: ref
               .read(directUnreadControllerProvider.notifier)
@@ -874,6 +885,7 @@ final directConversationControllerProvider = StateNotifierProvider.autoDispose
       },
       dependencies: [
         viewerScopeProvider,
+        authenticatedViewerProvider,
         directMessageRepositoryProvider,
         mediaUploadGatewayPortProvider,
         directUnreadControllerProvider,

@@ -26,6 +26,14 @@ final viewerScopeProvider = Provider<ViewerScope>(
   ),
 );
 
+/// 保活分支可能在退出时先重建数据源，下一帧才卸载页面。
+/// 只用会话状态决定能否启动私有读取，不能假设令牌一定带有可解析的账号。
+final authenticatedViewerProvider = Provider<bool>(
+  (ref) => ref.watch(
+    sessionControllerProvider.select((session) => session.isAuthenticated),
+  ),
+);
+
 final visibilityCacheInvalidatorProvider = Provider<void Function()>(
   (ref) =>
       () => ref.read(contentVisibilityRevisionProvider.notifier).advance(),

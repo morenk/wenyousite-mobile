@@ -10,7 +10,45 @@ import 'package:wenyousite_mobile/features/auth/application/registration_control
 import 'package:wenyousite_mobile/features/auth/data/auth_repository.dart';
 
 void main() {
-  test('冷却到零不自动重发，修改邮箱与dispose取消计时', () {
+  for (final uncertain in [false, true]) {
+    test('修改邮箱保留原地址冷却，切换后再回来也不会重发，投递不明=$uncertain', () {
+      fakeAsync((time) {
+        final repository = _FakeAuthRepository(
+          onRequestCode: (email) async {
+            if (uncertain) {
+              throw const ApiFailure(userMessage: '发码超时', businessCode: 42900);
+            }
+            return const RegistrationCodeInfo(expiresIn: Duration(minutes: 15));
+          },
+        );
+        final controller = _controller(repository);
+        unawaited(controller.requestCode('Case@Example.com'));
+        time.flushMicrotasks();
+        controller.editEmail();
+        time.elapse(const Duration(seconds: 2));
+        unawaited(controller.requestCode(' case@EXAMPLE.COM '));
+        time.flushMicrotasks();
+        expect(repository.requestCodeCalls, 1);
+        expect(controller.state.resendSecondsRemaining, 58);
+        unawaited(controller.requestCode('second@example.com'));
+        time.flushMicrotasks();
+        expect(repository.requestCodeCalls, 2);
+        controller.editEmail();
+        unawaited(controller.requestCode('case@example.com'));
+        time.flushMicrotasks();
+        expect(repository.requestCodeCalls, 2);
+        time.elapse(const Duration(seconds: 58));
+        expect(repository.requestCodeCalls, 2);
+        unawaited(controller.requestCode('case@example.com'));
+        time.flushMicrotasks();
+        expect(repository.requestCodeCalls, 3);
+        controller.dispose();
+        expect(time.periodicTimerCount, 0);
+      });
+    });
+  }
+
+  test('冷却到零不自动重发，修改邮箱保留计时且dispose取消计时', () {
     fakeAsync((time) {
       final repository = _FakeAuthRepository();
       final controller = _controller(repository);
@@ -23,7 +61,7 @@ void main() {
       time.flushMicrotasks();
       controller.editEmail();
       time.elapse(const Duration(seconds: 2));
-      expect(controller.state.resendSecondsRemaining, 0);
+      expect(controller.state.resendSecondsRemaining, 58);
       expect(controller.state.step, RegistrationStep.email);
       unawaited(controller.requestCode('new@example.com'));
       time.flushMicrotasks();
@@ -50,6 +88,10 @@ void main() {
       time.flushMicrotasks();
       expect(controller.state.failure, same(failure));
       expect(controller.state.resendSecondsRemaining, 3);
+      controller.editEmail();
+      unawaited(controller.requestCode('case@example.com'));
+      time.flushMicrotasks();
+      expect(repository.requestCodeCalls, 1);
       time.elapse(const Duration(seconds: 3));
       expect(controller.state.resendSecondsRemaining, 0);
       expect(repository.lastEmail, 'Case@Example.com');

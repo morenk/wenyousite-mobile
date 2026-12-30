@@ -5,13 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:wenyousite_foundation/wenyousite_foundation.dart';
 import 'package:wenyousite_mobile/app/app_route_locations.dart';
-import 'package:wenyousite_mobile/app/wenyou_text_styles.dart';
 import 'package:wenyousite_mobile/app/wenyou_theme_tokens.dart';
 import 'package:wenyousite_mobile/core/application/appearance_preference.dart';
 import 'package:wenyousite_mobile/core/application/background_execution.dart';
 import 'package:wenyousite_mobile/core/application/session_logout_controller.dart';
 import 'package:wenyousite_mobile/core/application/thread_font_preference.dart';
 import 'package:wenyousite_mobile/core/network/network_providers.dart';
+import 'package:wenyousite_mobile/core/network/session_controller.dart';
+import 'package:wenyousite_mobile/core/widgets/wenyou_access_scaffold.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_confirmation_dialog.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_settings_body.dart';
 import 'package:wenyousite_mobile/core/widgets/wenyou_ui.dart';
@@ -27,94 +28,27 @@ import 'package:wenyousite_mobile/features/wallet/application/wallet_controllers
 import 'package:wenyousite_mobile/features/wallet/presentation/wallet_widgets.dart';
 
 class MePage extends ConsumerWidget {
-  const MePage({this.userMoments, this.updateSettingsEntry, super.key});
+  const MePage({this.userMoments, super.key});
 
   final MeUserMomentsIntegration? userMoments;
-  final Widget? updateSettingsEntry;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionControllerProvider);
     if (!session.isAuthenticated) {
-      return _GuestMePage(updateSettingsEntry: updateSettingsEntry);
+      return WenyouGuestAccess(
+        routeLabel: '我的',
+        returnTo: AppRouteLocations.me,
+        loginKey: const Key('me-login'),
+        restoring: session.status == SessionStatus.restoring,
+        footer: const WenyouSettingsGroup(
+          children: [_AppearanceSettingsPanel()],
+        ),
+      );
     }
     return MeProfileRefreshBoundary(
+      key: ValueKey(session.generation),
       child: _AuthenticatedMePage(userMoments: userMoments),
-    );
-  }
-}
-
-class _GuestMePage extends StatelessWidget {
-  const _GuestMePage({this.updateSettingsEntry});
-
-  final Widget? updateSettingsEntry;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.wenyouTokens;
-    return Scaffold(
-      backgroundColor: wenyouPersonalPageBackground(context),
-      body: WenyouSettingsBody(
-        children: [
-          Semantics(
-            namesRoute: true,
-            container: true,
-            explicitChildNodes: true,
-            label: '我的',
-            child: Row(
-              children: [
-                Container(
-                  width: tokens.minimumTouchTarget,
-                  height: tokens.minimumTouchTarget,
-                  decoration: BoxDecoration(
-                    color: tokens.accentedBackground,
-                    shape: BoxShape.circle,
-                  ),
-                  child: WenyouIcon(
-                    WenyouIconIds.identityMember,
-                    color: tokens.onAccentedBackground,
-                    size: tokens.space24,
-                  ),
-                ),
-                SizedBox(width: tokens.space12),
-                Expanded(
-                  child: Text(
-                    '游客',
-                    semanticsLabel: '当前以游客身份浏览',
-                    style: Theme.of(context).textTheme.wenyouSectionTitle,
-                  ),
-                ),
-                SizedBox(width: tokens.space8),
-                FilledButton(
-                  onPressed: () => context.push(
-                    AppRouteLocations.login(returnTo: AppRouteLocations.me),
-                  ),
-                  child: const Text('登录'),
-                ),
-              ],
-            ),
-          ),
-          const WenyouSettingsGroup(
-            title: '偏好',
-            children: [
-              _AppearanceSettingsPanel(),
-              _ThreadFontSettingsPanel(),
-              _EditorToolbarSettingsPanel(),
-            ],
-          ),
-          WenyouSettingsGroup(
-            title: '帮助',
-            children: [
-              ?updateSettingsEntry,
-              WenyouSettingsLink(
-                icon: WenyouIconIds.statusInfo,
-                title: '故障诊断',
-                onTap: () => context.pushNamed(AppRouteNames.diagnostics),
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }

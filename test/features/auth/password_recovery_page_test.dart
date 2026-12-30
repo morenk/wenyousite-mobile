@@ -26,7 +26,8 @@ void main() {
 
     await tester.tap(find.byKey(const Key('login-forgot-password')));
     await tester.pumpAndSettle();
-    expect(find.text('通过注册邮箱找回'), findsOneWidget);
+    expect(find.text('找回密码'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '返回登录'), findsOneWidget);
 
     await tester.enterText(
       find.byKey(const Key('forgot-password-email')),
@@ -45,7 +46,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.codeRequests, ['user@example.com']);
-    expect(find.text('设置新的登录密码'), findsOneWidget);
+    expect(find.byKey(const Key('reset-password-submit')), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '返回登录'), findsOneWidget);
     expect(find.text('u***@example.com'), findsOneWidget);
     expect(find.byKey(const Key('reset-password-edit-email')), findsOneWidget);
     expect(find.byKey(const Key('reset-password-code-sent')), findsOneWidget);
@@ -88,56 +90,100 @@ void main() {
     await _disposeFlow(tester, container);
   });
 
-  testWidgets('重置页可独立发送验证码且失败保留输入和请求 ID', (tester) async {
+  testWidgets('找回验证码冷却中键盘提交不再发码，倒计时结束只恢复按钮', (tester) async {
     final repository = _FakePasswordRecoveryRepository(
-      resetFailure: const ApiFailure(
-        userMessage: '验证码不正确，请检查后重试。',
-        businessCode: 40112,
-        requestId: 'reset-request-id',
+      requestFailure: const ApiFailure(
+        userMessage: '请稍后重试',
+        retryAfter: Duration(seconds: 60),
       ),
     );
     final container = await _pumpFlow(
       tester,
       repository,
-      initialLocation: '/auth/reset-password',
+      initialLocation: '/auth/forgot-password',
     );
-
-    await tester.tap(find.byKey(const Key('reset-password-request-code')));
-    await tester.pump();
-    expect(find.text('请输入注册邮箱'), findsOneWidget);
-
-    await tester.enterText(
-      find.byType(TextFormField).first,
-      ' User@Example.COM ',
+    final email = find.byKey(const Key('forgot-password-email'));
+    await tester.enterText(email, 'reader@example.com');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('秒后重试'), findsOneWidget);
+    await tester.showKeyboard(email);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump(const Duration(seconds: 61));
+    expect(repository.codeRequests, ['reader@example.com']);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNotNull,
     );
-    await tester.tap(find.byKey(const Key('reset-password-request-code')));
-    await tester.pump();
-    await tester.pump();
-    expect(repository.codeRequests, ['user@example.com']);
-
-    await tester.enterText(
-      find.byKey(const Key('reset-password-code')),
-      '000000',
-    );
-    await tester.enterText(
-      find.byKey(const Key('reset-password-new')),
-      'next-pass9',
-    );
-    await tester.enterText(
-      find.byKey(const Key('reset-password-confirm')),
-      'next-pass9',
-    );
-    await tester.ensureVisible(find.byKey(const Key('reset-password-submit')));
-    await tester.tap(find.byKey(const Key('reset-password-submit')));
-    await tester.pump();
-    await tester.pump();
-
-    expect(find.text('验证码不正确，请检查后重试。'), findsOneWidget);
-    expect(find.textContaining('问题编号：reset-request-id'), findsNothing);
-    expect(find.text('000000'), findsOneWidget);
-    expect(find.text('设置新的登录密码'), findsOneWidget);
     await _disposeFlow(tester, container);
   });
+
+  for (final uncertain in [false, true]) {
+    testWidgets('重置页错误验证码保留输入并展示最新错误，投递不明=$uncertain', (tester) async {
+      final repository = _FakePasswordRecoveryRepository(
+        requestFailure: uncertain
+            ? const ApiFailure(
+                userMessage: '请稍后重试',
+                businessCode: 42900,
+                requestId: 'send-attempt',
+              )
+            : null,
+        resetFailure: const ApiFailure(
+          userMessage: '验证码不正确，请检查后重试。',
+          businessCode: 40112,
+          requestId: 'reset-request-id',
+        ),
+      );
+      final container = await _pumpFlow(
+        tester,
+        repository,
+        initialLocation: '/auth/reset-password',
+      );
+
+      await tester.tap(find.byKey(const Key('reset-password-request-code')));
+      await tester.pump();
+      expect(find.text('请输入注册邮箱'), findsOneWidget);
+
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        ' User@Example.COM ',
+      );
+      await tester.tap(find.byKey(const Key('reset-password-request-code')));
+      await tester.pump();
+      await tester.pump();
+      expect(repository.codeRequests, ['user@example.com']);
+      if (uncertain) expect(find.text('邮件可能已经发出'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('reset-password-code')),
+        '000000',
+      );
+      await tester.enterText(
+        find.byKey(const Key('reset-password-new')),
+        'next-pass9',
+      );
+      await tester.enterText(
+        find.byKey(const Key('reset-password-confirm')),
+        'next-pass9',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('reset-password-submit')),
+      );
+      await tester.tap(find.byKey(const Key('reset-password-submit')));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('验证码不正确，请检查后重试。'), findsOneWidget);
+      expect(find.textContaining('问题编号：reset-request-id'), findsNothing);
+      expect(find.text('000000'), findsOneWidget);
+      expect(find.byKey(const Key('reset-password-submit')), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, '返回登录'), findsOneWidget);
+      expect(repository.resets, hasLength(1));
+      expect(find.text('邮件可能已经发出'), findsNothing);
+      if (uncertain) expect(find.text('验证码已发送'), findsNothing);
+      await _disposeFlow(tester, container);
+    });
+  }
 
   testWidgets('修改邮箱后重发失败保持编辑且不混淆上次投递目标', (tester) async {
     final repository = _FakePasswordRecoveryRepository(
@@ -206,7 +252,8 @@ void main() {
       await tester.tap(find.byKey(const Key('forgot-password-submit')));
       await tester.pumpAndSettle();
 
-      expect(find.text('设置新的登录密码'), findsOneWidget);
+      expect(find.byKey(const Key('reset-password-submit')), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, '返回登录'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _disposeFlow(tester, container);
     });
